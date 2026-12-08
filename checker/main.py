@@ -1,0 +1,114 @@
+"""FastAPI service: POST /check with a recording, get per-word results back.
+
+Recordings are decoded in memory and dropped when the request ends. No audio
+is written to disk or logged.
+"""
+
+import logging
+import time
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from . import config, quran_text
+from .audio import AudioError, decode
+from .compare import compare
+from .model import get_transcriber
+
+log = logging.getLogger("checker")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    get_transcriber()  # load the model once, before the first request
+    yield
+
+
+app = FastAPI(title="Lantern recitation checker", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+
+class Health(BaseModel):
+    status: str
+    model: str
+
+
+class Word(BaseModel):
+    index: int
+    text: str
+    status: str
+    heard: str | None
+
+
+class CheckResult(BaseModel):
+    surah: int
+    ayah: int
+    passed: bool
+    words: list[Word]
+    extras: list[str]
+    heard: str
+    seconds: float
+
+
+@app.get("/health")
+def health() -> Health:
+    get_transcriber()
+    return Health(status="ok", model=f"{config.MODEL_REPO}/{config.MODEL_FILE}")
+
+
+@app.post("/check")
+def check(
+    audio: Annotated[UploadFile, File()],
+    surah: Annotated[int, Form(ge=1, le=114)],
+    ayah: Annotated[int, Form(ge=1, le=286)],
+) -> CheckResult:
+    ref = quran_text.ayah(surah, ayah)
+    if ref is None:
+        raise HTTPException(404, "that ayah is not in this game")
+    data = audio.file.read(config.MAX_UPLOAD_BYTES + 1)
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "recording too large")
+    start = time.perf_counter()
+    try:
+        wav = decode(data, max_seconds=config.MAX_SECONDS)
+    except AudioError:
+        raise HTTPException(422, "could not read the recording")
+    finally:
+        del data
+    if wav.size < 1600:
+        raise HTTPException(422, "recording too short")
+    heard = get_transcriber().transcribe(wav)
+    del wav
+    result = compare([w["imlaei"] for w in ref["words"]], heard)
+    elapsed = round(time.perf_counter() - start, 3)
+    log.info("check %s:%s passed=%s in %ss", surah, ayah, result.passed, elapsed)
+    return CheckResult(
+        surah=surah,
+        ayah=ayah,
+        passed=result.passed,
+        words=[
+            Word(index=w.index, text=ref["words"][w.index]["uthmani"], status=w.status, heard=w.heard)
+            for w in result.words
+        ],
+        extras=result.extras,
+        heard=heard,
+        seconds=elapsed,
+    )
+
+
+def run() -> None:
+    import uvicorn
+
+    uvicorn.run(app, host=config.API_HOST, port=config.API_PORT)
+
+
+if __name__ == "__main__":
+    run()
