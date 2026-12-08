@@ -81,6 +81,8 @@ def main() -> None:
     # Ground: plain light sand, the stepping patch, and an ash version of the sand for the darkness.
     sand = rgba(TILESET / "Top-Down Simple Dry_Ground 43.png")
     save(sand, "tiles/sand.png", 128)
+    # a second plain sand with its specks in other places, mixed in so the ground varies
+    save(rgba(TILESET / "Top-Down Simple Dry_Ground 52.png"), "tiles/sand2.png", 128)
     save(clear_sand(rgba(TILESET / "Top-Down Simple Dry_Ground 05.png")), "tiles/patch.png", 128)
     save(ash(sand), "tiles/ash.png", 128)
     # Sandy paths join up with their neighbours. Each tile is named by which of its

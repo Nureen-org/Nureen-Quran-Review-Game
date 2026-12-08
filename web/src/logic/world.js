@@ -4,31 +4,34 @@ import { ITEMS } from "./catalogue.js";
 import { openRect } from "./land.js";
 
 export const SAVE_KEY = "lantern-game-world";
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
-// The starting town, placed by hand: an oasis with palms round it, a sandy path
-// winding up from the south to two tents and a campfire, rocks and cacti in
-// small groups. Positions are cells from the top left corner of the open land.
+// The starting land, placed by hand, all of it nature: a big oasis and a small
+// pond side by side with palms crowded round them, a third pool off to the north
+// east with two palms of its own, and further from the water only rocks, a sand
+// hill and cacti in loose groups. The south east is left as open sand to build
+// on. Positions are cells from the top left corner of the open land.
 export const START_TOWN = [
-  ["water3", 2, 5], ["water2", 6, 6],
-  ["tree1", 2, 2], ["tree2", 5, 3], ["tree3", 0, 7], ["tree1", 6, 8], ["tree3", 8, 5],
-  ["cliff5", 0, 3],
-  ["cactus2", 3, 1], ["cactus1", 5, 1], ["cactus3", 4, 2], ["cactus3", 14, 6],
-  ["cactus1", 3, 10], ["cactus3", 4, 11],
-  ["tent", 8, 2], ["tent", 13, 2], ["campfire", 10, 3],
-  ["jar1", 12, 2], ["jar2", 15, 3],
-  ["well", 12, 7],
-  ["rock1", 13, 9], ["rock3", 14, 9], ["rock4", 12, 10], ["rock2", 13, 10],
-  ["rock2", 6, 1], ["rock4", 7, 0], ["rock3", 7, 4], ["rock4", 9, 7],
-  ["patch", 5, 9], ["patch", 4, 9],
-  // the path, from the south edge up to the camp, with a branch to the water
-  ["path", 9, 11], ["path", 9, 10], ["path", 10, 10], ["path", 10, 9], ["path", 10, 8],
-  ["path", 11, 8], ["path", 11, 7], ["path", 11, 6], ["path", 11, 5], ["path", 12, 5],
-  ["path", 12, 4], ["path", 10, 5],
-  ["path", 9, 8], ["path", 8, 8], ["path", 8, 7],
+  // the big oasis and the pond beside it, with palms thick round the water
+  ["water3", 3, 4], ["water2", 8, 6],
+  ["tree1", 1, 3], ["tree2", 4, 2], ["tree3", 7, 3], ["tree1", 1, 6],
+  ["tree3", 4, 7], ["tree2", 10, 5], ["tree3", 7, 8],
+  ["cactus3", 6, 2], ["rock4", 3, 7], ["rock4", 7, 5], ["rock3", 10, 8],
+  // a palm on its own, further out where the palms thin
+  ["tree3", 12, 6],
+  // the third pool, smaller, with two palms
+  ["water1", 11, 1], ["tree2", 9, 1], ["tree3", 14, 2], ["rock4", 12, 3],
+  // rocks and a sand hill to the south west
+  ["cliff5", 2, 9], ["rock1", 4, 10], ["rock3", 5, 9], ["rock2", 1, 8], ["rock4", 6, 11],
+  // cacti in loose groups away from the water
+  ["cactus2", 3, 0], ["cactus1", 2, 1], ["cactus3", 6, 0],
+  ["cactus1", 14, 5], ["cactus3", 15, 4], ["cactus2", 13, 4],
+  ["cactus1", 9, 10],
+  // a few stones dropped about
+  ["rock3", 8, 1], ["rock2", 0, 5], ["rock4", 10, 11],
 ];
-// The middle of the camp and oasis, from the same corner, for the opening view.
-export const TOWN_CENTRE = [8, 5];
+// The middle of the two pools, from the same corner, for the opening view.
+export const TOWN_CENTRE = [7, 6];
 
 export function newWorld() {
   const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false };

@@ -137,9 +137,11 @@ export class CityScene extends Phaser.Scene {
     const open = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && isOpen(level, c, r);
     for (let c = -MARGIN; c < COLS + MARGIN; c++) {
       for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
-        // turn and flip each sand tile so its specks do not line up in a grid
+        // turn and flip each sand tile so its specks do not line up in a grid,
+        // and use the second sand for about a third of the cells
         const h = hash2(c + 101, r + 37);
-        const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, "tile_sand")
+        const sand = hash2(c * 3 + 17, r * 5 + 211) < 0.35 ? "tile_sand2" : "tile_sand";
+        const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, sand)
           .setDisplaySize(CELL + 2, CELL + 2)
           .setAngle(Math.floor(h * 4) * 90)
           .setFlipX(hash2(r + 5, c + 71) > 0.5);

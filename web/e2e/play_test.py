@@ -103,7 +103,9 @@ def main() -> int:
         page.screenshot(path=SHOTS / "01_town_start.png")
         ok("new world starts with no stars", stars(page) == 0)
         kinds = page.evaluate("window.__game.state.world.items.map(i => i.kind)")
-        ok("the starting town has an oasis, palms, tents and a path", all(k in kinds for k in ["water3", "tree1", "tent", "path"]))
+        ok("the start is natural: pools and palms, no tents, paths or props",
+           all(k in kinds for k in ["water3", "water2", "water1", "tree1"])
+           and page.evaluate("window.__game.state.world.items.every(i => ['water', 'tree', 'cactus', 'rock', 'cliff'].some(p => i.kind.startsWith(p)))"))
         zoom = page.evaluate("window.__game.camera().zoom")
         ok(f"the view is zoomed in about twice as far as before ({zoom:.2f})", zoom >= 1.8 * OLD_ZOOM)
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
@@ -229,15 +231,16 @@ def main() -> int:
         ok("tent cost 35 stars", stars(page) == won_stars - 35)
         page.keyboard.press("Escape")
 
-        # a path joins the start path
+        # two paths side by side join up
         page.click("[data-testid=tab-paths]")
         page.click("[data-testid=item-path]")
-        end = page.evaluate("""() => {
-          const w = window.__game.state.world;
-          for (const it of w.items.filter(i => i.kind === 'path'))
-            for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
-              if (window.__game.placeProblem('path', it.col + dc, it.row + dr) === null) return [it.col + dc, it.row + dr];
+        pair = page.evaluate("""() => {
+          for (let r = 6; r < 22; r++) for (let c = 8; c < 32; c++)
+            if (window.__game.placeProblem('path', c, r) === null && window.__game.placeProblem('path', c + 1, r) === null) return [c, r];
         }""")
+        click_cell(page, pair[0], pair[1])
+        page.wait_for_timeout(300)
+        end = [pair[0] + 1, pair[1]]
         click_cell(page, end[0], end[1])
         page.wait_for_timeout(300)
         joined = page.evaluate(f"""() => window.__game.game.scene.getScene('city').pathLayer.list

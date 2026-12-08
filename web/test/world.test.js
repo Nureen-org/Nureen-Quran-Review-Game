@@ -12,43 +12,60 @@ function memory() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
 }
 
-test("a new world is the hand-placed town: every item on open land, none overlapping, no stars", () => {
+test("a new world is the hand-placed oasis: every item on open land, none overlapping, no stars", () => {
   const w = newWorld();
   assert.equal(w.stars, 0);
   assert.equal(w.items.length, START_TOWN.length);
   const standing = new Map();
-  const flat = new Map();
   for (const it of w.items) {
-    const def = ITEMS[it.kind];
-    assert.ok(def, it.kind);
+    assert.ok(ITEMS[it.kind], it.kind);
     for (const [c, r] of cellsOf(it.kind, it.col, it.row)) {
       assert.ok(isOpen(0, c, r), `${it.kind} at ${c},${r} is on open land`);
-      const layer = def.flat ? flat : standing;
-      assert.ok(!layer.has(`${c},${r}`), `${it.kind} overlaps ${layer.get(`${c},${r}`)} at ${c},${r}`);
-      layer.set(`${c},${r}`, it.kind);
+      assert.ok(!standing.has(`${c},${r}`), `${it.kind} overlaps ${standing.get(`${c},${r}`)} at ${c},${r}`);
+      standing.set(`${c},${r}`, it.kind);
     }
   }
-  // paths sit on free sand, not under the things in the town
-  for (const key of flat.keys()) assert.ok(!standing.has(key), `path under ${standing.get(key)} at ${key}`);
-  const kinds = new Set(w.items.map((i) => i.kind));
-  for (const k of ["water3", "tree1", "tent", "path", "cactus1", "rock1"]) assert.ok(kinds.has(k), k);
   assert.deepEqual(newWorld(), newWorld());
 });
 
-test("the start path is joined up in one piece", () => {
+test("the start is all nature: three pools of different sizes, palms, rocks and cacti, nothing built", () => {
   const w = newWorld();
-  const cells = new Set(w.items.filter((i) => i.kind === "path").map((i) => `${i.col},${i.row}`));
-  const [first] = cells;
-  const seen = new Set([first]);
-  const todo = [first];
-  while (todo.length) {
-    const [c, r] = todo.pop().split(",").map(Number);
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const k = `${c + dc},${r + dr}`;
-      if (cells.has(k) && !seen.has(k)) { seen.add(k); todo.push(k); }
-    }
+  for (const it of w.items) assert.equal(ITEMS[it.kind].tab, "nature", `${it.kind} is not nature`);
+  const pools = w.items.filter((i) => i.kind.startsWith("water"));
+  assert.equal(pools.length, 3);
+  assert.equal(new Set(pools.map((p) => ITEMS[p.kind].w * ITEMS[p.kind].h)).size, 3);
+  const kinds = new Set(w.items.map((i) => i.kind));
+  for (const k of ["tree1", "tree2", "tree3", "cactus1", "rock1", "cliff5"]) assert.ok(kinds.has(k), k);
+});
+
+test("the palms grow round the water: most palms are within two cells of a pool", () => {
+  const w = newWorld();
+  const pools = w.items.filter((i) => i.kind.startsWith("water"));
+  const gap = (a, b) => {
+    const A = ITEMS[a.kind], B = ITEMS[b.kind];
+    const dx = Math.max(0, b.col - (a.col + A.w), a.col - (b.col + B.w));
+    const dy = Math.max(0, b.row - (a.row + A.h), a.row - (b.row + B.h));
+    return Math.max(dx, dy);
+  };
+  const palms = w.items.filter((i) => i.kind.startsWith("tree"));
+  const near = palms.filter((p) => pools.some((q) => gap(p, q) <= 1));
+  assert.ok(near.length >= palms.length - 2, `${near.length} of ${palms.length} palms by the water`);
+  // cacti keep away from the water
+  for (const c of w.items.filter((i) => i.kind.startsWith("cactus"))) {
+    assert.ok(pools.every((q) => gap(c, q) >= 1), `cactus at ${c.col},${c.row} touches a pool`);
   }
-  assert.equal(seen.size, cells.size);
+});
+
+test("the start leaves open sand to build on: a free 4 by 3 block", () => {
+  const w = newWorld();
+  const free = (c, r) => isOpen(0, c, r) && !itemAt(w, c, r);
+  let found = false;
+  for (let r = 0; r < 40 && !found; r++) for (let c = 0; c < 40 && !found; c++) {
+    let all = true;
+    for (let dc = 0; dc < 4 && all; dc++) for (let dr = 0; dr < 3 && all; dr++) all = free(c + dc, r + dr);
+    found = all;
+  }
+  assert.ok(found);
 });
 
 test("new land gets clumps of nature only on the new cells, the same every time", () => {
@@ -71,10 +88,12 @@ test("new land gets clumps of nature only on the new cells, the same every time"
   assert.deepEqual(run().added, added);
 });
 
-test("an old save from before the new town gives a new world", () => {
+test("an old save from before the natural start gives a new world", () => {
   const s = memory();
-  s.setItem(SAVE_KEY, JSON.stringify({ ...newWorld(), version: 1 }));
-  assert.deepEqual(load(s), newWorld());
+  for (const version of [1, 2]) {
+    s.setItem(SAVE_KEY, JSON.stringify({ ...newWorld(), version }));
+    assert.deepEqual(load(s), newWorld());
+  }
 });
 
 test("save then load gives the same world", () => {
