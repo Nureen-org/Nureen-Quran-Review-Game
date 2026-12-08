@@ -7,7 +7,7 @@ reference are returned as extras.
 
 from dataclasses import dataclass, field
 
-from .normalise import normalise_word, normalise_words
+from .normalise import normalise_word, normalise_words, pausal_forms
 
 CORRECT, WRONG, MISSED = "correct", "wrong", "missed"
 
@@ -61,6 +61,12 @@ def strip_opening(heard: list[str], reference: list[str]) -> list[str]:
 def compare(reference_words: list[str], heard_text: str) -> Comparison:
     ref = [normalise_word(w) for w in reference_words]
     hyp = strip_opening(normalise_words(heard_text), ref)
+    # The last word is where the reciter stops, so its pausal forms count too.
+    stop_forms = pausal_forms(reference_words[-1]) if reference_words else set()
+
+    def same(i: int, word: str) -> bool:
+        return word == ref[i] or (i == n - 1 and word in stop_forms)
+
     n, m = len(ref), len(hyp)
     # cost[i][j]: best cost aligning ref[:i] with hyp[:j]
     cost = [[0.0] * (m + 1) for _ in range(n + 1)]
@@ -74,7 +80,7 @@ def compare(reference_words: list[str], heard_text: str) -> Comparison:
             # On a tie prefer a substitution, so a different word said in the
             # right place counts as wrong rather than missed plus extra.
             options = [
-                (cost[i - 1][j - 1] + _sub_cost(ref[i - 1], hyp[j - 1]), "sub"),
+                (cost[i - 1][j - 1] + (0.0 if same(i - 1, hyp[j - 1]) else _sub_cost(ref[i - 1], hyp[j - 1])), "sub"),
                 (cost[i - 1][j] + 1.0, "del"),
                 (cost[i][j - 1] + 1.0, "ins"),
             ]
@@ -88,7 +94,7 @@ def compare(reference_words: list[str], heard_text: str) -> Comparison:
     while i > 0 or j > 0:
         step = back[i][j]
         if step == "sub":
-            status = CORRECT if ref[i - 1] == hyp[j - 1] else WRONG
+            status = CORRECT if same(i - 1, hyp[j - 1]) else WRONG
             words.append(WordResult(i - 1, status, hyp[j - 1]))
             i, j = i - 1, j - 1
         elif step == "join":

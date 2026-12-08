@@ -89,3 +89,49 @@ def test_reference_text_covers_the_game_surahs():
     for surah, count in {1: 7, 105: 5, 108: 3, 112: 4, 114: 6}.items():
         assert ayah(surah, count) is not None
         assert ayah(surah, count + 1) is None
+
+
+# Stops (waqf) at the end of an ayah
+
+NASR_3 = [w["imlaei"] for w in ayah(110, 3)["words"]]
+NASR_3_SAID = "فسبح بحمد ربك واستغفره انه كان "
+
+
+def test_stop_on_tanwin_fath_without_final_alef():
+    # AbdulBaset's 110:3 comes out of the model as "تواب"
+    assert compare(NASR_3, NASR_3_SAID + "تَوَّاب").passed
+
+
+def test_stop_on_tanwin_fath_as_long_alef():
+    assert compare(NASR_3, NASR_3_SAID + "تَوَّابَا").passed
+    assert compare(NASR_3, NASR_3_SAID + "توابااا").passed
+
+
+def test_stop_with_dropped_final_vowel():
+    assert compare(IKHLAS_1, "قل هو الله احد").passed
+    assert compare(IKHLAS_1, "قُلْ هُوَ اللَّهُ أَحَدْ").passed
+
+
+def test_stop_on_ta_marbuta_read_as_ha():
+    ref = ["وَيْلٌ", "لِكُلِّ", "هُمَزَةٍ", "لُمَزَةٍ"]  # 104:1
+    assert compare(ref, "ويل لكل همزه لمزه").passed
+    assert compare(ref, "ويل لكل همزة لمزة").passed
+
+
+def test_stop_on_tanwin_fath_after_hamza_as_long_alef():
+    assert compare(["مَاءً"], "ماءا").passed
+
+
+def test_stop_on_alef_maksura_written_as_alef():
+    assert compare(["هُدًى"], "هدا").passed
+
+
+def test_pausal_forms_only_on_the_last_word():
+    # tanwin fath cut short in the middle of an ayah is still a slip
+    r = compare(["تَوَّابًا", "كَانَ"], "تواب كان")
+    assert statuses(r) == [WRONG, CORRECT]
+
+
+def test_pausal_forms_do_not_accept_another_word():
+    r = compare(NASR_3, NASR_3_SAID + "توب")
+    assert statuses(r)[-1] == WRONG

@@ -58,3 +58,30 @@ def normalise_words(text: str) -> list[str]:
         if w:
             out.append(w)
     return out
+
+
+_TANWIN_FATH = "ً"
+_ALEF, _YA = "\u0627", "\u064a"
+
+
+def pausal_forms(word: str) -> set[str]:
+    """Normalised spellings of a word said with a stop on it (waqf).
+
+    At the end of an ayah a reciter stops: final short vowels drop, tanwin fath
+    is read as a long alef or, by some reciters, cut short, and ta marbuta is
+    read as ha. Diacritics are already stripped and ta marbuta already folds to
+    ha, so dropped vowels and the ha need nothing more; this adds the spellings
+    a stop on tanwin fath or alef maksura can come out as.
+    """
+    base = normalise_word(word)
+    forms = {base}
+    if not base:
+        return forms
+    if _TANWIN_FATH in word:
+        if base.endswith(_ALEF):
+            forms.add(base[:-1])  # "توابا" heard as "تواب"
+        else:
+            forms.add(base + _ALEF)  # "ماء" heard as "ماءا"
+    if word.rstrip("ًَٰ ").endswith("ى") and base.endswith(_YA):
+        forms.add(base[:-1] + _ALEF)  # alef maksura written as alef
+    return forms
