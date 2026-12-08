@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recitation checker test</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+  label { margin-right: 1rem; }
+  select, button { font-size: 1rem; padding: 0.4rem 0.6rem; }
+  #ayah-text, #result { font-size: 2rem; line-height: 2; direction: rtl; text-align: right; }
+  .word { padding: 0 0.2rem; border-radius: 0.3rem; }
+  .correct { background: #d6f5d6; color: #0b5d1e; }
+  .wrong { background: #fde2e1; color: #9b1c1c; }
+  .missed { background: #eee; color: #6b6b6b; text-decoration: line-through; }
+  .note { color: #555; font-size: 0.95rem; }
+  #status { min-height: 1.5rem; }
+  .legend span { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<h1>Recitation checker test</h1>
+<p>
+  <label>Surah <select id="surah"></select></label>
+  <label>Ayah <select id="ayah"></select></label>
+</p>
+<div id="ayah-text"></div>
+<p>
+  <button id="record" type="button">Start recording</button>
+</p>
+<p class="note">Your voice is checked on our server and deleted straight after.</p>
+<p id="status" role="status"></p>
+<div id="result"></div>
+<p class="legend note">
+  <span class="word correct">correct</span>
+  <span class="word wrong">wrong</span>
+  <span class="word missed">missed</span>
+</p>
+<p id="heard" class="note"></p>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

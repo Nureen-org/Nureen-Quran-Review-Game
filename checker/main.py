@@ -64,6 +64,12 @@ def health() -> Health:
     return Health(status="ok", model=f"{config.MODEL_REPO}/{config.MODEL_FILE}")
 
 
+@app.get("/text")
+def text() -> dict:
+    """The cached reference text, for the page's surah and ayah picker."""
+    return quran_text.load()
+
+
 @app.post("/check")
 def check(
     audio: Annotated[UploadFile, File()],
