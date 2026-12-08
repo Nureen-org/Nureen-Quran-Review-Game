@@ -8,7 +8,7 @@ import { bus, state, persist } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, removeAt } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
-import { ayahPush, finishSurah, hit, isNew, newBattle, reward, won } from "./logic/battle.js";
+import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { Sound } from "./audio.js";
 import { Recorder, check } from "./checker.js";
@@ -157,7 +157,7 @@ document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
 // ---------- capture and battle ----------
 let battle = null;
-let current = null; // { surah, index, push, ayahs }
+let current = null; // { surah, index, ayahs }; the rules keep their own count in battle.run
 let hintIndex = 0;
 const recorder = new Recorder();
 
@@ -224,7 +224,12 @@ function showSurahList() {
 
 function pickSurah(s) {
   const ayahs = quran.surahs[String(s)].ayahs;
-  current = { surah: s, index: 0, push: ayahPush(state.world, s, ayahs.length), ayahs };
+  const before = battle.darkness;
+  startSurah(battle, state.world, s, ayahs.length);
+  // a surah left part way gives its push back
+  if (battle.darkness !== before) bus.emit("battle-hit", battle.darkness, 0);
+  showDarkness();
+  current = { surah: s, index: 0, ayahs };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
   $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
@@ -293,18 +298,17 @@ async function onRecord() {
     $("btn-record").disabled = false;
     return;
   }
-  hit(battle, current.push);
-  bus.emit("battle-hit", battle.darkness, current.push >= 20 ? 4 : 3);
+  const res = ayahRecited(battle, state.world);
+  bus.emit("battle-hit", battle.darkness, res.surahDone ? 4 : 3);
   showDarkness();
   $("recite-status").textContent = BATTLE.right;
   current.index += 1;
-  const surahDone = current.index >= current.ayahs.length;
-  if (surahDone) finishSurah(state.world, battle, current.surah);
+  const surahDone = res.surahDone;
   const thisBattle = battle, thisRun = current;
   setTimeout(() => {
     // the child may have picked another surah or left in the meantime
     if (battle !== thisBattle) return;
-    if (won(battle)) return winBattle();
+    if (res.won) return winBattle();
     if (current !== thisRun) return;
     if (surahDone) {
       $("pick-title").textContent = BATTLE.pickAgain;

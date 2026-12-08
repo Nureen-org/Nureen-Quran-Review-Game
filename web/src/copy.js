@@ -15,12 +15,12 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/flame10_1.png",
     title: "The darkness",
-    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back. Win, and the lantern is free, you get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
+    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
   },
   {
     img: "/assets/ui/star.png",
     title: "New surahs are strongest",
-    text: "A surah you have never recited in a battle has full power. A surah you have recited before has half the power, so you may need a second surah to win.",
+    text: "A surah you have never finished in a battle has full power. A surah you have finished before has half the power, so you will need a second surah to win.",
   },
   {
     img: "/assets/fx/smoke_5.png",
@@ -48,9 +48,9 @@ export const MSG = {
 
 export const BATTLE = {
   pick: "Pick a surah to recite",
-  pickAgain: "The darkness is weaker. Pick another surah to finish it off.",
+  pickAgain: "The darkness is weaker. Pick another surah and recite it to the end to finish it off.",
   tagNew: "New: full power",
-  tagHalf: "Recited before: half power",
+  tagHalf: "Finished before: half power",
   progress: (n, of) => `Ayah ${n} of ${of}`,
   record: "Recite this ayah",
   stop: "Stop and check",

@@ -8,9 +8,9 @@ export const ITEMS = {
   tent: { tab: "buildings", name: "Tent", price: 35, w: 2, h: 2, sprite: "tent" },
   house3: { tab: "buildings", name: "Low house", price: 60, w: 3, h: 2, sprite: "house3" },
   house2: { tab: "buildings", name: "House with stairs", price: 80, w: 3, h: 3, sprite: "house2" },
+  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 2, h: 2, sprite: "castle_square" },
+  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 2, h: 2, sprite: "castle_round" },
   house1: { tab: "buildings", name: "Big house", price: 100, w: 3, h: 3, sprite: "house1" },
-  castle_square: { tab: "buildings", name: "Square tower", price: 120, w: 2, h: 2, sprite: "castle_square" },
-  castle_round: { tab: "buildings", name: "Round tower", price: 150, w: 2, h: 2, sprite: "castle_round" },
 
   // Nature
   rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4" },
