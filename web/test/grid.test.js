@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ITEMS, itemsInTab, refund, TABS } from "../src/logic/catalogue.js";
-import { openRect, isOpen, maxLevel, COLS, ROWS, BORDER } from "../src/logic/land.js";
+import { openRect, openCells, isOpen, maxLevel, COLS, ROWS, BORDER } from "../src/logic/land.js";
 import { place, placeProblem, removeAt, itemAt } from "../src/logic/grid.js";
 
 const empty = (stars = 1000) => ({ version: 1, stars, landLevel: 0, items: [], recited: {}, nextId: 1 });
-const r0 = openRect(0);
+// a corner well inside the open land, clear of the rounded corners and bites
+const o = openRect(0);
+const r0 = { c0: o.c0 + 4, r0: o.r0 + 3, c1: o.c1, r1: o.r1 };
 
 test("every tab has items and buildings cost the most, paths the least", () => {
   for (const tab of TABS) assert.ok(itemsInTab(tab).length > 0, tab);
@@ -42,10 +44,11 @@ test("paths go under buildings but not under other paths", () => {
 
 test("no building in the darkness or without enough stars", () => {
   const w = empty(10);
-  assert.equal(placeProblem(w, "rock1", r0.c0 - 1, r0.r0), "dark");
-  assert.equal(placeProblem(w, "tent", r0.c1 - 1, r0.r0), "stars");
+  assert.equal(placeProblem(w, "rock1", o.c0 - 1, o.r0 + 5), "dark");
+  assert.equal(placeProblem(w, "rock1", o.c0, o.r0), "dark"); // the rounded corner
+  assert.equal(placeProblem(w, "tent", r0.c0, r0.r0), "stars");
   w.stars = 100;
-  assert.equal(placeProblem(w, "tent", r0.c1 - 1, r0.r0), "dark"); // hangs over the edge
+  assert.equal(placeProblem(w, "tent", o.c1 - 1, o.r0 + 5), "dark"); // hangs over the edge
 });
 
 test("the shovel refunds half the price, rounded down", () => {
@@ -64,8 +67,41 @@ test("land grows with each level and the darkness keeps the border", () => {
   assert.ok(b.c0 < a.c0 && b.r0 < a.r0 && b.c1 > a.c1 && b.r1 > a.r1);
   const top = openRect(maxLevel());
   assert.deepEqual(top, { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS - BORDER });
-  assert.ok(isOpen(1, a.c0 - 1, a.r0 - 1));
-  assert.ok(!isOpen(0, a.c0 - 1, a.r0 - 1));
+  assert.ok(isOpen(1, a.c0 - 1, a.r0 + 5));
+  assert.ok(!isOpen(0, a.c0 - 1, a.r0 + 5));
+});
+
+test("the open land has a natural outline: rounded corners and a few bites, mostly open", () => {
+  for (let level = 0; level <= maxLevel(); level++) {
+    const r = openRect(level);
+    const cells = openCells(level);
+    const area = (r.c1 - r.c0) * (r.r1 - r.r0);
+    assert.ok(cells.length > area * 0.85, `level ${level} keeps most of its rectangle`);
+    assert.ok(cells.length < area, `level ${level} is not a plain rectangle`);
+    for (const [c0, r0] of [[r.c0, r.r0], [r.c1 - 1, r.r0], [r.c0, r.r1 - 1], [r.c1 - 1, r.r1 - 1]]) assert.ok(!isOpen(level, c0, r0), "corners are rounded off");
+    // the middle is always open
+    assert.ok(isOpen(level, Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)));
+  }
+});
+
+test("a cell open at one level stays open at every later level", () => {
+  for (let level = 0; level < maxLevel(); level++) {
+    for (const [c, r] of openCells(level)) assert.ok(isOpen(level + 1, c, r), `${c},${r} closes at level ${level + 1}`);
+  }
+});
+
+test("no open cell is left on its own", () => {
+  for (let level = 0; level <= maxLevel(); level++) {
+    for (const [c, r] of openCells(level)) {
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => isOpen(level, c + dc, r + dr)).length;
+      assert.ok(near >= 1, `${c},${r} at level ${level}`);
+    }
+  }
+});
+
+test("the big oasis and the rock arch have prices", () => {
+  assert.equal(ITEMS.water3.price, 34);
+  assert.ok(ITEMS.cliff1.price > ITEMS.cliff5.price);
 });
 
 test("every sprite in the catalogue has a size", () => {

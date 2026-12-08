@@ -1,5 +1,6 @@
 // Everything a child can buy. Prices are in stars. Footprints are in grid cells.
 // sprite is the texture key, loaded from assets/props/<sprite>.png (paths from assets/tiles).
+// Two items may share a sprite at different sizes.
 
 export const TABS = ["buildings", "nature", "paths", "props"];
 
@@ -25,7 +26,10 @@ export const ITEMS = {
   tree3: { tab: "nature", name: "Small palm", price: 10, w: 2, h: 2, sprite: "tree3" },
   water2: { tab: "nature", name: "Pond", price: 20, w: 2, h: 2, sprite: "water2" },
   water1: { tab: "nature", name: "Oasis", price: 30, w: 3, h: 2, sprite: "water1" },
+  water3: { tab: "nature", name: "Big oasis", price: 34, w: 4, h: 3, sprite: "water1" },
   cliff5: { tab: "nature", name: "Sand hill", price: 15, w: 2, h: 2, sprite: "cliff5" },
+  cliff4: { tab: "nature", name: "Tall rock", price: 18, w: 2, h: 2, sprite: "cliff4" },
+  cliff1: { tab: "nature", name: "Rock arch", price: 25, w: 4, h: 2, sprite: "cliff1" },
 
   // Paths: the cheapest tab
   path: { tab: "paths", name: "Path", price: 1, w: 1, h: 1, sprite: "path", flat: true },
