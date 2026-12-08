@@ -37,6 +37,10 @@ def stars(page):
     return page.evaluate("window.__game.state.world.stars")
 
 
+def music(page):
+    return page.evaluate("Object.fromEntries(Object.entries(window.__game.sound.music).map(([k, a]) => [k, {volume: a.volume, paused: a.paused}]))")
+
+
 def click_cell(page, c, r):
     p = page.evaluate(f"window.__game.cellToScreen({c}, {r})")
     page.mouse.click(p["x"], p["y"])
@@ -69,6 +73,10 @@ def main() -> int:
         page.wait_for_timeout(800)
         page.screenshot(path=SHOTS / "02_city_start.png")
         ok("new world starts with no stars", stars(page) == 0)
+        page.wait_for_timeout(1200)
+        mix = music(page)
+        ok("city: nasheed playing and louder than the growl", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and mix["nasheed"]["volume"] > mix["growl"]["volume"])
+        ok("city: no growl at the starting view", page.evaluate("window.__game.game.scene.getScene('city').darkMix") == 0)
 
         # battle
         page.click("[data-testid=initiate-battle]")
@@ -85,9 +93,15 @@ def main() -> int:
         ok("hint shows Arabic and transliteration", page.inner_text("#hint-tr").strip() != "" and page.inner_text("#hint-ar").strip() != "")
         for i in range(3):
             page.wait_for_selector("[data-testid=record]:not([disabled])")
+            if i == 0:
+                page.wait_for_timeout(1000)
+                mix = music(page)
+                ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
             page.click("[data-testid=record]")
             page.wait_for_timeout(700)
             if i == 0:
+                mix = music(page)
+                ok("reciting: all music silent", all(m["volume"] == 0 for m in mix.values()))
                 page.screenshot(path=SHOTS / "06_reciting.png")
             page.click("[data-testid=record]")
             page.wait_for_timeout(900)

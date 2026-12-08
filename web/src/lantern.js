@@ -3,8 +3,14 @@
 // preloadLantern and the eye positions in EYES.
 
 export const LANTERN_TINTS = [0xffffff, 0x9fd4ff, 0xffb3d1, 0xb8f0a8];
-// Eye centres in the body texture (336 x 484), measured from the body's bottom centre.
-const EYES = { left: [-23, -198], right: [45, -198], scale: 0.5 };
+// Eye and mouth centres in the body texture (336 x 484), measured from the body's bottom centre.
+const EYES = { left: [-23, -198], right: [45, -198], scale: 0.5, mouth: [11, -187] };
+
+// The colour a tinted body shows: each channel multiplied, as Phaser's tint does.
+function multiply(a, b) {
+  const ch = (c, shift) => (c >> shift) & 255;
+  return [16, 8, 0].reduce((out, sh) => out | (Math.round((ch(a, sh) * ch(b, sh)) / 255) << sh), 0);
+}
 
 export function preloadLantern(scene) {
   scene.load.image("lantern_body", "/assets/lantern/body.png");
@@ -17,7 +23,10 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
   const left = scene.add.image(...EYES.left, "eye_left").setScale(EYES.scale);
   const right = scene.add.image(...EYES.right, "eye_right").setScale(EYES.scale);
   const sweat = scene.add.ellipse(95, -270, 22, 34, 0xbfe6ff).setVisible(false);
-  const c = scene.add.container(x, y, [body, left, right, sweat]);
+  // scared face: the smile is covered with face colour and a small open mouth drawn on top
+  const cover = scene.add.ellipse(...EYES.mouth, 34, 22, multiply(0xfef3cb, tint)).setVisible(false);
+  const gasp = scene.add.ellipse(EYES.mouth[0], EYES.mouth[1] + 2, 12, 15, 0x4a2a22).setStrokeStyle(2.5, 0x1a1110).setVisible(false);
+  const c = scene.add.container(x, y, [body, left, right, sweat, cover, gasp]);
   c.setScale(height / body.height);
   c.eyes = [left, right];
   for (const ch of c.list) ch.baseY = ch.y;
@@ -39,6 +48,8 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     c.scared = on;
     for (const e of c.eyes) e.setScale(on ? EYES.scale * 1.45 : EYES.scale);
     sweat.setVisible(on);
+    cover.setVisible(on);
+    gasp.setVisible(on);
   };
   c.once("destroy", () => c.blinkTimer.remove());
   return c;

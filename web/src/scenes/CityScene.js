@@ -250,13 +250,12 @@ export class CityScene extends Phaser.Scene {
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.tint) * 18); // bob, in body texture pixels
     }
-    // How much of the view is darkness, for the music mix.
+    // Music mix: growls rise as the middle of the view nears the darkness,
+    // from 2.5 cells inside the edge (0) to the edge itself and beyond (1).
     const v = this.cameras.main.worldView;
     const r = openRect(state.world.landLevel);
-    const ox = Math.max(0, Math.min(v.right, r.c1 * CELL) - Math.max(v.x, r.c0 * CELL));
-    const oy = Math.max(0, Math.min(v.bottom, r.r1 * CELL) - Math.max(v.y, r.r0 * CELL));
-    const openShare = (ox * oy) / Math.max(1, v.width * v.height);
-    this.darkMix = Phaser.Math.Clamp((1 - openShare - 0.3) / 0.5, 0, 1);
+    const inside = Math.min(v.centerX - r.c0 * CELL, r.c1 * CELL - v.centerX, v.centerY - r.r0 * CELL, r.r1 * CELL - v.centerY);
+    this.darkMix = Phaser.Math.Clamp(1 - inside / (2.5 * CELL), 0, 1);
     if (state.mode === "city") bus.emit("dark-mix", this.darkMix);
   }
 

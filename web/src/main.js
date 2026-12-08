@@ -300,8 +300,12 @@ async function onRecord() {
   current.index += 1;
   const surahDone = current.index >= current.ayahs.length;
   if (surahDone) finishSurah(state.world, battle, current.surah);
+  const thisBattle = battle, thisRun = current;
   setTimeout(() => {
+    // the child may have picked another surah or left in the meantime
+    if (battle !== thisBattle) return;
     if (won(battle)) return winBattle();
+    if (current !== thisRun) return;
     if (surahDone) {
       $("pick-title").textContent = BATTLE.pickAgain;
       showSurahList();
@@ -413,6 +417,7 @@ if (!state.world.tutorialDone) openTutorial();
 // For the browser test: read the state and speed up a capture.
 window.__game = {
   state,
+  sound,
   bus,
   game,
   // centre of a grid cell on screen, for clicking on the map

@@ -47,11 +47,16 @@ export class Sound {
 
   silence(on) {
     this.silenced = on;
+    this.step();
   }
 
   step() {
     for (const [k, a] of Object.entries(this.music)) {
-      const want = this.enabled && !this.silenced ? this.target[k] * MUSIC_VOL[k] : 0;
+      if (this.silenced) {
+        a.volume = 0; // at once, so no music lands in the recording
+        continue;
+      }
+      const want = this.enabled ? this.target[k] * MUSIC_VOL[k] : 0;
       const v = a.volume + Math.max(-0.04, Math.min(0.04, want - a.volume));
       a.volume = Math.max(0, Math.min(1, v));
       if (this.unlocked && want > 0 && a.paused) a.play().catch(() => {});

@@ -49,7 +49,7 @@ button { font: inherit; cursor: pointer; }
 .meter .bar { flex: 1; height: 14px; background: #ddd2c0; border-radius: 999px; overflow: hidden; }
 #dark-bar { height: 100%; background: linear-gradient(90deg, #2a1838, #5b3a78); transition: width 0.8s; }
 #surah-pick h2 { margin: 10px 0 8px; font-size: 1.15rem; }
-#surah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+#surah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .surah { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid #e2d3b8; border-radius: 12px; padding: 6px 10px; }
 .surah:hover { border-color: #4b3166; }
 .surah .sname { font-weight: 700; }
