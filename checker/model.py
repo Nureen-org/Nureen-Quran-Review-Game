@@ -41,14 +41,15 @@ class Transcriber:
 
 def model_files() -> tuple[Path, Path]:
     """Find the model in the Hugging Face cache, downloading it if missing."""
-    kw = {"repo_id": config.MODEL_REPO}
+    kw = {"repo_id": config.MODEL_REPO, "revision": config.MODEL_REVISION}
+    names = [config.MODEL_FILE] + ([] if config.TOKENS_FILE else ["tokens.txt"])
     try:
-        model = hf_hub_download(filename=config.MODEL_FILE, local_files_only=True, **kw)
-        tokens = hf_hub_download(filename="tokens.txt", local_files_only=True, **kw)
+        paths = [hf_hub_download(filename=n, local_files_only=True, **kw) for n in names]
     except Exception:
-        model = hf_hub_download(filename=config.MODEL_FILE, **kw)
-        tokens = hf_hub_download(filename="tokens.txt", **kw)
-    return Path(model), Path(tokens)
+        paths = [hf_hub_download(filename=n, **kw) for n in names]
+    if config.TOKENS_FILE:
+        paths.append(config.TOKENS_FILE)
+    return Path(paths[0]), Path(paths[1])
 
 
 _instance: Transcriber | None = None
