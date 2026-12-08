@@ -8,3 +8,6 @@ tests/.audio_cache/
 # model weights never go in git
 *.onnx
 *.nemo
+# web game
+web/node_modules/
+web/dist/
