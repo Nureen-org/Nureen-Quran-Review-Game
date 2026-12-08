@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# downloaded recitation clips used by the tests
+tests/.audio_cache/
+# model weights never go in git
+*.onnx
+*.nemo
