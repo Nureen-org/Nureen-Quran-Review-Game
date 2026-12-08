@@ -1,0 +1,8 @@
+[project]
+name = "lantern-game"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+markers = ["slow: loads the recognition model and downloads recitation clips"]
+testpaths = ["tests"]
