@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from . import config, quran_text
 from .audio import AudioError, decode
 from .compare import compare
+from .limits import LimitMiddleware, ModelGate
 from .model import get_transcriber
 
 log = logging.getLogger("checker")
@@ -30,11 +31,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Lantern recitation checker", lifespan=lifespan)
 app.add_middleware(
+    LimitMiddleware,
+    max_bytes=config.MAX_UPLOAD_BYTES,
+    per_minute=config.RATE_PER_MINUTE,
+    ip_header=config.CLIENT_IP_HEADER,
+)
+app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+gate = ModelGate(config.MAX_WAITING, config.BUSY_WAIT_SECONDS)
 
 
 class Health(BaseModel):
@@ -84,16 +92,21 @@ def check(
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise HTTPException(413, "recording too large")
     start = time.perf_counter()
+    if not gate.acquire():
+        raise HTTPException(503, "the checker is busy, try again")
     try:
-        wav = decode(data, max_seconds=config.MAX_SECONDS)
-    except AudioError:
-        raise HTTPException(422, "could not read the recording")
+        try:
+            wav = decode(data, max_seconds=config.MAX_SECONDS)
+        except AudioError:
+            raise HTTPException(422, "could not read the recording")
+        finally:
+            del data
+        if wav.size < 1600:
+            raise HTTPException(422, "recording too short")
+        heard = get_transcriber().transcribe(wav)
+        del wav
     finally:
-        del data
-    if wav.size < 1600:
-        raise HTTPException(422, "recording too short")
-    heard = get_transcriber().transcribe(wav)
-    del wav
+        gate.release()
     result = compare([w["imlaei"] for w in ref["words"]], heard)
     elapsed = round(time.perf_counter() - start, 3)
     log.info("check %s:%s passed=%s in %ss", surah, ayah, result.passed, elapsed)
