@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern City</title>
+<link rel="icon" href="/assets/ui/star.png">
+</head>
+<body>
+<div id="game"></div>
+
+<header id="hud">
+  <div class="hud-left">
+    <button id="btn-battle" type="button" data-testid="initiate-battle">Initiate battle</button>
+    <button id="btn-help" type="button">How to play</button>
+    <button id="btn-sound" type="button" aria-pressed="true">Sound on</button>
+  </div>
+  <div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span></div>
+</header>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<section id="inventory" aria-label="Build">
+  <div class="tabs" role="tablist"></div>
+  <div class="items"></div>
+  <button id="btn-shovel" type="button" data-testid="shovel"><span class="shovel-icon" aria-hidden="true"></span>Shovel</button>
+</section>
+
+<section id="battle-panel" hidden aria-label="Battle">
+  <div class="meter"><span>Darkness</span><div class="bar"><div id="dark-bar"></div></div></div>
+  <div id="surah-pick">
+    <h2 id="pick-title">Pick a surah to recite</h2>
+    <div id="surah-list"></div>
+  </div>
+  <div id="recite" hidden>
+    <div class="recite-head">
+      <span id="recite-surah"></span>
+      <span id="recite-progress"></span>
+      <button id="btn-other-surah" type="button" class="link">Pick another surah</button>
+    </div>
+    <div id="ayah-words" lang="ar" dir="rtl"></div>
+    <div class="recite-row">
+      <button id="btn-record" type="button" data-testid="record">Recite this ayah</button>
+      <button id="btn-hint" type="button" data-testid="hint" class="cloud">Hint</button>
+    </div>
+    <div id="hint-cloud" hidden><span id="hint-ar" lang="ar" dir="rtl"></span><span id="hint-tr"></span></div>
+    <p id="recite-status" role="status"></p>
+    <p class="privacy">Your voice is checked on our server and deleted straight after.</p>
+  </div>
+</section>
+
+<div id="win" hidden data-testid="win">
+  <div class="card">
+    <h2>You freed the lantern!</h2>
+    <p id="win-text"></p>
+    <button id="btn-win-close" type="button" data-testid="win-close">Back to the city</button>
+  </div>
+</div>
+
+<div id="tutorial" hidden>
+  <div class="card">
+    <img id="tut-img" alt="">
+    <h2 id="tut-title"></h2>
+    <p id="tut-text"></p>
+    <div class="tut-nav">
+      <button id="tut-back" type="button" class="link">Back</button>
+      <span id="tut-dots"></span>
+      <button id="tut-next" type="button" data-testid="tutorial-next">Next</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

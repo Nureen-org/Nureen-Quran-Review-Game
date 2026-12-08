@@ -1,0 +1,69 @@
+// Every line of English the game shows, in one place.
+
+export const TUTORIAL = [
+  {
+    img: "/assets/ui/lantern_icon.png",
+    title: "Welcome to Lantern City",
+    text: "The lanterns live in a little town in the desert. Help them build it up, and keep them safe from the darkness at the edge of the land.",
+    next: "Start",
+  },
+  {
+    img: "/assets/props/house2.png",
+    title: "Building",
+    text: "Pick something from the bar at the bottom and click on the ground to put it there. Each thing costs stars. The shovel takes a thing away and gives you back half of what it cost. Start by digging up a few rocks.",
+  },
+  {
+    img: "/assets/fx/flame10_1.png",
+    title: "The darkness",
+    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back. Win, and the lantern is free, you get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
+  },
+  {
+    img: "/assets/ui/star.png",
+    title: "New surahs are strongest",
+    text: "A surah you have never recited in a battle has full power. A surah you have recited before has half the power, so you may need a second surah to win.",
+  },
+  {
+    img: "/assets/fx/smoke_5.png",
+    title: "The hint cloud",
+    text: "Stuck on a word? Press the cloud that says Hint. It shows the next word in Arabic, with the sounds written in English letters under it.",
+    next: "Let's build",
+  },
+];
+
+export const TUTORIAL_NEXT = "Next";
+
+export const TABS = { buildings: "Buildings", nature: "Nature", paths: "Paths", props: "Props" };
+
+export const MSG = {
+  noStars: "Not enough stars yet. Win a battle to earn more.",
+  dark: "The darkness covers that land. Win a battle to free it.",
+  taken: "Something is already there.",
+  nothingToDig: "Nothing to dig up there.",
+  refund: (n) => `Dug up. You got ${n} ${n === 1 ? "star" : "stars"} back.`,
+  shovelOn: "Shovel: click a thing to take it away. Press Esc to stop.",
+  placeOn: (name) => `Click on the ground to place the ${name.toLowerCase()}. Press Esc to stop.`,
+  captured: "The darkness has grabbed a lantern!",
+  noLanterns: "Every lantern is safe at home.",
+};
+
+export const BATTLE = {
+  pick: "Pick a surah to recite",
+  pickAgain: "The darkness is weaker. Pick another surah to finish it off.",
+  tagNew: "New: full power",
+  tagHalf: "Recited before: half power",
+  progress: (n, of) => `Ayah ${n} of ${of}`,
+  record: "Recite this ayah",
+  stop: "Stop and check",
+  recording: "Listening... recite the ayah, then press Stop and check.",
+  checking: "Checking...",
+  right: "Well done! Light hits the darkness.",
+  wrong: "Not quite. Look at the red words and try this ayah again.",
+  noMic: "The microphone is not available. Check that the browser may use it.",
+  noChecker: "The checker could not be reached. Try again in a moment.",
+  leave: "Leave for now (the lantern stays caught)",
+  win: (stars, fresh) =>
+    `You earned ${stars} stars${fresh ? `, with a bonus for ${fresh === 1 ? "a new surah" : `${fresh} new surahs`}` : ""}. The darkness pulls back and there is new land to build on.`,
+  winTop: (stars) => `You earned ${stars} stars. The darkness is already as far back as it can go.`,
+};
+
+export const SOUND = { on: "Sound on", off: "Sound off" };

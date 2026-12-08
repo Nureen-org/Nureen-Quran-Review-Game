@@ -1,0 +1,424 @@
+// Starts the game and runs the page's controls: build bar, stars, battle panel, tutorial.
+import Phaser from "phaser";
+import "./style.css";
+import quran from "../../data/quran_text.json";
+import { CityScene } from "./scenes/CityScene.js";
+import { BattleScene } from "./scenes/BattleScene.js";
+import { bus, state, persist } from "./state.js";
+import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
+import { place, removeAt } from "./logic/grid.js";
+import { maxLevel } from "./logic/land.js";
+import { ayahPush, finishSurah, hit, isNew, newBattle, reward, won } from "./logic/battle.js";
+import { simple } from "./logic/translit.js";
+import { Sound } from "./audio.js";
+import { Recorder, check } from "./checker.js";
+import { TUTORIAL, TUTORIAL_NEXT, TABS, MSG, BATTLE, SOUND } from "./copy.js";
+
+const $ = (id) => document.getElementById(id);
+const sound = new Sound();
+const SURAHS = [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114];
+
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: "game",
+  backgroundColor: "#1d1626",
+  scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+  scene: [CityScene, BattleScene],
+});
+
+// ---------- toast ----------
+let toastTimer = null;
+function toast(text) {
+  const el = $("toast");
+  el.textContent = MSG[text] ?? text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+bus.on("toast", toast);
+
+// ---------- stars ----------
+let shownStars = state.world.stars;
+function showStars() {
+  const n = state.world.stars;
+  $("star-count").textContent = String(n);
+  if (n !== shownStars) {
+    const el = $("stars");
+    el.classList.remove("bump");
+    void el.offsetWidth;
+    el.classList.add("bump");
+  }
+  shownStars = n;
+}
+
+// ---------- build bar ----------
+let tab = "buildings";
+
+function setTool(tool) {
+  state.tool = tool;
+  bus.emit("tool-changed");
+  renderInventory();
+  if (tool?.type === "shovel") toast("shovelOn");
+  else if (tool?.type === "place") toast(MSG.placeOn(ITEMS[tool.kind].name));
+}
+
+function itemImage(it) {
+  return it.flat ? `/assets/tiles/${it.sprite}.png` : `/assets/props/${it.sprite}.png`;
+}
+
+function renderInventory() {
+  const tabs = document.querySelector("#inventory .tabs");
+  tabs.innerHTML = "";
+  for (const t of TAB_ORDER) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.role = "tab";
+    b.textContent = TABS[t];
+    b.dataset.testid = `tab-${t}`;
+    b.setAttribute("aria-selected", String(t === tab));
+    b.onclick = () => {
+      tab = t;
+      renderInventory();
+    };
+    tabs.append(b);
+  }
+  const items = document.querySelector("#inventory .items");
+  items.innerHTML = "";
+  for (const it of itemsInTab(tab)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "item";
+    b.dataset.testid = `item-${it.kind}`;
+    const selected = state.tool?.type === "place" && state.tool.kind === it.kind;
+    b.classList.toggle("selected", selected);
+    b.classList.toggle("dear", state.world.stars < it.price);
+    b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="name"></span><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
+    b.querySelector(".name").textContent = it.name;
+    b.onclick = () => {
+      if (selected) return setTool(null);
+      if (state.world.stars < it.price) toast("noStars");
+      setTool({ type: "place", kind: it.kind });
+    };
+    items.append(b);
+  }
+  $("btn-shovel").classList.toggle("selected", state.tool?.type === "shovel");
+}
+
+$("btn-shovel").onclick = () => setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.tool) setTool(null);
+});
+window.addEventListener("contextmenu", (e) => {
+  if (state.tool) {
+    e.preventDefault();
+    setTool(null);
+  }
+});
+
+bus.on("cell-clicked", (c, r) => {
+  const tool = state.tool;
+  if (!tool) return;
+  if (tool.type === "place") {
+    const res = place(state.world, tool.kind, c, r);
+    if (!res.ok) {
+      toast({ stars: "noStars", dark: "dark", taken: "taken" }[res.problem] ?? "taken");
+      return;
+    }
+    sound.effect("coin", 0.7);
+    persist();
+  } else if (tool.type === "shovel") {
+    const res = removeAt(state.world, c, r);
+    if (!res.ok) return toast("nothingToDig");
+    if (res.refund > 0) sound.effect("cash", 0.6);
+    toast(MSG.refund(res.refund));
+    persist();
+  }
+});
+
+bus.on("world-changed", () => {
+  showStars();
+  renderInventory();
+});
+bus.on("dark-mix", (mix) => sound.city(mix));
+
+// ---------- header buttons ----------
+$("btn-battle").onclick = () => {
+  sound.unlock();
+  bus.emit("start-capture");
+};
+$("btn-help").onclick = () => openTutorial();
+$("btn-sound").onclick = () => {
+  sound.unlock();
+  sound.setEnabled(!sound.enabled);
+  $("btn-sound").textContent = sound.enabled ? SOUND.on : SOUND.off;
+  $("btn-sound").setAttribute("aria-pressed", String(sound.enabled));
+};
+document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
+
+// ---------- capture and battle ----------
+let battle = null;
+let current = null; // { surah, index, push, ayahs }
+let hintIndex = 0;
+const recorder = new Recorder();
+
+bus.on("capture-begun", () => {
+  sound.quiet();
+  $("btn-battle").hidden = true;
+});
+
+bus.on("captured", (tint) => {
+  state.captive = tint;
+  toast("captured");
+  const siren = sound.effect("siren", 0.55);
+  setTimeout(() => {
+    if (siren) siren.pause();
+    startBattle();
+  }, 2600);
+});
+
+function startBattle() {
+  state.mode = "battle";
+  battle = newBattle(state.world);
+  game.scene.sleep("city");
+  game.scene.start("battle");
+  sound.battle();
+  $("inventory").hidden = true;
+  $("btn-battle").hidden = true;
+  $("battle-panel").hidden = false;
+  $("pick-title").textContent = BATTLE.pick;
+  showDarkness();
+  showSurahList();
+}
+
+function showDarkness() {
+  $("dark-bar").style.width = `${battle.darkness}%`;
+}
+
+function showSurahList() {
+  current = null;
+  $("surah-pick").hidden = false;
+  $("recite").hidden = true;
+  const list = $("surah-list");
+  list.innerHTML = "";
+  for (const s of SURAHS) {
+    const info = quran.surahs[String(s)];
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "surah";
+    b.dataset.testid = `surah-${s}`;
+    const fresh = isNew(state.world, s);
+    b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${fresh ? "new" : "half"}"></span>`;
+    b.querySelector(".sname").textContent = `${s}. ${info.name_simple}`;
+    b.querySelector(".sar").textContent = info.name_arabic;
+    b.querySelector(".tag").textContent = fresh ? BATTLE.tagNew : BATTLE.tagHalf;
+    b.onclick = () => pickSurah(s);
+    list.append(b);
+  }
+  const leave = document.createElement("button");
+  leave.type = "button";
+  leave.className = "link leave";
+  leave.textContent = BATTLE.leave;
+  leave.onclick = () => endBattle(false);
+  list.append(leave);
+}
+
+function pickSurah(s) {
+  const ayahs = quran.surahs[String(s)].ayahs;
+  current = { surah: s, index: 0, push: ayahPush(state.world, s, ayahs.length), ayahs };
+  $("surah-pick").hidden = true;
+  $("recite").hidden = false;
+  $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
+  showAyah();
+}
+
+function showAyah() {
+  const a = current.ayahs[current.index];
+  hintIndex = 0;
+  $("recite-progress").textContent = BATTLE.progress(current.index + 1, current.ayahs.length);
+  const box = $("ayah-words");
+  box.innerHTML = "";
+  a.words.forEach((w, i) => {
+    const span = document.createElement("span");
+    span.className = "w";
+    span.dataset.i = String(i);
+    span.textContent = w.uthmani;
+    box.append(span, " ");
+  });
+  $("recite-status").textContent = "";
+  $("btn-record").textContent = BATTLE.record;
+  $("btn-record").disabled = false;
+}
+
+async function onRecord() {
+  if (!current) return;
+  if (!recorder.recording) {
+    try {
+      await recorder.start();
+    } catch {
+      $("recite-status").textContent = BATTLE.noMic;
+      return;
+    }
+    sound.silence(true);
+    bus.emit("battle-recording", true);
+    $("btn-record").textContent = BATTLE.stop;
+    $("btn-record").classList.add("live");
+    $("recite-status").textContent = BATTLE.recording;
+    for (const s of $("ayah-words").children) s.className = "w";
+    return;
+  }
+  const blob = await recorder.stop();
+  sound.silence(false);
+  bus.emit("battle-recording", false);
+  $("btn-record").classList.remove("live");
+  $("btn-record").textContent = BATTLE.record;
+  $("btn-record").disabled = true;
+  $("recite-status").textContent = BATTLE.checking;
+  const a = current.ayahs[current.index];
+  let result;
+  try {
+    result = await check(blob, current.surah, a.ayah);
+  } catch {
+    $("recite-status").textContent = BATTLE.noChecker;
+    $("btn-record").disabled = false;
+    return;
+  }
+  for (const w of result.words) {
+    const span = $("ayah-words").querySelector(`[data-i="${w.index}"]`);
+    if (span) span.className = `w ${w.status}`;
+  }
+  if (!result.passed) {
+    battle.mistakes += 1;
+    bus.emit("battle-miss");
+    $("recite-status").textContent = BATTLE.wrong;
+    $("btn-record").disabled = false;
+    return;
+  }
+  hit(battle, current.push);
+  bus.emit("battle-hit", battle.darkness, current.push >= 20 ? 4 : 3);
+  showDarkness();
+  $("recite-status").textContent = BATTLE.right;
+  current.index += 1;
+  const surahDone = current.index >= current.ayahs.length;
+  if (surahDone) finishSurah(state.world, battle, current.surah);
+  setTimeout(() => {
+    if (won(battle)) return winBattle();
+    if (surahDone) {
+      $("pick-title").textContent = BATTLE.pickAgain;
+      showSurahList();
+    } else showAyah();
+  }, 1500);
+}
+$("btn-record").onclick = onRecord;
+$("btn-other-surah").onclick = () => {
+  if (!recorder.recording) showSurahList();
+};
+
+// Hint cloud: shows the next word, then puffs away; a new cloud comes back after half a second.
+$("btn-hint").onclick = () => {
+  if (!current) return;
+  const words = current.ayahs[current.index].words;
+  const w = words[hintIndex % words.length];
+  hintIndex += 1;
+  battle.hints += 1;
+  $("hint-ar").textContent = w.uthmani;
+  $("hint-tr").textContent = simple(w.translit);
+  const cloud = $("hint-cloud");
+  $("btn-hint").hidden = true;
+  cloud.hidden = false;
+  cloud.classList.remove("puff");
+  void cloud.offsetWidth;
+  cloud.classList.add("grow");
+  setTimeout(() => {
+    cloud.classList.remove("grow");
+    cloud.classList.add("puff");
+    setTimeout(() => {
+      cloud.hidden = true;
+      cloud.classList.remove("puff");
+      setTimeout(() => ($("btn-hint").hidden = false), 500);
+    }, 600);
+  }, 2600);
+};
+
+function winBattle() {
+  const stars = reward(battle);
+  const grew = state.world.landLevel < maxLevel();
+  state.world.stars += stars;
+  if (grew) state.world.landLevel += 1;
+  persist();
+  bus.emit("battle-won");
+  sound.effect("cash", 0.8);
+  $("win-text").textContent = grew ? BATTLE.win(stars, battle.newSurahs.length) : BATTLE.winTop(stars);
+  setTimeout(() => ($("win").hidden = false), 1200);
+}
+
+$("btn-win-close").onclick = () => {
+  $("win").hidden = true;
+  endBattle(true);
+};
+
+function endBattle(wonIt) {
+  game.scene.stop("battle");
+  game.scene.wake("city");
+  $("battle-panel").hidden = true;
+  $("inventory").hidden = false;
+  $("btn-battle").hidden = false;
+  state.mode = "city";
+  battle = null;
+  current = null;
+  if (wonIt) bus.emit("land-grew");
+  bus.emit("battle-over", wonIt);
+  sound.city(0);
+}
+
+// ---------- tutorial ----------
+let page = 0;
+function openTutorial() {
+  page = 0;
+  showPage();
+  $("tutorial").hidden = false;
+}
+function showPage() {
+  const p = TUTORIAL[page];
+  $("tut-img").src = p.img;
+  $("tut-title").textContent = p.title;
+  $("tut-text").textContent = p.text;
+  $("tut-next").textContent = p.next ?? TUTORIAL_NEXT;
+  $("tut-back").style.visibility = page ? "visible" : "hidden";
+  $("tut-dots").textContent = TUTORIAL.map((_, i) => (i === page ? "●" : "○")).join(" ");
+}
+$("tut-next").onclick = () => {
+  sound.unlock();
+  if (page < TUTORIAL.length - 1) {
+    page += 1;
+    showPage();
+    return;
+  }
+  $("tutorial").hidden = true;
+  if (!state.world.tutorialDone) {
+    state.world.tutorialDone = true;
+    persist();
+  }
+  sound.city(0);
+};
+$("tut-back").onclick = () => {
+  page = Math.max(0, page - 1);
+  showPage();
+};
+
+// ---------- start ----------
+renderInventory();
+showStars();
+if (!state.world.tutorialDone) openTutorial();
+
+// For the browser test: read the state and speed up a capture.
+window.__game = {
+  state,
+  bus,
+  game,
+  // centre of a grid cell on screen, for clicking on the map
+  cellToScreen(c, r) {
+    const cam = game.scene.getScene("city").cameras.main;
+    const wx = (c + 0.5) * 64, wy = (r + 0.5) * 64;
+    return { x: (wx - cam.worldView.x) * cam.zoom, y: (wy - cam.worldView.y) * cam.zoom };
+  },
+};
