@@ -1,7 +1,8 @@
 """Limits that keep one public link from swamping the checker.
 
-LimitMiddleware turns a check away before its upload is read: too large (413),
-no Content-Length (411), or too many from one address in the last minute (429).
+LimitMiddleware turns a check away before its upload reaches the app: too large
+(413) or too many from one address in the last minute (429). A body sent
+without a length (chunked) is read here up to the cap and then handed on.
 ModelGate lets one check use the model at a time; the rest wait in a short
 queue and get 503 when the queue is full or the wait runs too long.
 """
@@ -53,15 +54,48 @@ class LimitMiddleware:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
         length = headers.get(b"content-length")
-        if length is None:
-            return await reply(send, 411, "a length is needed")
-        if not length.isdigit() or int(length) > self.max_bytes:
+        if length is not None and (not length.isdigit() or int(length) > self.max_bytes):
             return await reply(send, 413, "recording too large")
         ip = headers.get(self.ip_header, b"").decode() if self.ip_header else ""
         ip = ip or (scope.get("client") or ("?",))[0]
         if not self.limiter.allow(ip):
             return await reply(send, 429, "too many checks, wait a minute")
+        if length is None:
+            body = await read_capped(receive, self.max_bytes)
+            if body is None:
+                return await reply(send, 413, "recording too large")
+            receive = replay(body, receive)
         await self.app(scope, receive, send)
+
+
+async def read_capped(receive, cap: int) -> bytes | None:
+    """The whole body, or None once it passes `cap` bytes."""
+    parts, total = [], 0
+    while True:
+        message = await receive()
+        if message["type"] != "http.request":
+            return b""
+        chunk = message.get("body", b"")
+        total += len(chunk)
+        if total > cap:
+            return None
+        parts.append(chunk)
+        if not message.get("more_body", False):
+            return b"".join(parts)
+
+
+def replay(body: bytes, receive):
+    """Hand the app the body read already, then the real channel again."""
+    sent = False
+
+    async def again():
+        nonlocal sent
+        if sent:
+            return await receive()
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return again
 
 
 async def reply(send, status: int, detail: str) -> None:

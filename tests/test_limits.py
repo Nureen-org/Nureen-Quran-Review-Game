@@ -34,6 +34,23 @@ def test_large_upload_refused_before_reading():
     assert c.post("/api/check", content=b"x" * 10).status_code == 200
 
 
+def chunks(n: int, size: int = 4096):
+    for _ in range(n):
+        yield b"x" * size
+
+
+def test_chunked_body_without_length_reaches_the_app():
+    c = small_app(max_bytes=1000)
+    r = c.post("/api/check", content=chunks(2, 100))
+    assert r.status_code == 200
+
+
+def test_chunked_body_over_the_cap_refused():
+    c = small_app(max_bytes=1000)
+    r = c.post("/api/check", content=chunks(40))
+    assert r.status_code == 413
+
+
 def test_rate_limit_per_address():
     c = small_app(per_minute=3)
     a = {"CF-Connecting-IP": "203.0.113.1"}
