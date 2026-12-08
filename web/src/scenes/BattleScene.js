@@ -3,7 +3,10 @@
 import Phaser from "phaser";
 import { bus, state } from "../state.js";
 import { makeLantern } from "../lantern.js";
-import { preloadAll, createAnims } from "./preload.js";
+import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
+
+// The flame frames were 160 pixels wide when these sizes were chosen.
+const FS = 160 / FLAME_TEX;
 
 const PANEL_H = 330; // the battle controls cover the bottom of the screen
 
@@ -48,17 +51,17 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < 26; i++) {
       const fx = front + 20 + Math.random() * (width - front + 80);
       const fy = H * (0.25 + Math.random() * 0.8);
-      const f = this.add.sprite(fx - front, fy, "flame10_1").setOrigin(0.5, 1).setScale(0.7 + Math.random() * 0.8);
+      const f = this.add.sprite(fx - front, fy, "flame10_1").setOrigin(0.5, 1).setScale((0.7 + Math.random() * 0.8) * FS);
       f.play({ key: i % 2 ? "flame_idle_a" : "flame_idle_b", startFrame: i % 6 });
       this.wall.add(f);
     }
     this.arms = [-1, 1].map((side) => {
-      const arm = this.add.sprite(0, 0, "flame9_4").setOrigin(0.5, 1).setScale(0.75).setDepth(4);
+      const arm = this.add.sprite(0, 0, "flame9_4").setOrigin(0.5, 1).setScale(0.75 * FS).setDepth(4);
       arm.side = side;
       return arm;
     });
     this.placeDarkness(true);
-    this.tweens.add({ targets: this.arms, scaleY: 0.92, duration: 500, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: this.arms, scaleY: 0.92 * FS, duration: 500, yoyo: true, repeat: -1 });
 
     bus.on("battle-hit", this.onHit, this);
     bus.on("battle-miss", this.onMiss, this);
@@ -92,7 +95,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.tweens.add({ targets: this.wall, x: front, duration: 700, ease: "Back.easeOut" });
     if (!held) {
-      this.tweens.add({ targets: this.arms, alpha: 0, scaleY: 0.2, duration: 500 });
+      this.tweens.add({ targets: this.arms, alpha: 0, scaleY: 0.2 * FS, duration: 500 });
     } else {
       // the grip loosens as the darkness weakens
       this.arms.forEach((a) => a.setAlpha(0.45 + 0.55 * (this.darkness / 100)));

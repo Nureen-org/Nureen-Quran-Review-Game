@@ -4,13 +4,15 @@ import { preloadLantern } from "../lantern.js";
 
 const FLAMES = { 8: 6, 9: 7, 10: 7 };
 const FX = { bolt: 12, smoke: 10, buff: 12, crack: 8 };
+// Width of the flame frames in pixels, to size them in world units.
+export const FLAME_TEX = 256;
+const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111", "1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"];
 
 export function preloadAll(scene) {
   for (const t of ["sand", "path", "patch", "ash"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
-  for (const it of Object.values(ITEMS)) {
-    if (it.flat) continue;
-    scene.load.image(it.sprite, `/assets/props/${it.sprite}.png`);
-  }
+  for (const sides of PATH_SIDES) scene.load.image(`path_${sides}`, `/assets/tiles/path_${sides}.png`);
+  const sprites = new Set(Object.values(ITEMS).filter((it) => !it.flat).map((it) => it.sprite));
+  for (const sprite of sprites) scene.load.image(sprite, `/assets/props/${sprite}.png`);
   for (const [s, n] of Object.entries(FLAMES)) for (let i = 1; i <= n; i++) scene.load.image(`flame${s}_${i}`, `/assets/fx/flame${s}_${i}.png`);
   for (const [k, n] of Object.entries(FX)) for (let i = 1; i <= n; i++) scene.load.image(`${k}_${i}`, `/assets/fx/${k}_${i}.png`);
   scene.load.image("star", "/assets/ui/star.png");

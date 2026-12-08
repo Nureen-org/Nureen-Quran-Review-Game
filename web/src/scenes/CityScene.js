@@ -1,19 +1,29 @@
 // The town seen from above: ground, items on the grid, wandering lanterns and
-// the darkness round the edge.
+// the darkness round the edge. The camera is zoomed in on the town; the child
+// pans by dragging, with the arrow keys or WASD, or on the minimap.
 import Phaser from "phaser";
 import { ITEMS } from "../logic/catalogue.js";
-import { CELL, COLS, ROWS, openRect, isOpen } from "../logic/land.js";
-import { placeProblem } from "../logic/grid.js";
+import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
+import { itemAt, placeProblem } from "../logic/grid.js";
 import { bus, state } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
-import { preloadAll, createAnims } from "./preload.js";
+import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 
 const W = COLS * CELL;
 const H = ROWS * CELL;
-const LANTERN_H = 88;
+// How far past the map the ground is drawn, in cells.
+const MARGIN = 6;
+const LANTERN_H = 78;
 // A lantern strays to the edge at a random time in this range after the last battle.
 const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
+const PAN_SPEED = 720; // screen pixels a second for the keys
+// The build bar covers the bottom of the screen; the camera may scroll this far
+// past the map's bottom so the last rows can be brought up above it.
+const BAR_PX = 170;
+const VEIL_RES = 8; // veil pixels per cell
+const ASH = [92, 86, 92]; // ash grey just past the edge of the land
+const DARK = [16, 10, 24]; // the deep dark further out
 
 export class CityScene extends Phaser.Scene {
   constructor() {
@@ -28,7 +38,8 @@ export class CityScene extends Phaser.Scene {
     createAnims(this);
     this.groundLayer = this.add.layer().setDepth(0);
     this.pathLayer = this.add.layer().setDepth(1);
-    this.darkLayer = this.add.layer().setDepth(4000);
+    this.veilLayer = this.add.layer().setDepth(2);
+    this.flames = [];
     this.itemSprites = new Map();
     this.drawGround();
     this.syncItems();
@@ -36,17 +47,16 @@ export class CityScene extends Phaser.Scene {
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
 
-    this.lanterns = LANTERN_TINTS.map((tint) => {
-      const r = openRect(state.world.landLevel);
-      const x = (r.c0 + 1 + Math.random() * (r.c1 - r.c0 - 2)) * CELL;
-      const y = (r.r0 + 1 + Math.random() * (r.r1 - r.r0 - 2)) * CELL;
-      const l = makeLantern(this, x, y, { tint, height: LANTERN_H });
+    const spots = Phaser.Utils.Array.Shuffle(this.freeCells());
+    this.lanterns = LANTERN_TINTS.map((tint, i) => {
+      const [c, r] = spots[i % spots.length];
+      const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H });
+      l.phase = i * 1.7;
       this.wander(l);
       return l;
     });
 
-    const cam = this.cameras.main;
-    cam.setBounds(-CELL * 4, -CELL * 4, W + CELL * 8, H + CELL * 8);
+    this.keys = this.input.keyboard.addKeys("UP,DOWN,LEFT,RIGHT,W,A,S,D");
     this.fitView();
     this.setupInput();
     this.scheduleCapture();
@@ -56,98 +66,268 @@ export class CityScene extends Phaser.Scene {
     bus.on("start-capture", this.startCapture, this);
     bus.on("tool-changed", this.updateGhost, this);
     bus.on("battle-over", this.onBattleOver, this);
+    bus.on("minimap-go", this.centreOnWorld, this);
     this.events.once("shutdown", () => {
       bus.off("world-changed", this.onWorldChanged, this);
       bus.off("land-grew", this.onLandGrew, this);
       bus.off("start-capture", this.startCapture, this);
       bus.off("tool-changed", this.updateGhost, this);
       bus.off("battle-over", this.onBattleOver, this);
+      bus.off("minimap-go", this.centreOnWorld, this);
     });
     this.scale.on("resize", () => this.fitView());
   }
 
-  fitView() {
-    const r = openRect(state.world.landLevel);
+  // ---- camera ----
+  defaultZoom() {
     const cam = this.cameras.main;
-    const viewH = cam.height - 150; // leave room for the build bar
-    const zoom = Math.min(1.25, Math.max(0.45, Math.min(cam.width / ((r.c1 - r.c0 + 4) * CELL), viewH / ((r.r1 - r.r0 + 4) * CELL))));
-    cam.setZoom(zoom);
-    cam.centerOn(((r.c0 + r.c1) / 2) * CELL, ((r.r0 + r.r1) / 2) * CELL + 60 / zoom);
+    // about twelve cells across and seven and a half down, close in like Bayan's picture
+    return Phaser.Math.Clamp(Math.min(cam.width / (12 * CELL), cam.height / (7.5 * CELL)), 1.5, 2.4);
   }
 
-  // Ground: sand on open land, ash under the darkness, black flames along the edge.
+  setBounds() {
+    const cam = this.cameras.main;
+    const pad = 3 * CELL;
+    cam.setBounds(-pad, -pad, W + 2 * pad, H + 2 * pad + BAR_PX / cam.zoom);
+  }
+
+  setZoom(z) {
+    this.cameras.main.setZoom(z);
+    this.setBounds();
+  }
+
+  fitView() {
+    this.setZoom(this.defaultZoom());
+    this.centreOnTown();
+  }
+
+  centreOnTown() {
+    const r = openRect(state.world.landLevel);
+    const cam = this.cameras.main;
+    // the middle of the town, a cell up, in the part of the screen above the build bar
+    cam.centerOn(((r.c0 + r.c1) / 2) * CELL, ((r.r0 + r.r1) / 2 - 1) * CELL + 80 / cam.zoom);
+  }
+
+  centreOnWorld(x, y) {
+    this.cameras.main.centerOn(x, y + 80 / this.cameras.main.zoom);
+  }
+
+  /** Centre the view on a cell (used by the browser test). */
+  centreOnCell(c, r) {
+    this.cameras.main.centerOn((c + 0.5) * CELL, (r + 0.5) * CELL);
+  }
+
+  // ---- ground ----
+  freeCells() {
+    const cells = openCells(state.world.landLevel).filter(([c, r]) => !itemAt(state.world, c, r, { flat: false }));
+    return cells.length ? cells : openCells(state.world.landLevel);
+  }
+
+  // Sand everywhere, then the veil (a soft shadow, ash past the edge, the deep
+  // dark further out) and a dense wall of black flames along the outline.
   drawGround() {
     this.groundLayer.removeAll(true);
-    this.darkLayer.removeAll(true);
+    this.veilLayer.removeAll(true);
+    for (const f of this.flames) f.destroy();
+    this.flames = [];
     const level = state.world.landLevel;
-    const r = openRect(level);
-    for (let c = -4; c < COLS + 4; c++) {
-      for (let row = -4; row < ROWS + 4; row++) {
-        const open = c >= 0 && row >= 0 && c < COLS && row < ROWS && isOpen(level, c, row);
-        const img = this.add.image(c * CELL, row * CELL, open ? "tile_sand" : "tile_ash").setOrigin(0).setDisplaySize(CELL + 1, CELL + 1);
+    const open = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && isOpen(level, c, r);
+    for (let c = -MARGIN; c < COLS + MARGIN; c++) {
+      for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
+        // turn and flip each sand tile so its specks do not line up in a grid
+        const h = hash2(c + 101, r + 37);
+        const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, "tile_sand")
+          .setDisplaySize(CELL + 2, CELL + 2)
+          .setAngle(Math.floor(h * 4) * 90)
+          .setFlipX(hash2(r + 5, c + 71) > 0.5);
         this.groundLayer.add(img);
       }
     }
-    // a dim veil over the ash, darker further from the open land
-    const veil = this.add.graphics();
-    for (let c = -4; c < COLS + 4; c++) {
-      for (let row = -4; row < ROWS + 4; row++) {
-        if (c >= 0 && row >= 0 && c < COLS && row < ROWS && isOpen(level, c, row)) continue;
-        const d = Math.max(r.c0 - c - 1, c - r.c1, r.r0 - row - 1, row - r.r1, 0);
-        veil.fillStyle(0x0a0612, Math.min(0.75, 0.2 + d * 0.12));
-        veil.fillRect(c * CELL, row * CELL, CELL, CELL);
+    this.drawVeil(open);
+    this.drawFlames(open);
+  }
+
+  // Signed distance to the edge of the open land, in cells, for every veil
+  // pixel: above zero in the dark, below zero on the sand (two-pass chamfer).
+  distanceField(open) {
+    const n = VEIL_RES;
+    const gw = (COLS + 2 * MARGIN) * n, gh = (ROWS + 2 * MARGIN) * n;
+    const chamfer = (seed) => {
+      const d = new Float32Array(gw * gh);
+      for (let i = 0; i < d.length; i++) d[i] = seed(i) ? 0 : 1e9;
+      const at = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 1e9 : d[y * gw + x]);
+      const b = Math.SQRT2;
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + b, at(x + 1, y - 1) + b);
+      }
+      for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) {
+        const i = y * gw + x;
+        d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + b, at(x - 1, y + 1) + b);
+      }
+      return d;
+    };
+    const isOpenPx = new Uint8Array(gw * gh);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      isOpenPx[y * gw + x] = open(Math.floor(x / n) - MARGIN, Math.floor(y / n) - MARGIN) ? 1 : 0;
+    }
+    const toOpen = chamfer((i) => isOpenPx[i]);
+    const toDark = chamfer((i) => !isOpenPx[i]);
+    const d = new Float32Array(gw * gh);
+    for (let i = 0; i < d.length; i++) d[i] = (isOpenPx[i] ? -toDark[i] : toOpen[i]) / n;
+    return { d, gw, gh };
+  }
+
+  // Smooth noise from 0 to 1 over the map, about a cell and a half across.
+  noise(x, y) {
+    const s = 1.5;
+    const gx = x / s, gy = y / s;
+    const x0 = Math.floor(gx), y0 = Math.floor(gy);
+    const fx = gx - x0, fy = gy - y0;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const v = (i, j) => hash2(x0 + i + 500, y0 + j + 900);
+    return (v(0, 0) * (1 - sx) + v(1, 0) * sx) * (1 - sy) + (v(0, 1) * (1 - sx) + v(1, 1) * sx) * sy;
+  }
+
+  // The veil is drawn small and stretched, so its edge comes out soft and wavy.
+  drawVeil(open) {
+    const { d, gw, gh } = this.distanceField(open);
+    if (this.textures.exists("veil")) this.textures.remove("veil");
+    const tex = this.textures.createCanvas("veil", gw, gh);
+    const ctx = tex.getContext();
+    const img = ctx.createImageData(gw, gh);
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        const wobble = (this.noise(x / VEIL_RES, y / VEIL_RES) - 0.5) * 1.1;
+        const dist = d[i] + wobble;
+        // A soft shadow reaches a little way onto the sand. Past the edge the
+        // ground turns to ash, and further out the ash sinks into the dark.
+        let alpha = 0, rgb = DARK;
+        if (dist > -0.35 && dist < 0) {
+          alpha = 0.6 * (1 + dist / 0.35) ** 2;
+        } else if (dist >= 0) {
+          const t = Math.min(1, Math.max(0, (dist - 0.4) / 2.2));
+          rgb = [0, 1, 2].map((k) => ASH[k] + (DARK[k] - ASH[k]) * t);
+          alpha = Math.min(1, 0.6 + dist * 0.8) * (0.92 + 0.06 * t);
+        }
+        img.data[i * 4] = rgb[0];
+        img.data[i * 4 + 1] = rgb[1];
+        img.data[i * 4 + 2] = rgb[2];
+        img.data[i * 4 + 3] = alpha * 255;
       }
     }
-    this.darkLayer.add(veil);
-    // flames on the ring of cells just outside the open land
-    const ring = [];
-    for (let c = r.c0 - 1; c <= r.c1; c++) ring.push([c, r.r0 - 1], [c, r.r1]);
-    for (let row = r.r0; row < r.r1; row++) ring.push([r.c0 - 1, row], [r.c1, row]);
-    for (const [c, row] of ring) {
-      const f = this.add.sprite((c + 0.5) * CELL + Phaser.Math.Between(-10, 10), (row + 1) * CELL, "flame10_1")
-        .setOrigin(0.5, 1)
-        .setScale(0.45 + Math.random() * 0.25)
-        .play({ key: Math.random() < 0.5 ? "flame_idle_a" : "flame_idle_b", startFrame: Phaser.Math.Between(0, 5) });
-      f.setDepth(10 + f.y);
-      this.darkLayer.add(f);
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+    const veil = this.add.image(-MARGIN * CELL, -MARGIN * CELL, "veil").setOrigin(0).setScale(CELL / VEIL_RES);
+    this.veilLayer.add(veil);
+    this.field = { d, gw, gh };
+  }
+
+  // Flames packed along the outline so they read as one wall: four on every
+  // dark cell that touches the open land, fewer further out.
+  drawFlames(open) {
+    const level = state.world.landLevel;
+    const rand = new Phaser.Math.RandomDataGenerator([`flames-${level}`]);
+    const near = (c, r, k) => {
+      for (let dc = -k; dc <= k; dc++) for (let dr = -k; dr <= k; dr++) if (open(c + dc, r + dr)) return true;
+      return false;
+    };
+    const add = (x, y, size, alpha) => {
+      const f = this.add.sprite(x, y, "flame10_1")
+        .setOrigin(0.5, 0.85)
+        .setScale(size / FLAME_TEX)
+        .setAlpha(alpha)
+        .play({ key: rand.frac() < 0.5 ? "flame_idle_a" : "flame_idle_b", startFrame: rand.between(0, 5) });
+      f.setDepth(10 + y);
+      this.flames.push(f);
+    };
+    for (let c = -MARGIN; c < COLS + MARGIN; c++) {
+      for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
+        if (open(c, r)) continue;
+        if (near(c, r, 1)) {
+          // the front: lean the flames towards the open side
+          let ox = 0, oy = 0;
+          for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (open(c + dc, r + dr)) { ox += dc; oy += dr; }
+          for (let k = 0; k < 4; k++) {
+            const x = (c + 0.5 + ox * 0.22 + rand.realInRange(-0.45, 0.45)) * CELL;
+            const y = (r + 0.5 + oy * 0.22 + rand.realInRange(-0.45, 0.45)) * CELL;
+            add(x, y, rand.realInRange(150, 210), 1);
+          }
+        } else if (near(c, r, 2)) {
+          for (let k = 0; k < 2; k++) add((c + rand.frac()) * CELL, (r + rand.frac()) * CELL, rand.realInRange(130, 180), 0.95);
+        } else if (near(c, r, 4) && rand.frac() < 0.45) {
+          add((c + rand.frac()) * CELL, (r + rand.frac()) * CELL, rand.realInRange(110, 150), 0.75);
+        }
+      }
     }
-    // a few more flames scattered deeper in the dark
-    for (let i = 0; i < 40; i++) {
-      const c = Phaser.Math.Between(-3, COLS + 2);
-      const row = Phaser.Math.Between(-3, ROWS + 2);
-      if (c >= r.c0 - 1 && c <= r.c1 && row >= r.r0 - 1 && row <= r.r1) continue;
-      const f = this.add.sprite(c * CELL, row * CELL, "flame8_1").setOrigin(0.5, 1).setScale(0.4).setAlpha(0.8).play({ key: "flame_idle_b", startFrame: i % 6 });
-      this.darkLayer.add(f);
-    }
+  }
+
+  // ---- items ----
+  // Nature and props sit a little off the grid and vary a little in size, so a
+  // row of rocks does not look ruled.
+  wobble(item) {
+    const def = ITEMS[item.kind];
+    if (def.tab === "buildings" || def.flat || def.w > 2) return { dx: 0, dy: 0, s: 1 };
+    const h1 = hash2(item.id * 31 + 7, item.col), h2 = hash2(item.row, item.id * 17 + 3), h3 = hash2(item.id, item.id * 5 + 1);
+    const room = def.w === 1 ? 12 : 8;
+    return { dx: (h1 - 0.5) * 2 * room, dy: (h2 - 0.5) * room, s: 0.9 + h3 * 0.2 };
   }
 
   spriteFor(item) {
     const def = ITEMS[item.kind];
-    if (def.flat) {
-      const img = this.add.image(item.col * CELL, item.row * CELL, `tile_${def.sprite}`).setOrigin(0).setDisplaySize(CELL * def.w, CELL * def.h);
-      this.pathLayer.add(img);
-      return img;
-    }
-    const img = this.add.image((item.col + def.w / 2) * CELL, (item.row + def.h) * CELL - 4, def.sprite).setOrigin(0.5, 1);
-    img.setScale((def.w * CELL * 0.95) / img.width);
+    if (def.flat) return null; // paths and patches are drawn by drawPaths
+    const { dx, dy, s } = this.wobble(item);
+    const img = this.add.image((item.col + def.w / 2) * CELL + dx, (item.row + def.h) * CELL - 4 + dy, def.sprite).setOrigin(0.5, 1);
+    img.setScale(((def.w * CELL * 0.95) / img.width) * s);
     img.setDepth(10 + img.y);
     return img;
+  }
+
+  // Paths join their neighbours: each picks the tile for the sides that run on,
+  // and inner corners are filled with a quarter of the full path tile.
+  drawPaths() {
+    this.pathLayer.removeAll(true);
+    const paths = new Set();
+    for (const it of state.world.items) if (it.kind === "path") paths.add(`${it.col},${it.row}`);
+    const has = (c, r) => paths.has(`${c},${r}`);
+    const scale = (CELL + 1) / 128; // a pixel of overlap, so no hairline shows between tiles
+    for (const it of state.world.items) {
+      const def = ITEMS[it.kind];
+      if (!def.flat) continue;
+      const x = it.col * CELL, y = it.row * CELL;
+      if (it.kind !== "path") {
+        this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setDisplaySize(CELL, CELL));
+        continue;
+      }
+      const c = it.col, r = it.row;
+      const n = has(c, r - 1), e = has(c + 1, r), s = has(c, r + 1), w = has(c - 1, r);
+      const key = [n, e, s, w].map((v) => (v ? 1 : 0)).join("");
+      this.pathLayer.add(this.add.image(x, y, `path_${key}`).setOrigin(0).setScale(scale));
+      const quarters = [
+        [n && e && has(c + 1, r - 1), 64, 0],
+        [s && e && has(c + 1, r + 1), 64, 64],
+        [s && w && has(c - 1, r + 1), 0, 64],
+        [n && w && has(c - 1, r - 1), 0, 0],
+      ];
+      for (const [fill, qx, qy] of quarters) {
+        if (fill) this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, 64, 64));
+      }
+    }
   }
 
   syncItems() {
     const live = new Set(state.world.items.map((it) => it.id));
     for (const [id, spr] of this.itemSprites) {
       if (!live.has(id)) {
-        spr.destroy();
+        if (spr) spr.destroy();
         this.itemSprites.delete(id);
       }
     }
     for (const it of state.world.items) {
-      if (!this.itemSprites.has(it.id)) {
-        const spr = this.spriteFor(it);
-        this.itemSprites.set(it.id, spr);
-      }
+      if (!this.itemSprites.has(it.id)) this.itemSprites.set(it.id, this.spriteFor(it));
     }
+    this.drawPaths();
   }
 
   onWorldChanged() {
@@ -157,10 +337,11 @@ export class CityScene extends Phaser.Scene {
 
   onLandGrew() {
     this.drawGround();
+    this.syncItems();
     this.fitView();
   }
 
-  // ---- input: pan by dragging, zoom with the wheel, click to place or dig ----
+  // ---- input: pan by dragging or with the keys, zoom with the wheel, click to place or dig ----
   setupInput() {
     const cam = this.cameras.main;
     let down = null;
@@ -184,7 +365,11 @@ export class CityScene extends Phaser.Scene {
       down = null;
     });
     this.input.on("wheel", (p, objs, dx, dy) => {
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), 0.4, 1.6));
+      const before = cam.getWorldPoint(p.x, p.y);
+      this.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), 1.1, 3));
+      // keep the point under the pointer where it was
+      const after = cam.getWorldPoint(p.x, p.y);
+      cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
     });
   }
 
@@ -219,7 +404,8 @@ export class CityScene extends Phaser.Scene {
     this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.35).fillRect(c * CELL, r * CELL, def.w * CELL, def.h * CELL);
     this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(c * CELL, r * CELL, def.w * CELL, def.h * CELL);
     if (def.flat) {
-      this.ghost.setTexture(`tile_${def.sprite}`).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);
+      const key = tool.kind === "path" ? "path_0000" : `tile_${def.sprite}`;
+      this.ghost.setTexture(key).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);
     } else {
       this.ghost.setTexture(def.sprite).setOrigin(0.5, 1).setPosition((c + def.w / 2) * CELL, (r + def.h) * CELL - 4);
       this.ghost.setScale((def.w * CELL * 0.95) / this.ghost.width);
@@ -230,9 +416,10 @@ export class CityScene extends Phaser.Scene {
   // ---- lanterns ----
   wander(l) {
     if (!l.active || l.captured) return;
-    const r = openRect(state.world.landLevel);
-    const tx = (r.c0 + 0.7 + Math.random() * (r.c1 - r.c0 - 1.4)) * CELL;
-    const ty = (r.r0 + 1 + Math.random() * (r.r1 - r.r0 - 1.4)) * CELL;
+    const cells = this.freeCells();
+    const [c, r] = cells[Math.floor(Math.random() * cells.length)];
+    const tx = (c + 0.2 + Math.random() * 0.6) * CELL;
+    const ty = (r + 0.5 + Math.random() * 0.4) * CELL;
     const dist = Phaser.Math.Distance.Between(l.x, l.y, tx, ty);
     l.walk = this.tweens.add({
       targets: l,
@@ -246,16 +433,28 @@ export class CityScene extends Phaser.Scene {
     });
   }
 
-  update(time) {
+  update(time, delta) {
     for (const l of this.lanterns) {
-      if (!l.captured) l.bob(Math.sin(time / 300 + l.tint) * 18); // bob, in body texture pixels
+      if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
+    }
+    const cam = this.cameras.main;
+    if (state.mode === "city") {
+      const k = this.keys;
+      const step = (PAN_SPEED * delta) / 1000 / cam.zoom;
+      const dx = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
+      const dy = (k.DOWN.isDown || k.S.isDown ? 1 : 0) - (k.UP.isDown || k.W.isDown ? 1 : 0);
+      if (dx || dy) cam.setScroll(cam.scrollX + dx * step, cam.scrollY + dy * step);
     }
     // Music mix: growls rise as the middle of the view nears the darkness,
     // from 2.5 cells inside the edge (0) to the edge itself and beyond (1).
-    const v = this.cameras.main.worldView;
-    const r = openRect(state.world.landLevel);
-    const inside = Math.min(v.centerX - r.c0 * CELL, r.c1 * CELL - v.centerX, v.centerY - r.r0 * CELL, r.r1 * CELL - v.centerY);
-    this.darkMix = Phaser.Math.Clamp(1 - inside / (2.5 * CELL), 0, 1);
+    const v = cam.worldView;
+    let inside = 0;
+    if (this.field) {
+      const { d, gw, gh } = this.field;
+      const x = Math.floor((v.centerX / CELL + MARGIN) * VEIL_RES), y = Math.floor((v.centerY / CELL + MARGIN) * VEIL_RES);
+      inside = -(x >= 0 && y >= 0 && x < gw && y < gh ? d[y * gw + x] : 99);
+    }
+    this.darkMix = Phaser.Math.Clamp(1 - inside / 2.5, 0, 1);
     if (state.mode === "city") bus.emit("dark-mix", this.darkMix);
   }
 
@@ -267,7 +466,7 @@ export class CityScene extends Phaser.Scene {
     });
   }
 
-  // A lantern glides to the nearest edge and the darkness grabs it.
+  // A lantern glides to the nearest open cell on the edge and the darkness grabs it.
   startCapture() {
     if (state.mode !== "city") return;
     if (this.captive) {
@@ -290,14 +489,15 @@ export class CityScene extends Phaser.Scene {
     const l = Phaser.Utils.Array.GetRandom(free);
     l.captured = true;
     if (l.walk) l.walk.stop();
-    const r = openRect(state.world.landLevel);
-    const edges = [
-      [l.x, r.r0 * CELL + 20, Math.abs(l.y - r.r0 * CELL)],
-      [l.x, r.r1 * CELL - 4, Math.abs(r.r1 * CELL - l.y)],
-      [r.c0 * CELL + 16, l.y, Math.abs(l.x - r.c0 * CELL)],
-      [r.c1 * CELL - 16, l.y, Math.abs(r.c1 * CELL - l.x)],
-    ].sort((a, b) => a[2] - b[2]);
-    const [tx, ty] = edges[0];
+    const level = state.world.landLevel;
+    let best = null;
+    for (const [c, r] of openCells(level)) {
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dc, dr]) => isOpen(level, c + dc, r + dr))) continue;
+      const x = (c + 0.5) * CELL, y = (r + 0.7) * CELL;
+      const dd = Phaser.Math.Distance.Between(l.x, l.y, x, y);
+      if (!best || dd < best[2]) best = [x, y, dd];
+    }
+    const [tx, ty] = best;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
     this.tweens.add({
       targets: l,
@@ -308,7 +508,7 @@ export class CityScene extends Phaser.Scene {
       onUpdate: () => l.setDepth(10 + l.y),
       onComplete: () => {
         l.setScared(true);
-        const grab = this.add.sprite(tx, ty + 10, "flame9_1").setOrigin(0.5, 1).setScale(1.4).setDepth(9500);
+        const grab = this.add.sprite(tx, ty + 10, "flame9_1").setOrigin(0.5, 1).setScale(230 / FLAME_TEX).setDepth(9500);
         grab.play("flame_grab");
         this.tweens.add({ targets: l, x: tx + 3, duration: 50, yoyo: true, repeat: 12 });
         this.time.delayedCall(650, () => {

@@ -6,10 +6,12 @@ import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
-import { place, removeAt } from "./logic/grid.js";
+import { place, placeProblem, removeAt } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
+import { scatterNewLand } from "./logic/scatter.js";
+import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, check } from "./checker.js";
 import { TUTORIAL, TUTORIAL_NEXT, TABS, MSG, BATTLE, SOUND } from "./copy.js";
@@ -25,6 +27,8 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   scene: [CityScene, BattleScene],
 });
+
+const minimap = new Minimap($("minimap"), game);
 
 // ---------- toast ----------
 let toastTimer = null;
@@ -183,6 +187,7 @@ function startBattle() {
   game.scene.start("battle");
   sound.battle();
   $("inventory").hidden = true;
+  $("minimap").hidden = true;
   $("btn-battle").hidden = true;
   $("battle-panel").hidden = false;
   $("pick-title").textContent = BATTLE.pick;
@@ -351,7 +356,10 @@ function winBattle() {
   const stars = reward(battle);
   const grew = state.world.landLevel < maxLevel();
   state.world.stars += stars;
-  if (grew) state.world.landLevel += 1;
+  if (grew) {
+    state.world.landLevel += 1;
+    scatterNewLand(state.world, state.world.landLevel - 1, state.world.landLevel);
+  }
   persist();
   bus.emit("battle-won");
   sound.effect("cash", 0.8);
@@ -369,6 +377,7 @@ function endBattle(wonIt) {
   game.scene.wake("city");
   $("battle-panel").hidden = true;
   $("inventory").hidden = false;
+  $("minimap").hidden = false;
   $("btn-battle").hidden = false;
   state.mode = "city";
   battle = null;
@@ -424,6 +433,10 @@ window.__game = {
   sound,
   bus,
   game,
+  minimap,
+  camera: () => game.scene.getScene("city").cameras.main,
+  centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
+  placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
   // centre of a grid cell on screen, for clicking on the map
   cellToScreen(c, r) {
     const cam = game.scene.getScene("city").cameras.main;

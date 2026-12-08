@@ -2,7 +2,8 @@
 // and widen when scared. To swap in new art, change the textures loaded in
 // preloadLantern and the eye positions in EYES.
 
-export const LANTERN_TINTS = [0xffffff, 0x9fd4ff, 0xffb3d1, 0xb8f0a8];
+// Bayan, 8 December: all lanterns in Nureen's own colour for now, so no tint.
+export const LANTERN_TINTS = [0xffffff, 0xffffff, 0xffffff, 0xffffff];
 // Eye and mouth centres in the body texture (336 x 484), measured from the body's bottom centre.
 const EYES = { left: [-23, -198], right: [45, -198], scale: 0.5, mouth: [11, -187] };
 
