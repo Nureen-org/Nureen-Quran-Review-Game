@@ -1,7 +1,11 @@
 // Records one ayah and sends it to the recitation checker (checker/main.py).
 // The microphone is asked for only when the child presses the record button.
 
-export const CHECKER_API = `http://${location.hostname}:3945`;
+// On the local game port (3946, dev server or web/serve.py) the checker runs
+// separately on 3945. Anywhere else (the hosted game) the checker shares the
+// page's origin under /api, so no CORS is needed.
+export const CHECKER_API =
+  location.port === "3946" ? `http://${location.hostname}:3945` : `${location.origin}/api`;
 
 export class Recorder {
   constructor() {

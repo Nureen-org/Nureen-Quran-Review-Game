@@ -3,6 +3,10 @@
 Recordings are decoded through ffmpeg pipes and dropped when the request ends.
 An upload over 1 MB sits in the framework's temporary file, which is deleted
 when the request ends. Nothing is stored and no audio is logged.
+
+The routes answer both at the root (/check, /health, /text) and under /api,
+the path the hosted game uses. With LANTERN_STATIC_DIR set, the built game is
+served at / from the same process, so the browser needs no CORS.
 """
 
 import logging
@@ -10,8 +14,9 @@ import time
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, quran_text
@@ -42,6 +47,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+router = APIRouter()
 gate = ModelGate(config.MAX_WAITING, config.BUSY_WAIT_SECONDS)
 
 
@@ -67,19 +73,19 @@ class CheckResult(BaseModel):
     seconds: float
 
 
-@app.get("/health")
+@router.get("/health")
 def health() -> Health:
     get_transcriber()
     return Health(status="ok", model=f"{config.MODEL_REPO}/{config.MODEL_FILE}")
 
 
-@app.get("/text")
+@router.get("/text")
 def text() -> dict:
     """The cached reference text, for the page's surah and ayah picker."""
     return quran_text.load()
 
 
-@app.post("/check")
+@router.post("/check")
 def check(
     audio: Annotated[UploadFile, File()],
     surah: Annotated[int, Form(ge=1, le=114)],
@@ -122,6 +128,13 @@ def check(
         heard=heard,
         seconds=elapsed,
     )
+
+
+app.include_router(router)
+app.include_router(router, prefix="/api")
+if config.STATIC_DIR:
+    # Mounted last, so the API routes above are matched first.
+    app.mount("/", StaticFiles(directory=config.STATIC_DIR, html=True), name="game")
 
 
 def run() -> None:

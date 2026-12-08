@@ -48,6 +48,8 @@ cd web && npm install && npm run dev # game on http://localhost:3946
 
 The model repo on Hugging Face is gated with manual approval: request access on the model page and wait for the owner to approve it. Then log in with `huggingface-cli login`, and the first start downloads `onnx/model.onnx` (437 MB) to the Hugging Face cache. The weights are never committed here.
 
+Hosted, one process serves both: with `LANTERN_STATIC_DIR=web/dist` the checker serves the built game at `/`, and its routes answer under `/api` (`/api/check`, `/api/health`, `/api/text`) as well as at the root. The game calls the checker on `localhost:3945` when the page is on port 3946 and on its own origin under `/api` anywhere else, so the hosted game needs no CORS. `CHECKER_ORIGINS` (comma-separated) replaces the allowed CORS origins. For a public link, a check is turned away when its upload is over 10 MB (413), when one address has sent `CHECKER_RATE_PER_MINUTE` (default 20) in the last minute (429), or when more than `CHECKER_MAX_WAITING` (default 8) are already waiting for the model, which runs one check at a time (503). Behind a proxy, `CHECKER_CLIENT_IP_HEADER` names the header that holds the caller's address. `CHECKER_MODEL_REVISION` pins the model snapshot and `CHECKER_TOKENS_FILE` points at a token list kept outside it.
+
 To refresh the reference text: `.venv/bin/python scripts/fetch_quran_text.py`.
 
 The art and sound come from asset packs kept outside the repo. `scripts/prepare_assets.py` copies the frames the game uses into `web/public/assets`, at about twice the size they are drawn at for the zoomed view; see CREDITS.md.

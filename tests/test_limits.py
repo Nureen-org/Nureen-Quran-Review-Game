@@ -1,4 +1,4 @@
-"""The public-link limits, without loading the model."""
+"""The public-link limits and the /api paths, without loading the model."""
 
 import threading
 
@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from checker.limits import FORM_OVERHEAD, LimitMiddleware, ModelGate
+from checker.main import app
 
 
 def small_app(per_minute: int = 3, max_bytes: int = 1000) -> TestClient:
@@ -17,6 +18,13 @@ def small_app(per_minute: int = 3, max_bytes: int = 1000) -> TestClient:
 
     a.add_middleware(LimitMiddleware, max_bytes=max_bytes, per_minute=per_minute, ip_header="CF-Connecting-IP")
     return TestClient(a)
+
+
+def test_text_answers_at_root_and_under_api():
+    c = TestClient(app)  # no lifespan, so the model is not loaded
+    root, api = c.get("/text"), c.get("/api/text")
+    assert root.status_code == api.status_code == 200
+    assert root.json() == api.json()
 
 
 def test_large_upload_refused_before_reading():
