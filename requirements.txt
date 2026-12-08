@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+onnxruntime
+numpy
+huggingface_hub
+httpx
+pytest
