@@ -17,6 +17,7 @@ Quran Foundation's Content API, https://api.quran.com/api/v4 (Quran.com). The Ut
 ## Libraries
 
 - FastAPI and Starlette (MIT)
+- Pydantic (MIT)
 - Uvicorn (BSD-3-Clause)
 - python-multipart (Apache-2.0)
 - ONNX Runtime (MIT)

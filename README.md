@@ -12,7 +12,7 @@ Stage 1 is the recitation checker and a plain test page. There is no game art ye
 - `web/` is the test page on port 3946: pick a surah and ayah, record, and see the words in colour.
 - `data/quran_text.json` holds al-Fatiha (1) and al-Fil (105) to an-Nas (114), fetched from Quran Foundation's Content API by `scripts/fetch_quran_text.py`.
 
-Recordings are decoded in memory through ffmpeg pipes and dropped when the request ends. No audio is written to disk or logged.
+Recordings are decoded through ffmpeg pipes and dropped when the request ends. A recording over 1 MB is held by the web framework in a temporary file that is deleted when the request ends. Nothing is stored and no audio is logged.
 
 ## How the check works
 
@@ -34,7 +34,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python web/serve.py        # test page on http://localhost:3946
 ```
 
-The model repo on Hugging Face asks you to accept its licence before download. Accept it on the model page, log in with `huggingface-cli login`, and the first start downloads `onnx/model.onnx` (437 MB) to the Hugging Face cache. The weights are never committed here.
+The model repo on Hugging Face is gated with manual approval: request access on the model page and wait for the owner to approve it. Then log in with `huggingface-cli login`, and the first start downloads `onnx/model.onnx` (437 MB) to the Hugging Face cache. The weights are never committed here.
 
 Open http://localhost:3946 in a browser. The page asks for the microphone only when you press the record button.
 

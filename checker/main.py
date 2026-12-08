@@ -1,7 +1,8 @@
 """FastAPI service: POST /check with a recording, get per-word results back.
 
-Recordings are decoded in memory and dropped when the request ends. No audio
-is written to disk or logged.
+Recordings are decoded through ffmpeg pipes and dropped when the request ends.
+An upload over 1 MB sits in the framework's temporary file, which is deleted
+when the request ends. Nothing is stored and no audio is logged.
 """
 
 import logging
