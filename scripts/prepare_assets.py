@@ -25,6 +25,14 @@ TILESET = next(SRC.glob("City_building_*")) / "PNG"
 FLAMES = SRC / "Capture_animation_see_number_9" / "PNG"
 
 
+# Path tile for each set of joined sides, as N E S W with 1 for joined.
+PATH_TILES = {
+    "0000": 5, "0010": 37, "0100": 40, "0001": 42, "1000": 39, "1010": 38, "0101": 41,
+    "0110": 28, "0011": 30, "1100": 34, "1001": 36, "1110": 31, "0111": 29, "1101": 35,
+    "1011": 33, "1111": 32,
+}
+
+
 def save(im: Image.Image, rel: str, width: int | None = None) -> None:
     if width and im.width != width:
         im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
@@ -46,29 +54,49 @@ def darken(im: Image.Image) -> Image.Image:
     return Image.merge("RGBA", (r, g, b, im.getchannel("A")))
 
 
+def clear_sand(im: Image.Image) -> Image.Image:
+    """Make the plain sand round a path see-through, so only the path itself is drawn
+    over the ground and no tile edge shows in the sand."""
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            d = abs(r - 239) + abs(g - 189) + abs(b - 104)
+            if d < 45:
+                px[x, y] = (r, g, b, int(a * max(0.0, min(1.0, (d - 30) / 15))))
+    return out
+
+
 def ash(im: Image.Image) -> Image.Image:
     grey = ImageOps.grayscale(im).convert("RGBA")
     return ImageEnhance.Brightness(grey).enhance(0.55)
 
 
 def main() -> None:
-    # Ground: plain light sand, plain dark sand (paths), and an ash version for the darkness.
+    # Ground: plain light sand, the stepping patch, and an ash version of the sand for the darkness.
     sand = rgba(TILESET / "Top-Down Simple Dry_Ground 43.png")
     save(sand, "tiles/sand.png", 128)
-    save(rgba(TILESET / "Top-Down Simple Dry_Ground 14.png"), "tiles/path.png", 128)
-    save(rgba(TILESET / "Top-Down Simple Dry_Ground 05.png"), "tiles/patch.png", 128)
+    save(clear_sand(rgba(TILESET / "Top-Down Simple Dry_Ground 05.png")), "tiles/patch.png", 128)
     save(ash(sand), "tiles/ash.png", 128)
+    # Sandy paths join up with their neighbours. Each tile is named by which of its
+    # sides (north, east, south, west) run on into more path; the game fills inner
+    # corners with quarters of the full tile (14).
+    for sides, n in PATH_TILES.items():
+        save(clear_sand(rgba(TILESET / f"Top-Down Simple Dry_Ground {n:02d}.png")), f"tiles/path_{sides}.png", 128)
+    save(rgba(TILESET / "Top-Down Simple Dry_Ground 14.png"), "tiles/path.png", 128)
 
+    # Props are kept at about twice the size they are drawn at, for the zoomed-in view.
     props = {
-        "house1": ("House 1", 320), "house2": ("House 2", 270), "house3": ("House 3", 320),
-        "castle_round": ("Castle Round", 160), "castle_square": ("Castle Square", 180),
-        "tent": ("Tent", 120), "well": ("Well", 100),
-        "tree1": ("Tree 1", 120), "tree2": ("Tree 2", 120), "tree3": ("Tree 3", 100),
-        "cactus1": ("Cactus 1", 60), "cactus2": ("Cactus 2", 70), "cactus3": ("Cactus 3", 70),
-        "rock1": ("Rock 1", 50), "rock2": ("Rock 2", 50), "rock3": ("Rock 3", 40), "rock4": ("Rock 4", 32),
-        "water1": ("Water 1", 160), "water2": ("Water 2", 110),
-        "jar1": ("Jar 1", 64), "jar2": ("Jar 2", 40), "campfire": ("Campfire", 100),
-        "cliff5": ("Cliff 5", 120),
+        "house1": ("House 1", 640), "house2": ("House 2", 540), "house3": ("House 3", 640),
+        "castle_round": ("Castle Round", 320), "castle_square": ("Castle Square", 360),
+        "tent": ("Tent", 240), "well": ("Well", 200),
+        "tree1": ("Tree 1", 240), "tree2": ("Tree 2", 240), "tree3": ("Tree 3", 200),
+        "cactus1": ("Cactus 1", 120), "cactus2": ("Cactus 2", 140), "cactus3": ("Cactus 3", 140),
+        "rock1": ("Rock 1", 100), "rock2": ("Rock 2", 100), "rock3": ("Rock 3", 80), "rock4": ("Rock 4", 64),
+        "water1": ("Water 1", 320), "water2": ("Water 2", 220),
+        "jar1": ("Jar 1", 128), "jar2": ("Jar 2", 80), "campfire": ("Campfire", 200),
+        "cliff1": ("Cliff 1", 560), "cliff4": ("Cliff 4", 280), "cliff5": ("Cliff 5", 240),
     }
     for key, (name, width) in props.items():
         save(rgba(TILESET / f"Top-Down Simple Dry_Prop - {name}.png"), f"props/{key}.png", width)
@@ -76,7 +104,7 @@ def main() -> None:
     # Darkness: flame set 9 grabs and smashes, sets 8 and 10 burn in place.
     for series in (8, 9, 10):
         for f in sorted((FLAMES / str(series)).glob("*.png"), key=lambda p: int(p.stem)):
-            save(darken(rgba(f)), f"fx/flame{series}_{int(f.stem)}.png", 160)
+            save(darken(rgba(f)), f"fx/flame{series}_{int(f.stem)}.png", 256)
 
     fx = [
         ("Lightballs_Lightning Spell/Lightning Spell/PNG", "Lightning Spell_Frame_", 12, "bolt", 200),
