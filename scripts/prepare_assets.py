@@ -25,6 +25,10 @@ TILESET = next(SRC.glob("City_building_*")) / "PNG"
 FLAMES = SRC / "Capture_animation_see_number_9" / "PNG"
 
 
+# Path tiles are 130 pixels, not a power of two: WebGL repeats power-of-two
+# textures, which drew a hairline from the opposite edge along a path's sand side.
+PATH_PX = 130
+
 # Path tile for each set of joined sides, as N E S W with 1 for joined.
 PATH_TILES = {
     "0000": 5, "0010": 37, "0100": 40, "0001": 42, "1000": 39, "1010": 38, "0101": 41,
@@ -83,8 +87,8 @@ def main() -> None:
     # sides (north, east, south, west) run on into more path; the game fills inner
     # corners with quarters of the full tile (14).
     for sides, n in PATH_TILES.items():
-        save(clear_sand(rgba(TILESET / f"Top-Down Simple Dry_Ground {n:02d}.png")), f"tiles/path_{sides}.png", 128)
-    save(rgba(TILESET / "Top-Down Simple Dry_Ground 14.png"), "tiles/path.png", 128)
+        save(clear_sand(rgba(TILESET / f"Top-Down Simple Dry_Ground {n:02d}.png")), f"tiles/path_{sides}.png", PATH_PX)
+    save(rgba(TILESET / "Top-Down Simple Dry_Ground 14.png"), "tiles/path.png", PATH_PX)
 
     # Props are kept at about twice the size they are drawn at, for the zoomed-in view.
     props = {

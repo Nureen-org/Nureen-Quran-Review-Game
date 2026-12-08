@@ -8,6 +8,7 @@ import { itemAt, placeProblem } from "../logic/grid.js";
 import { bus, state } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
+import { TOWN_CENTRE } from "../logic/world.js";
 
 const W = COLS * CELL;
 const H = ROWS * CELL;
@@ -102,10 +103,12 @@ export class CityScene extends Phaser.Scene {
   }
 
   centreOnTown() {
-    const r = openRect(state.world.landLevel);
+    // the camp and oasis of the starting town, in the clear band between the
+    // buttons at the top and the build bar
+    const r = openRect(0);
     const cam = this.cameras.main;
-    // the middle of the town, a cell up, in the part of the screen above the build bar
-    cam.centerOn(((r.c0 + r.c1) / 2) * CELL, ((r.r0 + r.r1) / 2 - 1) * CELL + 80 / cam.zoom);
+    const bandMiddle = (60 + cam.height - BAR_PX) / 2;
+    cam.centerOn((r.c0 + TOWN_CENTRE[0]) * CELL, (r.r0 + TOWN_CENTRE[1]) * CELL + (cam.height / 2 - bandMiddle) / cam.zoom);
   }
 
   centreOnWorld(x, y) {
@@ -291,7 +294,8 @@ export class CityScene extends Phaser.Scene {
     const paths = new Set();
     for (const it of state.world.items) if (it.kind === "path") paths.add(`${it.col},${it.row}`);
     const has = (c, r) => paths.has(`${c},${r}`);
-    const scale = (CELL + 1) / 128; // a pixel of overlap, so no hairline shows between tiles
+    const px = 130; // path tile size, see scripts/prepare_assets.py
+    const scale = (CELL + 1) / px; // a pixel of overlap, so no hairline shows between tiles
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -305,13 +309,13 @@ export class CityScene extends Phaser.Scene {
       const key = [n, e, s, w].map((v) => (v ? 1 : 0)).join("");
       this.pathLayer.add(this.add.image(x, y, `path_${key}`).setOrigin(0).setScale(scale));
       const quarters = [
-        [n && e && has(c + 1, r - 1), 64, 0],
-        [s && e && has(c + 1, r + 1), 64, 64],
-        [s && w && has(c - 1, r + 1), 0, 64],
+        [n && e && has(c + 1, r - 1), px / 2, 0],
+        [s && e && has(c + 1, r + 1), px / 2, px / 2],
+        [s && w && has(c - 1, r + 1), 0, px / 2],
         [n && w && has(c - 1, r - 1), 0, 0],
       ];
       for (const [fill, qx, qy] of quarters) {
-        if (fill) this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, 64, 64));
+        if (fill) this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
   }
