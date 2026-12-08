@@ -1,9 +1,10 @@
-// The minimap in the corner: the whole map at a glance (open land, things built,
-// the darkness and its edge, the lanterns) with the part on screen marked.
-// Clicking or dragging on it moves the view there.
+// The minimap at the left end of the bottom bar: the whole map at a glance (open
+// land, things built, the darkness and its edge, the lanterns) with the part of
+// the world on screen above the bar marked. Clicking or dragging on it moves the
+// view there.
 import { ITEMS } from "./logic/catalogue.js";
 import { CELL, COLS, ROWS, isOpen } from "./logic/land.js";
-import { bus, state } from "./state.js";
+import { bus, state, visibleHeight } from "./state.js";
 
 const PX = 5; // minimap pixels per cell
 
@@ -44,6 +45,7 @@ export class Minimap {
     canvas.style.height = `${ROWS * PX}px`;
     this.ctx = canvas.getContext("2d");
     this.ctx.scale(dpr, dpr);
+    this.ctx.imageSmoothingEnabled = false; // crisp cells on sharp screens
     this.base = document.createElement("canvas");
     this.base.width = COLS * PX;
     this.base.height = ROWS * PX;
@@ -65,7 +67,13 @@ export class Minimap {
     });
     canvas.addEventListener("pointermove", (e) => dragging && go(e));
     canvas.addEventListener("pointerup", () => (dragging = false));
-    this.timer = setInterval(() => this.draw(), 100);
+    // the view box follows the camera every frame
+    this.viewRect = null; // the box last drawn, in world pixels (read by the browser test)
+    const frame = () => {
+      this.draw();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   // Land, darkness and things built; redrawn only when the world changes.
@@ -93,9 +101,9 @@ export class Minimap {
     }
   }
 
-  // The base, then the lanterns and the view rectangle, ten times a second.
+  // The base, then the lanterns and the view box.
   draw() {
-    if (this.canvas.hidden) return; // hidden during a battle
+    if (!this.canvas.offsetParent) return; // hidden during a battle
     const ctx = this.ctx;
     ctx.drawImage(this.base, 0, 0);
     const city = this.game.scene.getScene("city");
@@ -107,9 +115,15 @@ export class Minimap {
       ctx.arc((l.x / CELL) * PX, (l.y / CELL) * PX, 2, 0, Math.PI * 2);
       ctx.fill();
     }
-    const v = city.cameras.main.worldView;
+    // the camera's world view, less the strip hidden under the bar
+    const cam = city.cameras.main;
+    const v = cam.worldView;
+    const r = { x: v.x, y: v.y, width: v.width, height: Math.min(v.height, visibleHeight(cam.height) / cam.zoom) };
+    this.viewRect = r;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.fillRect((r.x / CELL) * PX, (r.y / CELL) * PX, (r.width / CELL) * PX, (r.height / CELL) * PX);
     ctx.strokeStyle = COLOURS.view;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect((v.x / CELL) * PX, (v.y / CELL) * PX, (v.width / CELL) * PX, (v.height / CELL) * PX);
+    ctx.strokeRect((r.x / CELL) * PX, (r.y / CELL) * PX, (r.width / CELL) * PX, (r.height / CELL) * PX);
   }
 }

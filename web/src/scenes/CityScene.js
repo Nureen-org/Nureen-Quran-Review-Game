@@ -5,7 +5,7 @@ import Phaser from "phaser";
 import { ITEMS } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
 import { itemAt, placeProblem } from "../logic/grid.js";
-import { bus, state } from "../state.js";
+import { bus, state, visibleHeight } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
@@ -19,9 +19,6 @@ const LANTERN_H = 78;
 const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
 const PAN_SPEED = 720; // screen pixels a second for the keys
-// The build bar covers the bottom of the screen; the camera may scroll this far
-// past the map's bottom so the last rows can be brought up above it.
-const BAR_PX = 170;
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
 const DARK = [16, 10, 24]; // the deep dark further out
@@ -89,7 +86,10 @@ export class CityScene extends Phaser.Scene {
   setBounds() {
     const cam = this.cameras.main;
     const pad = 3 * CELL;
-    cam.setBounds(-pad, -pad, W + 2 * pad, H + 2 * pad + BAR_PX / cam.zoom);
+    // the bar covers the bottom of the screen, so the camera may scroll that
+    // far past the map's bottom to bring the last rows up above it
+    const covered = cam.height - visibleHeight(cam.height);
+    cam.setBounds(-pad, -pad, W + 2 * pad, H + 2 * pad + covered / cam.zoom);
   }
 
   setZoom(z) {
@@ -102,17 +102,21 @@ export class CityScene extends Phaser.Scene {
     this.centreOnTown();
   }
 
-  centreOnTown() {
-    // the camp and oasis of the starting town, in the clear band between the
-    // buttons at the top and the build bar
-    const r = openRect(0);
+  // Put a world point in the middle of the part of the screen above the bar.
+  centreInView(x, y) {
     const cam = this.cameras.main;
-    const bandMiddle = (60 + cam.height - BAR_PX) / 2;
-    cam.centerOn((r.c0 + TOWN_CENTRE[0]) * CELL, (r.r0 + TOWN_CENTRE[1]) * CELL + (cam.height / 2 - bandMiddle) / cam.zoom);
+    const bandMiddle = visibleHeight(cam.height) / 2;
+    cam.centerOn(x, y + (cam.height / 2 - bandMiddle) / cam.zoom);
+  }
+
+  centreOnTown() {
+    // the camp and oasis of the starting town
+    const r = openRect(0);
+    this.centreInView((r.c0 + TOWN_CENTRE[0]) * CELL, (r.r0 + TOWN_CENTRE[1]) * CELL);
   }
 
   centreOnWorld(x, y) {
-    this.cameras.main.centerOn(x, y + 80 / this.cameras.main.zoom);
+    this.centreInView(x, y);
   }
 
   /** Centre the view on a cell (used by the browser test). */

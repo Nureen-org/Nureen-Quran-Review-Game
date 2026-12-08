@@ -4,7 +4,7 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist } from "./state.js";
+import { bus, state, persist, layout } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
@@ -29,6 +29,26 @@ const game = new Phaser.Game({
 });
 
 const minimap = new Minimap($("minimap"), game);
+
+// ---------- bottom bar ----------
+// The world shows above the bar; the camera and the minimap's view box use its top.
+function measureBar() {
+  if (state.mode === "battle") return;
+  const top = $("bar").getBoundingClientRect().top;
+  if (top > 0 && top < window.innerHeight) layout.barTop = top;
+}
+new ResizeObserver(measureBar).observe($("bar"));
+window.addEventListener("resize", measureBar);
+measureBar();
+
+// In a battle the bar keeps only the stars, How to play and Sound at the
+// bottom right; the battle panel fills the rest of the bottom.
+function fitBattlePanel() {
+  if (state.mode !== "battle") return;
+  const left = $("bar").getBoundingClientRect().left;
+  $("battle-panel").style.right = `${window.innerWidth - left + 10}px`;
+}
+window.addEventListener("resize", fitBattlePanel);
 
 // ---------- toast ----------
 let toastTimer = null;
@@ -145,7 +165,7 @@ bus.on("world-changed", () => {
 });
 bus.on("dark-mix", (mix) => sound.city(mix));
 
-// ---------- header buttons ----------
+// ---------- bar buttons ----------
 $("btn-battle").onclick = () => {
   sound.unlock();
   bus.emit("start-capture");
@@ -186,10 +206,9 @@ function startBattle() {
   game.scene.sleep("city");
   game.scene.start("battle");
   sound.battle();
-  $("inventory").hidden = true;
-  $("minimap").hidden = true;
-  $("btn-battle").hidden = true;
+  document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;
+  fitBattlePanel();
   $("pick-title").textContent = BATTLE.pick;
   showDarkness();
   showSurahList();
@@ -376,10 +395,10 @@ function endBattle(wonIt) {
   game.scene.stop("battle");
   game.scene.wake("city");
   $("battle-panel").hidden = true;
-  $("inventory").hidden = false;
-  $("minimap").hidden = false;
+  document.body.classList.remove("battle-mode");
   $("btn-battle").hidden = false;
   state.mode = "city";
+  measureBar();
   battle = null;
   current = null;
   if (wonIt) bus.emit("land-grew");

@@ -47,6 +47,31 @@ def scroll(page):
     return page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
 
 
+BAR_CHECK = """() => {
+  const box = s => document.querySelector(s).getBoundingClientRect();
+  const bar = box('#bar');
+  const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=stars]',
+    '[data-testid=initiate-battle]', '[data-testid=help]', '[data-testid=sound]'];
+  return controls.map(s => { const b = box(s); return { s, inBar: b.top >= bar.top - 0.5 && b.bottom <= bar.bottom + 0.5 && b.left >= bar.left && b.right <= bar.right,
+    big: b.width >= 40 && b.height >= 40 }; });
+}"""
+
+VIEW_CHECK = """() => {
+  const c = window.__game.camera(), v = window.__game.minimap.viewRect;
+  const top = document.getElementById('bar').getBoundingClientRect().top;
+  return { x: v.x - c.worldView.x, y: v.y - c.worldView.y, w: v.width - c.worldView.width, h: v.height * c.zoom - top, area: v.width * v.height };
+}"""
+
+
+def bar_ok(page, size):
+    res = page.evaluate(BAR_CHECK)
+    return all(r["inBar"] for r in res), all(r["big"] for r in res), [r["s"] for r in res if not (r["inBar"] and r["big"])]
+
+
+def view_matches(view):
+    return all(abs(view[k]) < 1.5 for k in ("x", "y", "w", "h"))
+
+
 def darkness_bar(page):
     return page.evaluate("parseFloat(document.getElementById('dark-bar').style.width)")
 
@@ -116,6 +141,35 @@ def main() -> int:
         ok("build bar shows both towers at 90 stars",
            "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
 
+        # one bar at the bottom holds every control
+        inside, big, bad = bar_ok(page, "1280x800")
+        ok(f"1280x800: every control sits in the bottom bar {bad}", inside)
+        ok(f"1280x800: every control is at least 40 px each way {bad}", big)
+        for w, h in [(1440, 900), (1024, 768)]:
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(400)
+            inside, big, bad = bar_ok(page, f"{w}x{h}")
+            ok(f"{w}x{h}: every control in the bar and at least 40 px {bad}", inside and big)
+            ok(f"{w}x{h}: the minimap box is the part of the world above the bar", view_matches(page.evaluate(VIEW_CHECK)))
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_timeout(400)
+        page.evaluate("window.__game.game.scene.getScene('city').fitView()")
+        page.wait_for_timeout(200)
+        ok("nothing floats over the top of the world", page.evaluate("document.getElementById('bar').getBoundingClientRect().top") > 500)
+
+        # the minimap box shows exactly what is on screen, and shrinks on zooming in
+        view = page.evaluate(VIEW_CHECK)
+        ok(f"the minimap box is the part of the world above the bar ({view})", view_matches(view))
+        page.mouse.move(640, 300)
+        for _ in range(3):
+            page.mouse.wheel(0, -100)
+            page.wait_for_timeout(120)
+        page.wait_for_timeout(200)
+        zoomed = page.evaluate(VIEW_CHECK)
+        ok("zooming in makes the minimap box smaller and it still matches", zoomed["area"] < view["area"] * 0.8 and view_matches(zoomed))
+        page.evaluate("window.__game.game.scene.getScene('city').fitView()")
+        page.wait_for_timeout(200)
+
         # panning: keys, dragging and the minimap
         ok("minimap shows", page.is_visible("[data-testid=minimap]"))
         s0 = scroll(page)
@@ -151,6 +205,15 @@ def main() -> int:
         # first battle: a new surah, recited to the end
         start_battle(page)
         ok("al-Ikhlas offered as new", "full power" in page.inner_text("[data-testid=surah-112]"))
+        layout = page.evaluate("""() => {
+          const box = s => document.querySelector(s).getBoundingClientRect();
+          const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
+          return { starsRight: innerWidth - stars.right, starsBottom: innerHeight - stars.bottom, panelRight: panel.right, starsLeft: stars.left,
+                   build: getComputedStyle(document.getElementById('inventory')).display, minimap: getComputedStyle(document.getElementById('minimap')).display };
+        }""")
+        ok(f"battle: stars stay at the bottom right, beside the battle panel ({layout})",
+           page.is_visible("[data-testid=stars]") and layout["starsRight"] < 200 and layout["starsBottom"] < 120 and layout["panelRight"] <= layout["starsLeft"])
+        ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         page.click("[data-testid=surah-112]")
         page.click("[data-testid=hint]")
         page.wait_for_timeout(500)

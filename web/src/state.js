@@ -15,3 +15,13 @@ export function persist() {
   save(window.localStorage, state.world);
   bus.emit("world-changed");
 }
+
+// Where the bottom bar starts, in screen pixels from the top. Everything above
+// it is the part of the world the child can see. Kept from the last time the
+// town bar was shown, so a battle (which shrinks the bar) does not change it.
+export const layout = { barTop: null };
+
+/** The screen height above the bottom bar, for a canvas of the given height. */
+export function visibleHeight(height) {
+  return Math.min(height, layout.barTop ?? height - 170);
+}

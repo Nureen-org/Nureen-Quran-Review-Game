@@ -9,24 +9,24 @@
 <body>
 <div id="game"></div>
 
-<header id="hud">
-  <div class="hud-left">
-    <button id="btn-battle" type="button" data-testid="initiate-battle">Initiate battle</button>
-    <button id="btn-help" type="button">How to play</button>
-    <button id="btn-sound" type="button" aria-pressed="true">Sound on</button>
-  </div>
-  <div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span></div>
-</header>
-
-<canvas id="minimap" data-testid="minimap" aria-label="Map of the whole land. Click to look there."></canvas>
-
 <div id="toast" role="status" aria-live="polite"></div>
 
-<section id="inventory" aria-label="Build">
-  <div class="tabs" role="tablist"></div>
-  <div class="items"></div>
-  <button id="btn-shovel" type="button" data-testid="shovel"><span class="shovel-icon" aria-hidden="true"></span>Shovel</button>
-</section>
+<footer id="bar">
+  <canvas id="minimap" class="town-only" data-testid="minimap" aria-label="Map of the whole land. Click to look there."></canvas>
+  <section id="inventory" class="town-only" aria-label="Build">
+    <div class="tabs" role="tablist"></div>
+    <div class="items"></div>
+  </section>
+  <div class="bar-tools">
+    <div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span></div>
+    <button id="btn-shovel" class="town-only" type="button" data-testid="shovel"><span class="shovel-icon" aria-hidden="true"></span>Shovel</button>
+  </div>
+  <div class="bar-buttons">
+    <button id="btn-battle" class="town-only" type="button" data-testid="initiate-battle">Initiate battle</button>
+    <button id="btn-help" type="button" data-testid="help">How to play</button>
+    <button id="btn-sound" type="button" data-testid="sound" aria-pressed="true">Sound on</button>
+  </div>
+</footer>
 
 <section id="battle-panel" hidden aria-label="Battle">
   <div class="meter"><span>Darkness</span><div class="bar"><div id="dark-bar"></div></div></div>
