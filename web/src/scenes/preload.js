@@ -6,7 +6,7 @@ const FLAMES = { 8: 6, 9: 7, 10: 7 };
 const FX = { bolt: 12, smoke: 10, buff: 12, crack: 8 };
 
 export function preloadAll(scene) {
-  for (const t of ["sand", "sand2", "path", "ash"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
+  for (const t of ["sand", "path", "patch", "ash"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
   for (const it of Object.values(ITEMS)) {
     if (it.flat) continue;
     scene.load.image(it.sprite, `/assets/props/${it.sprite}.png`);

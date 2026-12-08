@@ -29,7 +29,7 @@ export const ITEMS = {
 
   // Paths: the cheapest tab
   path: { tab: "paths", name: "Path", price: 1, w: 1, h: 1, sprite: "path", flat: true },
-  path_light: { tab: "paths", name: "Light sand", price: 1, w: 1, h: 1, sprite: "sand2", flat: true },
+  patch: { tab: "paths", name: "Stepping patch", price: 1, w: 1, h: 1, sprite: "patch", flat: true },
 
   // Props
   jar2: { tab: "props", name: "Vase", price: 5, w: 1, h: 1, sprite: "jar2" },

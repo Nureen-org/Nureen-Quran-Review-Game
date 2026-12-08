@@ -57,7 +57,7 @@ export const BATTLE = {
   recording: "Listening... recite the ayah, then press Stop and check.",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
-  wrong: "Not quite. Look at the red words and try this ayah again.",
+  wrong: "Not quite. Look at the words that are not green, then try this ayah again.",
   noMic: "The microphone is not available. Check that the browser may use it.",
   noChecker: "The checker could not be reached. Try again in a moment.",
   leave: "Leave for now (the lantern stays caught)",

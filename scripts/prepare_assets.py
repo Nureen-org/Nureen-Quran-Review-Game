@@ -55,8 +55,8 @@ def main() -> None:
     # Ground: plain light sand, plain dark sand (paths), and an ash version for the darkness.
     sand = rgba(TILESET / "Top-Down Simple Dry_Ground 43.png")
     save(sand, "tiles/sand.png", 128)
-    save(rgba(TILESET / "Top-Down Simple Dry_Ground 52.png"), "tiles/sand2.png", 128)
     save(rgba(TILESET / "Top-Down Simple Dry_Ground 14.png"), "tiles/path.png", 128)
+    save(rgba(TILESET / "Top-Down Simple Dry_Ground 05.png"), "tiles/patch.png", 128)
     save(ash(sand), "tiles/ash.png", 128)
 
     props = {
