@@ -12,19 +12,23 @@
      "words": [
       {
        "uthmani": "بِسْمِ",
-       "imlaei": "بِسْمِ"
+       "imlaei": "بِسْمِ",
+       "translit": "bis'mi"
       },
       {
        "uthmani": "ٱللَّهِ",
-       "imlaei": "اللَّهِ"
+       "imlaei": "اللَّهِ",
+       "translit": "l-lahi"
       },
       {
        "uthmani": "ٱلرَّحْمَـٰنِ",
-       "imlaei": "الرَّحْمَٰنِ"
+       "imlaei": "الرَّحْمَٰنِ",
+       "translit": "l-raḥmāni"
       },
       {
        "uthmani": "ٱلرَّحِيمِ",
-       "imlaei": "الرَّحِيمِ"
+       "imlaei": "الرَّحِيمِ",
+       "translit": "l-raḥīmi"
       }
      ]
     },
@@ -34,19 +38,23 @@
      "words": [
       {
        "uthmani": "ٱلْحَمْدُ",
-       "imlaei": "الْحَمْدُ"
+       "imlaei": "الْحَمْدُ",
+       "translit": "al-ḥamdu"
       },
       {
        "uthmani": "لِلَّهِ",
-       "imlaei": "لِلَّهِ"
+       "imlaei": "لِلَّهِ",
+       "translit": "lillahi"
       },
       {
        "uthmani": "رَبِّ",
-       "imlaei": "رَبِّ"
+       "imlaei": "رَبِّ",
+       "translit": "rabbi"
       },
       {
        "uthmani": "ٱلْعَـٰلَمِينَ",
-       "imlaei": "الْعَالَمِينَ"
+       "imlaei": "الْعَالَمِينَ",
+       "translit": "l-ʿālamīna"
       }
      ]
     },
@@ -56,11 +64,13 @@
      "words": [
       {
        "uthmani": "ٱلرَّحْمَـٰنِ",
-       "imlaei": "الرَّحْمَٰنِ"
+       "imlaei": "الرَّحْمَٰنِ",
+       "translit": "al-raḥmāni"
       },
       {
        "uthmani": "ٱلرَّحِيمِ",
-       "imlaei": "الرَّحِيمِ"
+       "imlaei": "الرَّحِيمِ",
+       "translit": "l-raḥīmi"
       }
      ]
     },
@@ -70,15 +80,18 @@
      "words": [
       {
        "uthmani": "مَـٰلِكِ",
-       "imlaei": "مَالِكِ"
+       "imlaei": "مَالِكِ",
+       "translit": "māliki"
       },
       {
        "uthmani": "يَوْمِ",
-       "imlaei": "يَوْمِ"
+       "imlaei": "يَوْمِ",
+       "translit": "yawmi"
       },
       {
        "uthmani": "ٱلدِّينِ",
-       "imlaei": "الدِّينِ"
+       "imlaei": "الدِّينِ",
+       "translit": "l-dīni"
       }
      ]
     },
@@ -88,19 +101,23 @@
      "words": [
       {
        "uthmani": "إِيَّاكَ",
-       "imlaei": "إِيَّاكَ"
+       "imlaei": "إِيَّاكَ",
+       "translit": "iyyāka"
       },
       {
        "uthmani": "نَعْبُدُ",
-       "imlaei": "نَعْبُدُ"
+       "imlaei": "نَعْبُدُ",
+       "translit": "naʿbudu"
       },
       {
        "uthmani": "وَإِيَّاكَ",
-       "imlaei": "وَإِيَّاكَ"
+       "imlaei": "وَإِيَّاكَ",
+       "translit": "wa-iyyāka"
       },
       {
        "uthmani": "نَسْتَعِينُ",
-       "imlaei": "نَسْتَعِينُ"
+       "imlaei": "نَسْتَعِينُ",
+       "translit": "nastaʿīnu"
       }
      ]
     },
@@ -110,15 +127,18 @@
      "words": [
       {
        "uthmani": "ٱهْدِنَا",
-       "imlaei": "اهْدِنَا"
+       "imlaei": "اهْدِنَا",
+       "translit": "ih'dinā"
       },
       {
        "uthmani": "ٱلصِّرَٰطَ",
-       "imlaei": "الصِّرَاطَ"
+       "imlaei": "الصِّرَاطَ",
+       "translit": "l-ṣirāṭa"
       },
       {
        "uthmani": "ٱلْمُسْتَقِيمَ",
-       "imlaei": "الْمُسْتَقِيمَ"
+       "imlaei": "الْمُسْتَقِيمَ",
+       "translit": "l-mus'taqīma"
       }
      ]
     },
@@ -128,39 +148,48 @@
      "words": [
       {
        "uthmani": "صِرَٰطَ",
-       "imlaei": "صِرَاطَ"
+       "imlaei": "صِرَاطَ",
+       "translit": "ṣirāṭa"
       },
       {
        "uthmani": "ٱلَّذِينَ",
-       "imlaei": "الَّذِينَ"
+       "imlaei": "الَّذِينَ",
+       "translit": "alladhīna"
       },
       {
        "uthmani": "أَنْعَمْتَ",
-       "imlaei": "أَنْعَمْتَ"
+       "imlaei": "أَنْعَمْتَ",
+       "translit": "anʿamta"
       },
       {
        "uthmani": "عَلَيْهِمْ",
-       "imlaei": "عَلَيْهِمْ"
+       "imlaei": "عَلَيْهِمْ",
+       "translit": "ʿalayhim"
       },
       {
        "uthmani": "غَيْرِ",
-       "imlaei": "غَيْرِ"
+       "imlaei": "غَيْرِ",
+       "translit": "ghayri"
       },
       {
        "uthmani": "ٱلْمَغْضُوبِ",
-       "imlaei": "الْمَغْضُوبِ"
+       "imlaei": "الْمَغْضُوبِ",
+       "translit": "l-maghḍūbi"
       },
       {
        "uthmani": "عَلَيْهِمْ",
-       "imlaei": "عَلَيْهِمْ"
+       "imlaei": "عَلَيْهِمْ",
+       "translit": "ʿalayhim"
       },
       {
        "uthmani": "وَلَا",
-       "imlaei": "وَلَا"
+       "imlaei": "وَلَا",
+       "translit": "walā"
       },
       {
        "uthmani": "ٱلضَّآلِّينَ",
-       "imlaei": "الضَّالِّينَ"
+       "imlaei": "الضَّالِّينَ",
+       "translit": "l-ḍālīna"
       }
      ]
     }
@@ -176,31 +205,38 @@
      "words": [
       {
        "uthmani": "أَلَمْ",
-       "imlaei": "أَلَمْ"
+       "imlaei": "أَلَمْ",
+       "translit": "alam"
       },
       {
        "uthmani": "تَرَ",
-       "imlaei": "تَرَ"
+       "imlaei": "تَرَ",
+       "translit": "tara"
       },
       {
        "uthmani": "كَيْفَ",
-       "imlaei": "كَيْفَ"
+       "imlaei": "كَيْفَ",
+       "translit": "kayfa"
       },
       {
        "uthmani": "فَعَلَ",
-       "imlaei": "فَعَلَ"
+       "imlaei": "فَعَلَ",
+       "translit": "faʿala"
       },
       {
        "uthmani": "رَبُّكَ",
-       "imlaei": "رَبُّكَ"
+       "imlaei": "رَبُّكَ",
+       "translit": "rabbuka"
       },
       {
        "uthmani": "بِأَصْحَـٰبِ",
-       "imlaei": "بِأَصْحَابِ"
+       "imlaei": "بِأَصْحَابِ",
+       "translit": "bi-aṣḥābi"
       },
       {
        "uthmani": "ٱلْفِيلِ",
-       "imlaei": "الْفِيلِ"
+       "imlaei": "الْفِيلِ",
+       "translit": "l-fīli"
       }
      ]
     },
@@ -210,23 +246,28 @@
      "words": [
       {
        "uthmani": "أَلَمْ",
-       "imlaei": "أَلَمْ"
+       "imlaei": "أَلَمْ",
+       "translit": "alam"
       },
       {
        "uthmani": "يَجْعَلْ",
-       "imlaei": "يَجْعَلْ"
+       "imlaei": "يَجْعَلْ",
+       "translit": "yajʿal"
       },
       {
        "uthmani": "كَيْدَهُمْ",
-       "imlaei": "كَيْدَهُمْ"
+       "imlaei": "كَيْدَهُمْ",
+       "translit": "kaydahum"
       },
       {
        "uthmani": "فِى",
-       "imlaei": "فِي"
+       "imlaei": "فِي",
+       "translit": "fī"
       },
       {
        "uthmani": "تَضْلِيلٍۢ",
-       "imlaei": "تَضْلِيلٍ"
+       "imlaei": "تَضْلِيلٍ",
+       "translit": "taḍlīlin"
       }
      ]
     },
@@ -236,19 +277,23 @@
      "words": [
       {
        "uthmani": "وَأَرْسَلَ",
-       "imlaei": "وَأَرْسَلَ"
+       "imlaei": "وَأَرْسَلَ",
+       "translit": "wa-arsala"
       },
       {
        "uthmani": "عَلَيْهِمْ",
-       "imlaei": "عَلَيْهِمْ"
+       "imlaei": "عَلَيْهِمْ",
+       "translit": "ʿalayhim"
       },
       {
        "uthmani": "طَيْرًا",
-       "imlaei": "طَيْرًا"
+       "imlaei": "طَيْرًا",
+       "translit": "ṭayran"
       },
       {
        "uthmani": "أَبَابِيلَ",
-       "imlaei": "أَبَابِيلَ"
+       "imlaei": "أَبَابِيلَ",
+       "translit": "abābīla"
       }
      ]
     },
@@ -258,19 +303,23 @@
      "words": [
       {
        "uthmani": "تَرْمِيهِم",
-       "imlaei": "تَرْمِيهِم"
+       "imlaei": "تَرْمِيهِم",
+       "translit": "tarmīhim"
       },
       {
        "uthmani": "بِحِجَارَةٍۢ",
-       "imlaei": "بِحِجَارَةٍ"
+       "imlaei": "بِحِجَارَةٍ",
+       "translit": "biḥijāratin"
       },
       {
        "uthmani": "مِّن",
-       "imlaei": "مِّن"
+       "imlaei": "مِّن",
+       "translit": "min"
       },
       {
        "uthmani": "سِجِّيلٍۢ",
-       "imlaei": "سِجِّيلٍ"
+       "imlaei": "سِجِّيلٍ",
+       "translit": "sijjīlin"
       }
      ]
     },
@@ -280,15 +329,18 @@
      "words": [
       {
        "uthmani": "فَجَعَلَهُمْ",
-       "imlaei": "فَجَعَلَهُمْ"
+       "imlaei": "فَجَعَلَهُمْ",
+       "translit": "fajaʿalahum"
       },
       {
        "uthmani": "كَعَصْفٍۢ",
-       "imlaei": "كَعَصْفٍ"
+       "imlaei": "كَعَصْفٍ",
+       "translit": "kaʿaṣfin"
       },
       {
        "uthmani": "مَّأْكُولٍۭ",
-       "imlaei": "مَّأْكُولٍ"
+       "imlaei": "مَّأْكُولٍ",
+       "translit": "makūlin"
       }
      ]
     }
@@ -304,11 +356,13 @@
      "words": [
       {
        "uthmani": "لِإِيلَـٰفِ",
-       "imlaei": "لِإِيلَافِ"
+       "imlaei": "لِإِيلَافِ",
+       "translit": "liīlāfi"
       },
       {
        "uthmani": "قُرَيْشٍ",
-       "imlaei": "قُرَيْشٍ"
+       "imlaei": "قُرَيْشٍ",
+       "translit": "qurayshin"
       }
      ]
     },
@@ -318,19 +372,23 @@
      "words": [
       {
        "uthmani": "إِۦلَـٰفِهِمْ",
-       "imlaei": "إِيلَافِهِمْ"
+       "imlaei": "إِيلَافِهِمْ",
+       "translit": "īlāfihim"
       },
       {
        "uthmani": "رِحْلَةَ",
-       "imlaei": "رِحْلَةَ"
+       "imlaei": "رِحْلَةَ",
+       "translit": "riḥ'lata"
       },
       {
        "uthmani": "ٱلشِّتَآءِ",
-       "imlaei": "الشِّتَاءِ"
+       "imlaei": "الشِّتَاءِ",
+       "translit": "l-shitāi"
       },
       {
        "uthmani": "وَٱلصَّيْفِ",
-       "imlaei": "وَالصَّيْفِ"
+       "imlaei": "وَالصَّيْفِ",
+       "translit": "wal-ṣayfi"
       }
      ]
     },
@@ -340,19 +398,23 @@
      "words": [
       {
        "uthmani": "فَلْيَعْبُدُوا۟",
-       "imlaei": "فَلْيَعْبُدُوا"
+       "imlaei": "فَلْيَعْبُدُوا",
+       "translit": "falyaʿbudū"
       },
       {
        "uthmani": "رَبَّ",
-       "imlaei": "رَبَّ"
+       "imlaei": "رَبَّ",
+       "translit": "rabba"
       },
       {
        "uthmani": "هَـٰذَا",
-       "imlaei": "هَٰذَا"
+       "imlaei": "هَٰذَا",
+       "translit": "hādhā"
       },
       {
        "uthmani": "ٱلْبَيْتِ",
-       "imlaei": "الْبَيْتِ"
+       "imlaei": "الْبَيْتِ",
+       "translit": "l-bayti"
       }
      ]
     },
@@ -362,31 +424,38 @@
      "words": [
       {
        "uthmani": "ٱلَّذِىٓ",
-       "imlaei": "الَّذِي"
+       "imlaei": "الَّذِي",
+       "translit": "alladhī"
       },
       {
        "uthmani": "أَطْعَمَهُم",
-       "imlaei": "أَطْعَمَهُم"
+       "imlaei": "أَطْعَمَهُم",
+       "translit": "aṭʿamahum"
       },
       {
        "uthmani": "مِّن",
-       "imlaei": "مِّن"
+       "imlaei": "مِّن",
+       "translit": "min"
       },
       {
        "uthmani": "جُوعٍۢ",
-       "imlaei": "جُوعٍ"
+       "imlaei": "جُوعٍ",
+       "translit": "jūʿin"
       },
       {
        "uthmani": "وَءَامَنَهُم",
-       "imlaei": "وَآمَنَهُم"
+       "imlaei": "وَآمَنَهُم",
+       "translit": "waāmanahum"
       },
       {
        "uthmani": "مِّنْ",
-       "imlaei": "مِّنْ"
+       "imlaei": "مِّنْ",
+       "translit": "min"
       },
       {
        "uthmani": "خَوْفٍۭ",
-       "imlaei": "خَوْفٍ"
+       "imlaei": "خَوْفٍ",
+       "translit": "khawfin"
       }
      ]
     }
@@ -402,19 +471,23 @@
      "words": [
       {
        "uthmani": "أَرَءَيْتَ",
-       "imlaei": "أَرَأَيْتَ"
+       "imlaei": "أَرَأَيْتَ",
+       "translit": "ara-ayta"
       },
       {
        "uthmani": "ٱلَّذِى",
-       "imlaei": "الَّذِي"
+       "imlaei": "الَّذِي",
+       "translit": "alladhī"
       },
       {
        "uthmani": "يُكَذِّبُ",
-       "imlaei": "يُكَذِّبُ"
+       "imlaei": "يُكَذِّبُ",
+       "translit": "yukadhibu"
       },
       {
        "uthmani": "بِٱلدِّينِ",
-       "imlaei": "بِالدِّينِ"
+       "imlaei": "بِالدِّينِ",
+       "translit": "bil-dīni"
       }
      ]
     },
@@ -424,19 +497,23 @@
      "words": [
       {
        "uthmani": "فَذَٰلِكَ",
-       "imlaei": "فَذَٰلِكَ"
+       "imlaei": "فَذَٰلِكَ",
+       "translit": "fadhālika"
       },
       {
        "uthmani": "ٱلَّذِى",
-       "imlaei": "الَّذِي"
+       "imlaei": "الَّذِي",
+       "translit": "alladhī"
       },
       {
        "uthmani": "يَدُعُّ",
-       "imlaei": "يَدُعُّ"
+       "imlaei": "يَدُعُّ",
+       "translit": "yaduʿʿu"
       },
       {
        "uthmani": "ٱلْيَتِيمَ",
-       "imlaei": "الْيَتِيمَ"
+       "imlaei": "الْيَتِيمَ",
+       "translit": "l-yatīma"
       }
      ]
     },
@@ -446,23 +523,28 @@
      "words": [
       {
        "uthmani": "وَلَا",
-       "imlaei": "وَلَا"
+       "imlaei": "وَلَا",
+       "translit": "walā"
       },
       {
        "uthmani": "يَحُضُّ",
-       "imlaei": "يَحُضُّ"
+       "imlaei": "يَحُضُّ",
+       "translit": "yaḥuḍḍu"
       },
       {
        "uthmani": "عَلَىٰ",
-       "imlaei": "عَلَىٰ"
+       "imlaei": "عَلَىٰ",
+       "translit": "ʿalā"
       },
       {
        "uthmani": "طَعَامِ",
-       "imlaei": "طَعَامِ"
+       "imlaei": "طَعَامِ",
+       "translit": "ṭaʿāmi"
       },
       {
        "uthmani": "ٱلْمِسْكِينِ",
-       "imlaei": "الْمِسْكِينِ"
+       "imlaei": "الْمِسْكِينِ",
+       "translit": "l-mis'kīni"
       }
      ]
     },
@@ -472,11 +554,13 @@
      "words": [
       {
        "uthmani": "فَوَيْلٌۭ",
-       "imlaei": "فَوَيْلٌ"
+       "imlaei": "فَوَيْلٌ",
+       "translit": "fawaylun"
       },
       {
        "uthmani": "لِّلْمُصَلِّينَ",
-       "imlaei": "لِّلْمُصَلِّينَ"
+       "imlaei": "لِّلْمُصَلِّينَ",
+       "translit": "lil'muṣallīna"
       }
      ]
     },
@@ -486,23 +570,28 @@
      "words": [
       {
        "uthmani": "ٱلَّذِينَ",
-       "imlaei": "الَّذِينَ"
+       "imlaei": "الَّذِينَ",
+       "translit": "alladhīna"
       },
       {
        "uthmani": "هُمْ",
-       "imlaei": "هُمْ"
+       "imlaei": "هُمْ",
+       "translit": "hum"
       },
       {
        "uthmani": "عَن",
-       "imlaei": "عَن"
+       "imlaei": "عَن",
+       "translit": "ʿan"
       },
       {
        "uthmani": "صَلَاتِهِمْ",
-       "imlaei": "صَلَاتِهِمْ"
+       "imlaei": "صَلَاتِهِمْ",
+       "translit": "ṣalātihim"
       },
       {
        "uthmani": "سَاهُونَ",
-       "imlaei": "سَاهُونَ"
+       "imlaei": "سَاهُونَ",
+       "translit": "sāhūna"
       }
      ]
     },
@@ -512,15 +601,18 @@
      "words": [
       {
        "uthmani": "ٱلَّذِينَ",
-       "imlaei": "الَّذِينَ"
+       "imlaei": "الَّذِينَ",
+       "translit": "alladhīna"
       },
       {
        "uthmani": "هُمْ",
-       "imlaei": "هُمْ"
+       "imlaei": "هُمْ",
+       "translit": "hum"
       },
       {
        "uthmani": "يُرَآءُونَ",
-       "imlaei": "يُرَاءُونَ"
+       "imlaei": "يُرَاءُونَ",
+       "translit": "yurāūna"
       }
      ]
     },
@@ -530,11 +622,13 @@
      "words": [
       {
        "uthmani": "وَيَمْنَعُونَ",
-       "imlaei": "وَيَمْنَعُونَ"
+       "imlaei": "وَيَمْنَعُونَ",
+       "translit": "wayamnaʿūna"
       },
       {
        "uthmani": "ٱلْمَاعُونَ",
-       "imlaei": "الْمَاعُونَ"
+       "imlaei": "الْمَاعُونَ",
+       "translit": "l-māʿūna"
       }
      ]
     }
@@ -550,15 +644,18 @@
      "words": [
       {
        "uthmani": "إِنَّآ",
-       "imlaei": "إِنَّا"
+       "imlaei": "إِنَّا",
+       "translit": "innā"
       },
       {
        "uthmani": "أَعْطَيْنَـٰكَ",
-       "imlaei": "أَعْطَيْنَاكَ"
+       "imlaei": "أَعْطَيْنَاكَ",
+       "translit": "aʿṭaynāka"
       },
       {
        "uthmani": "ٱلْكَوْثَرَ",
-       "imlaei": "الْكَوْثَرَ"
+       "imlaei": "الْكَوْثَرَ",
+       "translit": "l-kawthara"
       }
      ]
     },
@@ -568,15 +665,18 @@
      "words": [
       {
        "uthmani": "فَصَلِّ",
-       "imlaei": "فَصَلِّ"
+       "imlaei": "فَصَلِّ",
+       "translit": "faṣalli"
       },
       {
        "uthmani": "لِرَبِّكَ",
-       "imlaei": "لِرَبِّكَ"
+       "imlaei": "لِرَبِّكَ",
+       "translit": "lirabbika"
       },
       {
        "uthmani": "وَٱنْحَرْ",
-       "imlaei": "وَانْحَرْ"
+       "imlaei": "وَانْحَرْ",
+       "translit": "wa-in'ḥar"
       }
      ]
     },
@@ -586,19 +686,23 @@
      "words": [
       {
        "uthmani": "إِنَّ",
-       "imlaei": "إِنَّ"
+       "imlaei": "إِنَّ",
+       "translit": "inna"
       },
       {
        "uthmani": "شَانِئَكَ",
-       "imlaei": "شَانِئَكَ"
+       "imlaei": "شَانِئَكَ",
+       "translit": "shāni-aka"
       },
       {
        "uthmani": "هُوَ",
-       "imlaei": "هُوَ"
+       "imlaei": "هُوَ",
+       "translit": "huwa"
       },
       {
        "uthmani": "ٱلْأَبْتَرُ",
-       "imlaei": "الْأَبْتَرُ"
+       "imlaei": "الْأَبْتَرُ",
+       "translit": "l-abtaru"
       }
      ]
     }
@@ -614,15 +718,18 @@
      "words": [
       {
        "uthmani": "قُلْ",
-       "imlaei": "قُلْ"
+       "imlaei": "قُلْ",
+       "translit": "qul"
       },
       {
        "uthmani": "يَـٰٓأَيُّهَا",
-       "imlaei": "يَا أَيُّهَا"
+       "imlaei": "يَا أَيُّهَا",
+       "translit": "yāayyuhā"
       },
       {
        "uthmani": "ٱلْكَـٰفِرُونَ",
-       "imlaei": "الْكَافِرُونَ"
+       "imlaei": "الْكَافِرُونَ",
+       "translit": "l-kāfirūna"
       }
      ]
     },
@@ -632,19 +739,23 @@
      "words": [
       {
        "uthmani": "لَآ",
-       "imlaei": "لَا"
+       "imlaei": "لَا",
+       "translit": "lā"
       },
       {
        "uthmani": "أَعْبُدُ",
-       "imlaei": "أَعْبُدُ"
+       "imlaei": "أَعْبُدُ",
+       "translit": "aʿbudu"
       },
       {
        "uthmani": "مَا",
-       "imlaei": "مَا"
+       "imlaei": "مَا",
+       "translit": "mā"
       },
       {
        "uthmani": "تَعْبُدُونَ",
-       "imlaei": "تَعْبُدُونَ"
+       "imlaei": "تَعْبُدُونَ",
+       "translit": "taʿbudūna"
       }
      ]
     },
@@ -654,23 +765,28 @@
      "words": [
       {
        "uthmani": "وَلَآ",
-       "imlaei": "وَلَا"
+       "imlaei": "وَلَا",
+       "translit": "walā"
       },
       {
        "uthmani": "أَنتُمْ",
-       "imlaei": "أَنتُمْ"
+       "imlaei": "أَنتُمْ",
+       "translit": "antum"
       },
       {
        "uthmani": "عَـٰبِدُونَ",
-       "imlaei": "عَابِدُونَ"
+       "imlaei": "عَابِدُونَ",
+       "translit": "ʿābidūna"
       },
       {
        "uthmani": "مَآ",
-       "imlaei": "مَا"
+       "imlaei": "مَا",
+       "translit": "mā"
       },
       {
        "uthmani": "أَعْبُدُ",
-       "imlaei": "أَعْبُدُ"
+       "imlaei": "أَعْبُدُ",
+       "translit": "aʿbudu"
       }
      ]
     },
@@ -680,23 +796,28 @@
      "words": [
       {
        "uthmani": "وَلَآ",
-       "imlaei": "وَلَا"
+       "imlaei": "وَلَا",
+       "translit": "walā"
       },
       {
        "uthmani": "أَنَا۠",
-       "imlaei": "أَنَا"
+       "imlaei": "أَنَا",
+       "translit": "anā"
       },
       {
        "uthmani": "عَابِدٌۭ",
-       "imlaei": "عَابِدٌ"
+       "imlaei": "عَابِدٌ",
+       "translit": "ʿābidun"
       },
       {
        "uthmani": "مَّا",
-       "imlaei": "مَّا"
+       "imlaei": "مَّا",
+       "translit": "mā"
       },
       {
        "uthmani": "عَبَدتُّمْ",
-       "imlaei": "عَبَدتُّمْ"
+       "imlaei": "عَبَدتُّمْ",
+       "translit": "ʿabadttum"
       }
      ]
     },
@@ -706,23 +827,28 @@
      "words": [
       {
        "uthmani": "وَلَآ",
-       "imlaei": "وَلَا"
+       "imlaei": "وَلَا",
+       "translit": "walā"
       },
       {
        "uthmani": "أَنتُمْ",
-       "imlaei": "أَنتُمْ"
+       "imlaei": "أَنتُمْ",
+       "translit": "antum"
       },
       {
        "uthmani": "عَـٰبِدُونَ",
-       "imlaei": "عَابِدُونَ"
+       "imlaei": "عَابِدُونَ",
+       "translit": "ʿābidūna"
       },
       {
        "uthmani": "مَآ",
-       "imlaei": "مَا"
+       "imlaei": "مَا",
+       "translit": "mā"
       },
       {
        "uthmani": "أَعْبُدُ",
-       "imlaei": "أَعْبُدُ"
+       "imlaei": "أَعْبُدُ",
+       "translit": "aʿbudu"
       }
      ]
     },
@@ -732,19 +858,23 @@
      "words": [
       {
        "uthmani": "لَكُمْ",
-       "imlaei": "لَكُمْ"
+       "imlaei": "لَكُمْ",
+       "translit": "lakum"
       },
       {
        "uthmani": "دِينُكُمْ",
-       "imlaei": "دِينُكُمْ"
+       "imlaei": "دِينُكُمْ",
+       "translit": "dīnukum"
       },
       {
        "uthmani": "وَلِىَ",
-       "imlaei": "وَلِيَ"
+       "imlaei": "وَلِيَ",
+       "translit": "waliya"
       },
       {
        "uthmani": "دِينِ",
-       "imlaei": "دِينِ"
+       "imlaei": "دِينِ",
+       "translit": "dīni"
       }
      ]
     }
@@ -760,23 +890,28 @@
      "words": [
       {
        "uthmani": "إِذَا",
-       "imlaei": "إِذَا"
+       "imlaei": "إِذَا",
+       "translit": "idhā"
       },
       {
        "uthmani": "جَآءَ",
-       "imlaei": "جَاءَ"
+       "imlaei": "جَاءَ",
+       "translit": "jāa"
       },
       {
        "uthmani": "نَصْرُ",
-       "imlaei": "نَصْرُ"
+       "imlaei": "نَصْرُ",
+       "translit": "naṣru"
       },
       {
        "uthmani": "ٱللَّهِ",
-       "imlaei": "اللَّهِ"
+       "imlaei": "اللَّهِ",
+       "translit": "l-lahi"
       },
       {
        "uthmani": "وَٱلْفَتْحُ",
-       "imlaei": "وَالْفَتْحُ"
+       "imlaei": "وَالْفَتْحُ",
+       "translit": "wal-fatḥu"
       }
      ]
     },
@@ -786,31 +921,38 @@
      "words": [
       {
        "uthmani": "وَرَأَيْتَ",
-       "imlaei": "وَرَأَيْتَ"
+       "imlaei": "وَرَأَيْتَ",
+       "translit": "wara-ayta"
       },
       {
        "uthmani": "ٱلنَّاسَ",
-       "imlaei": "النَّاسَ"
+       "imlaei": "النَّاسَ",
+       "translit": "l-nāsa"
       },
       {
        "uthmani": "يَدْخُلُونَ",
-       "imlaei": "يَدْخُلُونَ"
+       "imlaei": "يَدْخُلُونَ",
+       "translit": "yadkhulūna"
       },
       {
        "uthmani": "فِى",
-       "imlaei": "فِي"
+       "imlaei": "فِي",
+       "translit": "fī"
       },
       {
        "uthmani": "دِينِ",
-       "imlaei": "دِينِ"
+       "imlaei": "دِينِ",
+       "translit": "dīni"
       },
       {
        "uthmani": "ٱللَّهِ",
-       "imlaei": "اللَّهِ"
+       "imlaei": "اللَّهِ",
+       "translit": "l-lahi"
       },
       {
        "uthmani": "أَفْوَاجًۭا",
-       "imlaei": "أَفْوَاجًا"
+       "imlaei": "أَفْوَاجًا",
+       "translit": "afwājan"
       }
      ]
     },
@@ -820,31 +962,38 @@
      "words": [
       {
        "uthmani": "فَسَبِّحْ",
-       "imlaei": "فَسَبِّحْ"
+       "imlaei": "فَسَبِّحْ",
+       "translit": "fasabbiḥ"
       },
       {
        "uthmani": "بِحَمْدِ",
-       "imlaei": "بِحَمْدِ"
+       "imlaei": "بِحَمْدِ",
+       "translit": "biḥamdi"
       },
       {
        "uthmani": "رَبِّكَ",
-       "imlaei": "رَبِّكَ"
+       "imlaei": "رَبِّكَ",
+       "translit": "rabbika"
       },
       {
        "uthmani": "وَٱسْتَغْفِرْهُ ۚ",
-       "imlaei": "وَاسْتَغْفِرْهُ ۚ"
+       "imlaei": "وَاسْتَغْفِرْهُ ۚ",
+       "translit": "wa-is'taghfir'hu"
       },
       {
        "uthmani": "إِنَّهُۥ",
-       "imlaei": "إِنَّهُ"
+       "imlaei": "إِنَّهُ",
+       "translit": "innahu"
       },
       {
        "uthmani": "كَانَ",
-       "imlaei": "كَانَ"
+       "imlaei": "كَانَ",
+       "translit": "kāna"
       },
       {
        "uthmani": "تَوَّابًۢا",
-       "imlaei": "تَوَّابًا"
+       "imlaei": "تَوَّابًا",
+       "translit": "tawwāban"
       }
      ]
     }
@@ -860,23 +1009,28 @@
      "words": [
       {
        "uthmani": "تَبَّتْ",
-       "imlaei": "تَبَّتْ"
+       "imlaei": "تَبَّتْ",
+       "translit": "tabbat"
       },
       {
        "uthmani": "يَدَآ",
-       "imlaei": "يَدَا"
+       "imlaei": "يَدَا",
+       "translit": "yadā"
       },
       {
        "uthmani": "أَبِى",
-       "imlaei": "أَبِي"
+       "imlaei": "أَبِي",
+       "translit": "abī"
       },
       {
        "uthmani": "لَهَبٍۢ",
-       "imlaei": "لَهَبٍ"
+       "imlaei": "لَهَبٍ",
+       "translit": "lahabin"
       },
       {
        "uthmani": "وَتَبَّ",
-       "imlaei": "وَتَبَّ"
+       "imlaei": "وَتَبَّ",
+       "translit": "watabba"
       }
      ]
     },
@@ -886,27 +1040,33 @@
      "words": [
       {
        "uthmani": "مَآ",
-       "imlaei": "مَا"
+       "imlaei": "مَا",
+       "translit": "mā"
       },
       {
        "uthmani": "أَغْنَىٰ",
-       "imlaei": "أَغْنَىٰ"
+       "imlaei": "أَغْنَىٰ",
+       "translit": "aghnā"
       },
       {
        "uthmani": "عَنْهُ",
-       "imlaei": "عَنْهُ"
+       "imlaei": "عَنْهُ",
+       "translit": "ʿanhu"
       },
       {
        "uthmani": "مَالُهُۥ",
-       "imlaei": "مَالُهُ"
+       "imlaei": "مَالُهُ",
+       "translit": "māluhu"
       },
       {
        "uthmani": "وَمَا",
-       "imlaei": "وَمَا"
+       "imlaei": "وَمَا",
+       "translit": "wamā"
       },
       {
        "uthmani": "كَسَبَ",
-       "imlaei": "كَسَبَ"
+       "imlaei": "كَسَبَ",
+       "translit": "kasaba"
       }
      ]
     },
@@ -916,19 +1076,23 @@
      "words": [
       {
        "uthmani": "سَيَصْلَىٰ",
-       "imlaei": "سَيَصْلَىٰ"
+       "imlaei": "سَيَصْلَىٰ",
+       "translit": "sayaṣlā"
       },
       {
        "uthmani": "نَارًۭا",
-       "imlaei": "نَارًا"
+       "imlaei": "نَارًا",
+       "translit": "nāran"
       },
       {
        "uthmani": "ذَاتَ",
-       "imlaei": "ذَاتَ"
+       "imlaei": "ذَاتَ",
+       "translit": "dhāta"
       },
       {
        "uthmani": "لَهَبٍۢ",
-       "imlaei": "لَهَبٍ"
+       "imlaei": "لَهَبٍ",
+       "translit": "lahabin"
       }
      ]
     },
@@ -938,15 +1102,18 @@
      "words": [
       {
        "uthmani": "وَٱمْرَأَتُهُۥ",
-       "imlaei": "وَامْرَأَتُهُ"
+       "imlaei": "وَامْرَأَتُهُ",
+       "translit": "wa-im'ra-atuhu"
       },
       {
        "uthmani": "حَمَّالَةَ",
-       "imlaei": "حَمَّالَةَ"
+       "imlaei": "حَمَّالَةَ",
+       "translit": "ḥammālata"
       },
       {
        "uthmani": "ٱلْحَطَبِ",
-       "imlaei": "الْحَطَبِ"
+       "imlaei": "الْحَطَبِ",
+       "translit": "l-ḥaṭabi"
       }
      ]
     },
@@ -956,23 +1123,28 @@
      "words": [
       {
        "uthmani": "فِى",
-       "imlaei": "فِي"
+       "imlaei": "فِي",
+       "translit": "fī"
       },
       {
        "uthmani": "جِيدِهَا",
-       "imlaei": "جِيدِهَا"
+       "imlaei": "جِيدِهَا",
+       "translit": "jīdihā"
       },
       {
        "uthmani": "حَبْلٌۭ",
-       "imlaei": "حَبْلٌ"
+       "imlaei": "حَبْلٌ",
+       "translit": "ḥablun"
       },
       {
        "uthmani": "مِّن",
-       "imlaei": "مِّن"
+       "imlaei": "مِّن",
+       "translit": "min"
       },
       {
        "uthmani": "مَّسَدٍۭ",
-       "imlaei": "مَّسَدٍ"
+       "imlaei": "مَّسَدٍ",
+       "translit": "masadin"
       }
      ]
     }
@@ -988,19 +1160,23 @@
      "words": [
       {
        "uthmani": "قُلْ",
-       "imlaei": "قُلْ"
+       "imlaei": "قُلْ",
+       "translit": "qul"
       },
       {
        "uthmani": "هُوَ",
-       "imlaei": "هُوَ"
+       "imlaei": "هُوَ",
+       "translit": "huwa"
       },
       {
        "uthmani": "ٱللَّهُ",
-       "imlaei": "اللَّهُ"
+       "imlaei": "اللَّهُ",
+       "translit": "l-lahu"
       },
       {
        "uthmani": "أَحَدٌ",
-       "imlaei": "أَحَدٌ"
+       "imlaei": "أَحَدٌ",
+       "translit": "aḥadun"
       }
      ]
     },
@@ -1010,11 +1186,13 @@
      "words": [
       {
        "uthmani": "ٱللَّهُ",
-       "imlaei": "اللَّهُ"
+       "imlaei": "اللَّهُ",
+       "translit": "al-lahu"
       },
       {
        "uthmani": "ٱلصَّمَدُ",
-       "imlaei": "الصَّمَدُ"
+       "imlaei": "الصَّمَدُ",
+       "translit": "l-ṣamadu"
       }
      ]
     },
@@ -1024,19 +1202,23 @@
      "words": [
       {
        "uthmani": "لَمْ",
-       "imlaei": "لَمْ"
+       "imlaei": "لَمْ",
+       "translit": "lam"
       },
       {
        "uthmani": "يَلِدْ",
-       "imlaei": "يَلِدْ"
+       "imlaei": "يَلِدْ",
+       "translit": "yalid"
       },
       {
        "uthmani": "وَلَمْ",
-       "imlaei": "وَلَمْ"
+       "imlaei": "وَلَمْ",
+       "translit": "walam"
       },
       {
        "uthmani": "يُولَدْ",
-       "imlaei": "يُولَدْ"
+       "imlaei": "يُولَدْ",
+       "translit": "yūlad"
       }
      ]
     },
@@ -1046,23 +1228,28 @@
      "words": [
       {
        "uthmani": "وَلَمْ",
-       "imlaei": "وَلَمْ"
+       "imlaei": "وَلَمْ",
+       "translit": "walam"
       },
       {
        "uthmani": "يَكُن",
-       "imlaei": "يَكُن"
+       "imlaei": "يَكُن",
+       "translit": "yakun"
       },
       {
        "uthmani": "لَّهُۥ",
-       "imlaei": "لَّهُ"
+       "imlaei": "لَّهُ",
+       "translit": "lahu"
       },
       {
        "uthmani": "كُفُوًا",
-       "imlaei": "كُفُوًا"
+       "imlaei": "كُفُوًا",
+       "translit": "kufuwan"
       },
       {
        "uthmani": "أَحَدٌۢ",
-       "imlaei": "أَحَدٌ"
+       "imlaei": "أَحَدٌ",
+       "translit": "aḥadun"
       }
      ]
     }
@@ -1078,19 +1265,23 @@
      "words": [
       {
        "uthmani": "قُلْ",
-       "imlaei": "قُلْ"
+       "imlaei": "قُلْ",
+       "translit": "qul"
       },
       {
        "uthmani": "أَعُوذُ",
-       "imlaei": "أَعُوذُ"
+       "imlaei": "أَعُوذُ",
+       "translit": "aʿūdhu"
       },
       {
        "uthmani": "بِرَبِّ",
-       "imlaei": "بِرَبِّ"
+       "imlaei": "بِرَبِّ",
+       "translit": "birabbi"
       },
       {
        "uthmani": "ٱلْفَلَقِ",
-       "imlaei": "الْفَلَقِ"
+       "imlaei": "الْفَلَقِ",
+       "translit": "l-falaqi"
       }
      ]
     },
@@ -1100,19 +1291,23 @@
      "words": [
       {
        "uthmani": "مِن",
-       "imlaei": "مِن"
+       "imlaei": "مِن",
+       "translit": "min"
       },
       {
        "uthmani": "شَرِّ",
-       "imlaei": "شَرِّ"
+       "imlaei": "شَرِّ",
+       "translit": "sharri"
       },
       {
        "uthmani": "مَا",
-       "imlaei": "مَا"
+       "imlaei": "مَا",
+       "translit": "mā"
       },
       {
        "uthmani": "خَلَقَ",
-       "imlaei": "خَلَقَ"
+       "imlaei": "خَلَقَ",
+       "translit": "khalaqa"
       }
      ]
     },
@@ -1122,23 +1317,28 @@
      "words": [
       {
        "uthmani": "وَمِن",
-       "imlaei": "وَمِن"
+       "imlaei": "وَمِن",
+       "translit": "wamin"
       },
       {
        "uthmani": "شَرِّ",
-       "imlaei": "شَرِّ"
+       "imlaei": "شَرِّ",
+       "translit": "sharri"
       },
       {
        "uthmani": "غَاسِقٍ",
-       "imlaei": "غَاسِقٍ"
+       "imlaei": "غَاسِقٍ",
+       "translit": "ghāsiqin"
       },
       {
        "uthmani": "إِذَا",
-       "imlaei": "إِذَا"
+       "imlaei": "إِذَا",
+       "translit": "idhā"
       },
       {
        "uthmani": "وَقَبَ",
-       "imlaei": "وَقَبَ"
+       "imlaei": "وَقَبَ",
+       "translit": "waqaba"
       }
      ]
     },
@@ -1148,23 +1348,28 @@
      "words": [
       {
        "uthmani": "وَمِن",
-       "imlaei": "وَمِن"
+       "imlaei": "وَمِن",
+       "translit": "wamin"
       },
       {
        "uthmani": "شَرِّ",
-       "imlaei": "شَرِّ"
+       "imlaei": "شَرِّ",
+       "translit": "sharri"
       },
       {
        "uthmani": "ٱلنَّفَّـٰثَـٰتِ",
-       "imlaei": "النَّفَّاثَاتِ"
+       "imlaei": "النَّفَّاثَاتِ",
+       "translit": "l-nafāthāti"
       },
       {
        "uthmani": "فِى",
-       "imlaei": "فِي"
+       "imlaei": "فِي",
+       "translit": "fī"
       },
       {
        "uthmani": "ٱلْعُقَدِ",
-       "imlaei": "الْعُقَدِ"
+       "imlaei": "الْعُقَدِ",
+       "translit": "l-ʿuqadi"
       }
      ]
     },
@@ -1174,23 +1379,28 @@
      "words": [
       {
        "uthmani": "وَمِن",
-       "imlaei": "وَمِن"
+       "imlaei": "وَمِن",
+       "translit": "wamin"
       },
       {
        "uthmani": "شَرِّ",
-       "imlaei": "شَرِّ"
+       "imlaei": "شَرِّ",
+       "translit": "sharri"
       },
       {
        "uthmani": "حَاسِدٍ",
-       "imlaei": "حَاسِدٍ"
+       "imlaei": "حَاسِدٍ",
+       "translit": "ḥāsidin"
       },
       {
        "uthmani": "إِذَا",
-       "imlaei": "إِذَا"
+       "imlaei": "إِذَا",
+       "translit": "idhā"
       },
       {
        "uthmani": "حَسَدَ",
-       "imlaei": "حَسَدَ"
+       "imlaei": "حَسَدَ",
+       "translit": "ḥasada"
       }
      ]
     }
@@ -1206,19 +1416,23 @@
      "words": [
       {
        "uthmani": "قُلْ",
-       "imlaei": "قُلْ"
+       "imlaei": "قُلْ",
+       "translit": "qul"
       },
       {
        "uthmani": "أَعُوذُ",
-       "imlaei": "أَعُوذُ"
+       "imlaei": "أَعُوذُ",
+       "translit": "aʿūdhu"
       },
       {
        "uthmani": "بِرَبِّ",
-       "imlaei": "بِرَبِّ"
+       "imlaei": "بِرَبِّ",
+       "translit": "birabbi"
       },
       {
        "uthmani": "ٱلنَّاسِ",
-       "imlaei": "النَّاسِ"
+       "imlaei": "النَّاسِ",
+       "translit": "l-nāsi"
       }
      ]
     },
@@ -1228,11 +1442,13 @@
      "words": [
       {
        "uthmani": "مَلِكِ",
-       "imlaei": "مَلِكِ"
+       "imlaei": "مَلِكِ",
+       "translit": "maliki"
       },
       {
        "uthmani": "ٱلنَّاسِ",
-       "imlaei": "النَّاسِ"
+       "imlaei": "النَّاسِ",
+       "translit": "l-nāsi"
       }
      ]
     },
@@ -1242,11 +1458,13 @@
      "words": [
       {
        "uthmani": "إِلَـٰهِ",
-       "imlaei": "إِلَٰهِ"
+       "imlaei": "إِلَٰهِ",
+       "translit": "ilāhi"
       },
       {
        "uthmani": "ٱلنَّاسِ",
-       "imlaei": "النَّاسِ"
+       "imlaei": "النَّاسِ",
+       "translit": "l-nāsi"
       }
      ]
     },
@@ -1256,19 +1474,23 @@
      "words": [
       {
        "uthmani": "مِن",
-       "imlaei": "مِن"
+       "imlaei": "مِن",
+       "translit": "min"
       },
       {
        "uthmani": "شَرِّ",
-       "imlaei": "شَرِّ"
+       "imlaei": "شَرِّ",
+       "translit": "sharri"
       },
       {
        "uthmani": "ٱلْوَسْوَاسِ",
-       "imlaei": "الْوَسْوَاسِ"
+       "imlaei": "الْوَسْوَاسِ",
+       "translit": "l-waswāsi"
       },
       {
        "uthmani": "ٱلْخَنَّاسِ",
-       "imlaei": "الْخَنَّاسِ"
+       "imlaei": "الْخَنَّاسِ",
+       "translit": "l-khanāsi"
       }
      ]
     },
@@ -1278,23 +1500,28 @@
      "words": [
       {
        "uthmani": "ٱلَّذِى",
-       "imlaei": "الَّذِي"
+       "imlaei": "الَّذِي",
+       "translit": "alladhī"
       },
       {
        "uthmani": "يُوَسْوِسُ",
-       "imlaei": "يُوَسْوِسُ"
+       "imlaei": "يُوَسْوِسُ",
+       "translit": "yuwaswisu"
       },
       {
        "uthmani": "فِى",
-       "imlaei": "فِي"
+       "imlaei": "فِي",
+       "translit": "fī"
       },
       {
        "uthmani": "صُدُورِ",
-       "imlaei": "صُدُورِ"
+       "imlaei": "صُدُورِ",
+       "translit": "ṣudūri"
       },
       {
        "uthmani": "ٱلنَّاسِ",
-       "imlaei": "النَّاسِ"
+       "imlaei": "النَّاسِ",
+       "translit": "l-nāsi"
       }
      ]
     },
@@ -1304,15 +1531,18 @@
      "words": [
       {
        "uthmani": "مِنَ",
-       "imlaei": "مِنَ"
+       "imlaei": "مِنَ",
+       "translit": "mina"
       },
       {
        "uthmani": "ٱلْجِنَّةِ",
-       "imlaei": "الْجِنَّةِ"
+       "imlaei": "الْجِنَّةِ",
+       "translit": "l-jinati"
       },
       {
        "uthmani": "وَٱلنَّاسِ",
-       "imlaei": "وَالنَّاسِ"
+       "imlaei": "وَالنَّاسِ",
+       "translit": "wal-nāsi"
       }
      ]
     }

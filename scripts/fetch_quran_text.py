@@ -3,7 +3,8 @@
 Writes data/quran_text.json with, for each ayah of al-Fatiha (1) and
 al-Fil (105) to an-Nas (114), the Uthmani text and the word list in both
 Uthmani script (shown to the child) and imlaei script (used for checking,
-since the recognition model writes imlaei spelling).
+since the recognition model writes imlaei spelling), plus the English
+transliteration of each word, which the game's hint cloud shows.
 
 Run: .venv/bin/python scripts/fetch_quran_text.py
 """
@@ -37,7 +38,7 @@ def main() -> None:
                 f"/verses/by_chapter/{s}",
                 params={
                     "words": "true",
-                    "word_fields": "text_uthmani,text_imlaei",
+                    "word_fields": "text_uthmani,text_imlaei,transliteration",
                     "fields": "text_uthmani,text_imlaei",
                     "per_page": 50,
                 },
@@ -49,7 +50,11 @@ def main() -> None:
                     "ayah": v["verse_number"],
                     "text_uthmani": v["text_uthmani"].strip(),
                     "words": [
-                        {"uthmani": w["text_uthmani"].strip(), "imlaei": w["text_imlaei"].strip()}
+                        {
+                            "uthmani": w["text_uthmani"].strip(),
+                            "imlaei": w["text_imlaei"].strip(),
+                            "translit": ((w.get("transliteration") or {}).get("text") or "").strip(),
+                        }
                         for w in words
                     ],
                 })
