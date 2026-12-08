@@ -16,9 +16,9 @@ Recordings are decoded through ffmpeg pipes and dropped when the request ends. A
 
 ## The game
 
-The child builds a desert town on a grid. A new world has no stars, only rocks and plants; the shovel digs anything up for half its price, so the first stars come from clearing the ground. The build bar has four tabs: Buildings (35 to 100 stars; both towers cost 90), Nature, Paths (1 star) and Props.
+The child builds a desert town on a grid. A new world starts as a small town placed by hand (`START_TOWN` in `web/src/logic/world.js`): an oasis with palms round it, a sandy path up to two tents and a campfire, a well, rocks and cacti. It has no stars; the shovel digs anything up for half its price, so the first stars come from clearing the ground. The camera is zoomed in close. The child pans by dragging, with the arrow keys or WASD, or by clicking the minimap in the top right corner, which shows the whole map with the part on screen marked. The open land has rounded corners and a few bites out of its edges, and a wall of black flames stands along its outline over ash-grey ground. Paths join up with the paths next to them. The build bar has four tabs: Buildings (35 to 100 stars; both towers cost 90), Nature, Paths (1 star) and Props.
 
-Lanterns wander the town. At a random time, or when the child presses Initiate battle, one glides to the edge and the darkness grabs it. In the battle the child picks one of the eleven surahs and recites the whole of it, ayah by ayah. Each ayah the checker passes throws balls of light and the darkness meter falls by that ayah's share, but the darkness is beaten only when the last ayah is recited. A surah never finished in a battle before has full power and wins on its own. A surah finished before has half, so a second surah is needed. The second surah's share is spread over all its ayahs, so the win still comes on its last ayah. A surah counts as finished only when its last ayah passes; picking another surah part way through takes back what the first one had pushed. The hint cloud shows the next word in Arabic, with Quran Foundation's transliteration turned into plain letters (`web/src/logic/translit.js`). A win pays 25 stars, plus 10 for each new surah finished, and opens two more cells of land on each side.
+Lanterns wander the town. At a random time, or when the child presses Initiate battle, one glides to the edge and the darkness grabs it. In the battle the child picks one of the eleven surahs and recites the whole of it, ayah by ayah. Each ayah the checker passes throws balls of light and the darkness meter falls by that ayah's share, but the darkness is beaten only when the last ayah is recited. A surah never finished in a battle before has full power and wins on its own. A surah finished before has half, so a second surah is needed. The second surah's share is spread over all its ayahs, so the win still comes on its last ayah. A surah counts as finished only when its last ayah passes; picking another surah part way through takes back what the first one had pushed. The hint cloud shows the next word in Arabic, with Quran Foundation's transliteration turned into plain letters (`web/src/logic/translit.js`). A win pays 25 stars, plus 10 for each new surah finished, and opens two more cells of land on each side, where clumps of rocks, cacti and palms appear (`web/src/logic/scatter.js`).
 
 The world is saved in the browser's localStorage. There is no login. The microphone is asked for only when the child presses the record button.
 
@@ -50,7 +50,7 @@ The model repo on Hugging Face is gated with manual approval: request access on 
 
 To refresh the reference text: `.venv/bin/python scripts/fetch_quran_text.py`.
 
-The art and sound come from asset packs kept outside the repo. `scripts/prepare_assets.py` copies the frames the game uses into `web/public/assets`, scaled to size; see CREDITS.md.
+The art and sound come from asset packs kept outside the repo. `scripts/prepare_assets.py` copies the frames the game uses into `web/public/assets`, at about twice the size they are drawn at for the zoomed view; see CREDITS.md.
 
 ## Tests
 
@@ -66,7 +66,7 @@ The slow tests load the model and download reciters' clips through Quran Foundat
 
 With the game running, two browser runs use Playwright (headless Chromium):
 
-- `web/e2e/play_test.py` plays through the tutorial, a battle with the checker faked, the win, building a tent, digging up a rock and a reload.
+- `web/e2e/play_test.py` plays through the tutorial, checks the zoomed view, panning with keys, dragging and the minimap, then two whole-surah battles with the checker faked (a new surah, then a half-power surah finished by a new one), the stars, building a tent, joining a path, digging up a rock and a reload.
 - `web/e2e/real_clip_test.py` plays Husary's 112:1 into Chromium's fake microphone and sends it to the real checker.
 
 Ports are pinned in `checker/config.py` and `web/vite.config.js`.

@@ -1,4 +1,5 @@
-"""Browser run of the game: tutorial, battle with a faked checker, win, build, dig.
+"""Browser run of the game: tutorial, the zoomed town, panning and the minimap,
+two full-surah battles with a faked checker, building, digging and a reload.
 
 Needs the game on http://127.0.0.1:3946 (npm run dev in web/). The checker is
 faked in the page, so the API on 3945 need not run. The microphone is
@@ -17,6 +18,7 @@ from playwright.sync_api import sync_playwright
 URL = "http://127.0.0.1:3946/"
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "e2e-shots")
 QURAN = json.loads((Path(__file__).resolve().parents[2] / "data" / "quran_text.json").read_text())
+OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 
 
 def fake_check(route):
@@ -41,9 +43,34 @@ def music(page):
     return page.evaluate("Object.fromEntries(Object.entries(window.__game.sound.music).map(([k, a]) => [k, {volume: a.volume, paused: a.paused}]))")
 
 
+def scroll(page):
+    return page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+
+
+def darkness_bar(page):
+    return page.evaluate("parseFloat(document.getElementById('dark-bar').style.width)")
+
+
 def click_cell(page, c, r):
+    """Bring a cell to the middle of the view, then click it."""
+    page.evaluate(f"window.__game.centreOnCell({c}, {r})")
+    page.wait_for_timeout(150)
     p = page.evaluate(f"window.__game.cellToScreen({c}, {r})")
     page.mouse.click(p["x"], p["y"])
+
+
+def recite_ayah(page):
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    page.click("[data-testid=record]")
+    page.wait_for_timeout(500)
+    page.click("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+
+
+def start_battle(page):
+    page.click("[data-testid=initiate-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+    page.wait_for_timeout(600)
 
 
 def main() -> int:
@@ -64,77 +91,158 @@ def main() -> int:
         page.route(re.compile(r".*:3945/check$"), fake_check)
         page.goto(URL)
         page.wait_for_load_state("networkidle")
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.wait_for_load_state("networkidle")
         page.wait_for_timeout(1500)
-        page.screenshot(path=SHOTS / "01_tutorial.png")
         ok("tutorial shows on a new world", page.is_visible("#tutorial"))
         for _ in range(5):
             page.click("[data-testid=tutorial-next]")
         ok("tutorial closes", not page.is_visible("#tutorial"))
-        page.wait_for_timeout(800)
-        page.screenshot(path=SHOTS / "02_city_start.png")
-        ok("new world starts with no stars", stars(page) == 0)
         page.wait_for_timeout(1200)
+        page.screenshot(path=SHOTS / "01_town_start.png")
+        ok("new world starts with no stars", stars(page) == 0)
+        kinds = page.evaluate("window.__game.state.world.items.map(i => i.kind)")
+        ok("the starting town has an oasis, palms, tents and a path", all(k in kinds for k in ["water3", "tree1", "tent", "path"]))
+        zoom = page.evaluate("window.__game.camera().zoom")
+        ok(f"the view is zoomed in about twice as far as before ({zoom:.2f})", zoom >= 1.8 * OLD_ZOOM)
+        ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
+        page.wait_for_timeout(600)
         mix = music(page)
         ok("city: nasheed playing and louder than the growl", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and mix["nasheed"]["volume"] > mix["growl"]["volume"])
         ok("city: no growl at the starting view", page.evaluate("window.__game.game.scene.getScene('city').darkMix") == 0)
+        ok("build bar shows both towers at 90 stars",
+           "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
 
-        # battle
-        page.click("[data-testid=initiate-battle]")
-        page.wait_for_timeout(2500)
-        page.screenshot(path=SHOTS / "03_capture.png")
-        page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
-        page.wait_for_timeout(800)
-        page.screenshot(path=SHOTS / "04_battle_pick.png")
-        ok("al-Kawthar offered as new", "full power" in page.inner_text("[data-testid=surah-108]"))
-        page.click("[data-testid=surah-108]")
+        # panning: keys, dragging and the minimap
+        ok("minimap shows", page.is_visible("[data-testid=minimap]"))
+        s0 = scroll(page)
+        page.keyboard.down("ArrowRight")
+        page.wait_for_timeout(500)
+        page.keyboard.up("ArrowRight")
+        s1 = scroll(page)
+        ok("the arrow keys pan the view", s1[0] > s0[0] + 50)
+        page.keyboard.down("w")
+        page.wait_for_timeout(400)
+        page.keyboard.up("w")
+        s2 = scroll(page)
+        ok("WASD pans the view", s2[1] < s1[1] - 50)
+        page.mouse.move(640, 360)
+        page.mouse.down()
+        page.mouse.move(560, 300, steps=6)
+        page.mouse.move(440, 260, steps=6)
+        page.mouse.up()
+        s3 = scroll(page)
+        ok("dragging pans the view", s3[0] > s2[0] + 50)
+        box = page.locator("[data-testid=minimap]").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.45)
+        page.wait_for_timeout(300)
+        view = page.evaluate("(() => { const v = window.__game.camera().worldView; return [v.centerX / 64, v.centerY / 64]; })()")
+        ok(f"a click on the minimap moves the view there (centre now {view[0]:.1f}, {view[1]:.1f})", 9 < view[0] < 15 and 8 < view[1] < 16)
+        page.wait_for_timeout(300)
+        page.screenshot(path=SHOTS / "02_panned_with_minimap.png")
+        page.evaluate("window.__game.centreOnCell(13, 9)")
+        page.wait_for_timeout(500)
+        page.screenshot(path=SHOTS / "03_darkness_edge.png")
+        page.evaluate("window.__game.game.scene.getScene('city').fitView()")
+
+        # first battle: a new surah, recited to the end
+        start_battle(page)
+        ok("al-Ikhlas offered as new", "full power" in page.inner_text("[data-testid=surah-112]"))
+        page.click("[data-testid=surah-112]")
         page.click("[data-testid=hint]")
         page.wait_for_timeout(500)
-        page.screenshot(path=SHOTS / "05_hint.png")
         ok("hint shows Arabic and transliteration", page.inner_text("#hint-tr").strip() != "" and page.inner_text("#hint-ar").strip() != "")
+        page.wait_for_timeout(600)
+        mix = music(page)
+        ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
+        page.click("[data-testid=record]")
+        page.wait_for_timeout(700)
+        ok("reciting: all music silent", all(m["volume"] == 0 for m in music(page).values()))
+        page.click("[data-testid=record]")
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+        ok("one ayah of four takes a quarter off the meter", abs(darkness_bar(page) - 75) < 0.5)
+        # leaving the surah part way gives its push back
+        page.wait_for_timeout(1700)
+        page.click("#btn-other-surah")
+        page.click("[data-testid=surah-112]")
+        ok("picking another surah part way puts the darkness back", abs(darkness_bar(page) - 100) < 0.5)
         for i in range(3):
-            page.wait_for_selector("[data-testid=record]:not([disabled])")
-            if i == 0:
-                page.wait_for_timeout(1000)
-                mix = music(page)
-                ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
-            page.click("[data-testid=record]")
-            page.wait_for_timeout(700)
-            if i == 0:
-                mix = music(page)
-                ok("reciting: all music silent", all(m["volume"] == 0 for m in mix.values()))
-                page.screenshot(path=SHOTS / "06_reciting.png")
-            page.click("[data-testid=record]")
-            page.wait_for_timeout(900)
+            recite_ayah(page)
+            page.wait_for_timeout(1700)
             if i == 1:
-                page.screenshot(path=SHOTS / "07_hit.png")
-            page.wait_for_timeout(900)
+                page.screenshot(path=SHOTS / "04_battle_mid_surah.png")
+        ok("after three of four ayahs the battle goes on", page.is_hidden("[data-testid=win]") and abs(darkness_bar(page) - 25) < 0.5)
+        ok("al-Ikhlas not yet counted as recited", page.evaluate("window.__game.state.world.recited['112']") is None)
+        max_id = page.evaluate("Math.max(...window.__game.state.world.items.map(i => i.id))")
+        recite_ayah(page)
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-        page.screenshot(path=SHOTS / "08_win.png")
+        page.wait_for_timeout(500)
+        page.screenshot(path=SHOTS / "05_win.png")
+        ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
         won_stars = stars(page)
         ok("winning gives 35 stars (25 + 10 for a new surah)", won_stars == 35)
-        ok("al-Kawthar now counts as recited", page.evaluate("window.__game.state.world.recited['108']") == 1)
+        ok("al-Ikhlas now counts as recited", page.evaluate("window.__game.state.world.recited['112']") == 1)
         ok("land grew", page.evaluate("window.__game.state.world.landLevel") == 1)
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1200)
+        ok("the new land got natural scatter", page.evaluate(f"window.__game.state.world.items.filter(i => i.id > {max_id}).length") >= 4)
+        page.screenshot(path=SHOTS / "06_after_win.png")
+
+        # second battle: half power, then a new surah to finish
+        start_battle(page)
+        ok("al-Ikhlas now offered at half power", "half power" in page.inner_text("[data-testid=surah-112]"))
+        page.click("[data-testid=surah-112]")
+        for _ in range(4):
+            recite_ayah(page)
+            page.wait_for_timeout(1700)
+        ok("a half-power surah takes the darkness to half and asks for another", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
+        page.click("[data-testid=surah-108]")
+        for i in range(3):
+            recite_ayah(page)
+            if i < 2:
+                page.wait_for_timeout(1700)
+                ok(f"al-Kawthar ayah {i + 1} of 3: not won yet", page.is_hidden("[data-testid=win]") and darkness_bar(page) > 0)
+        page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+        ok("the second win pays 35 stars", stars(page) == won_stars + 35)
+        page.click("[data-testid=win-close]")
+        page.wait_for_timeout(1200)
+        won_stars = stars(page)
 
         # build a tent on open land
         page.click("[data-testid=tab-buildings]")
         page.click("[data-testid=item-tent]")
         spot = page.evaluate("""() => {
-          const w = window.__game.state.world;
-          const taken = (c, r) => w.items.some(it => c >= it.col && c < it.col + 3 && r >= it.row && r < it.row + 3);
-          for (let r = 9; r < 18; r++) for (let c = 13; c < 26; c++)
-            if (!taken(c, r) && !taken(c + 1, r) && !taken(c, r + 1) && !taken(c + 1, r + 1)) return [c, r];
+          for (let r = 6; r < 22; r++) for (let c = 8; c < 32; c++)
+            if (window.__game.placeProblem('tent', c, r) === null) return [c, r];
         }""")
+        page.evaluate(f"window.__game.centreOnCell({spot[0]} + 0.5, {spot[1]} + 0.5)")
+        page.wait_for_timeout(150)
         p0 = page.evaluate(f"window.__game.cellToScreen({spot[0]} + 0.5, {spot[1]} + 0.5)")
         page.mouse.move(p0["x"], p0["y"])
         page.wait_for_timeout(200)
-        page.screenshot(path=SHOTS / "09_placing.png")
+        page.screenshot(path=SHOTS / "07_placing.png")
         page.mouse.click(p0["x"], p0["y"])
         page.wait_for_timeout(300)
-        kinds = page.evaluate("window.__game.state.world.items.map(i => i.kind)")
-        ok("tent placed", "tent" in kinds)
+        placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
+        ok("tent placed where clicked in the zoomed view", placed)
         ok("tent cost 35 stars", stars(page) == won_stars - 35)
+        page.keyboard.press("Escape")
+
+        # a path joins the start path
+        page.click("[data-testid=tab-paths]")
+        page.click("[data-testid=item-path]")
+        end = page.evaluate("""() => {
+          const w = window.__game.state.world;
+          for (const it of w.items.filter(i => i.kind === 'path'))
+            for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+              if (window.__game.placeProblem('path', it.col + dc, it.row + dr) === null) return [it.col + dc, it.row + dr];
+        }""")
+        click_cell(page, end[0], end[1])
+        page.wait_for_timeout(300)
+        joined = page.evaluate(f"""() => window.__game.game.scene.getScene('city').pathLayer.list
+          .some(i => i.x === {end[0]} * 64 && i.y === {end[1]} * 64 && i.texture.key !== 'path_0000' && i.texture.key.startsWith('path_'))""")
+        ok("a new path tile joins up with the path next to it", joined)
         page.keyboard.press("Escape")
 
         # dig up a rock with the shovel
@@ -146,7 +254,9 @@ def main() -> int:
         ok("shovel refunds half", stars(page) > before)
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
-        page.screenshot(path=SHOTS / "10_city_built.png")
+        page.evaluate("window.__game.game.scene.getScene('city').fitView()")
+        page.wait_for_timeout(300)
+        page.screenshot(path=SHOTS / "08_town_built.png")
 
         # the world survives a reload
         saved = page.evaluate("JSON.stringify(window.__game.state.world)")
@@ -155,7 +265,6 @@ def main() -> int:
         page.wait_for_timeout(1000)
         ok("world reloads from the browser", page.evaluate("JSON.stringify(window.__game.state.world)") == saved)
         ok("no tutorial after reload", not page.is_visible("#tutorial"))
-        page.screenshot(path=SHOTS / "11_reloaded.png")
 
         page.goto(URL + "test/")
         ok("bare checker page on /test/", "Recitation checker test" in page.title())

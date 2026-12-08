@@ -16,12 +16,12 @@ Quran Foundation's Content API, https://api.quran.com/api/v4 (Quran.com). The Ut
 
 ## Art
 
-Only the frames the game uses are in `web/public/assets`, scaled down by `scripts/prepare_assets.py`. The source files (AI, EPS) and the zips stay outside the repository.
+Only the frames the game uses are in `web/public/assets`, resized by `scripts/prepare_assets.py` (never larger than the pack's own PNGs). The source files (AI, EPS) and the zips stay outside the repository.
 
-- Desert town tiles and props: "Settlement in the Desert Top-Down Tileset" by CraftPix.net (pack 477387), https://craftpix.net, under the CraftPix file licence, https://craftpix.net/file-licenses/. The zip holds a shortcut to CraftPix's freebies page, so it looks like a freebie; its own page was not found to confirm this. Both the freebie and the paid terms forbid passing the art files on in a form someone else could reuse, which is why only the frames in use are kept here. The game uses ground tiles 05, 14 and 43, an ash-grey copy of tile 43 made for the darkness, and the house, tower, tent, well, tree, cactus, rock, water, jar, campfire and cliff props.
+- Desert town tiles and props: "Settlement in the Desert Top-Down Tileset" by CraftPix.net (pack 477387), https://craftpix.net, under the CraftPix file licence, https://craftpix.net/file-licenses/. The zip holds a shortcut to CraftPix's freebies page, so it looks like a freebie; its own page was not found to confirm this. Both the freebie and the paid terms forbid passing the art files on in a form someone else could reuse, which is why only the frames in use are kept here. The game uses ground tiles 05, 14, 28 to 43 (the joining path set, with the plain sand round each path made see-through), an ash-grey copy of tile 43 for the battle ground, and the house, tower, tent, well, tree, cactus, rock, water, jar, campfire and cliff 1, 4 and 5 props. The pack holds no preview or example pictures, so the starting town was laid out by hand.
 - Black flames of the darkness: flame sets 8, 9 and 10 from the zip "Capture_animation_see_number_9", whose licence file points to the CraftPix file licence. The yellow and orange frames were turned near-black for the game.
 - Lightning balls, hint smoke, buff circle and ground crack: from the zips "Lightballs_Lightning Spell", "Hint_Smoke", "Buff_animation" and "Mistake_ground_crack" in the team's asset folder. These zips carry no licence file and do not name their source; the source is still to be confirmed.
-- Lanterns: Nureen, the lantern character drawn for the Nureen Quran app, reused here by its owner. The game tints her in four colours. New top-down views are to come.
+- Lanterns: Nureen, the lantern character drawn for the Nureen Quran app, reused here by its owner. All four lanterns are drawn in her own colour, untinted. New top-down views are to come.
 - The star currency is Nureen's sparkle star from the same drawings.
 
 ## Sound
