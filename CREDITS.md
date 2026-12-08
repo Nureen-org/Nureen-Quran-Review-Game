@@ -12,7 +12,34 @@ The code in this repository that runs the model (audio features, decoding, compa
 
 ## Quran text and audio
 
-Quran Foundation's Content API, https://api.quran.com/api/v4 (Quran.com). The Uthmani and imlaei text of every ayah and word in `data/quran_text.json` comes from it, fetched by `scripts/fetch_quran_text.py`. The tests download reciters' ayah audio through its recitations endpoint.
+Quran Foundation's Content API, https://api.quran.com/api/v4 (Quran.com). The Uthmani and imlaei text and the English transliteration of every ayah and word in `data/quran_text.json` come from it, fetched by `scripts/fetch_quran_text.py`. The tests download reciters' ayah audio through its recitations endpoint.
+
+## Art
+
+Only the frames the game uses are in `web/public/assets`, scaled down by `scripts/prepare_assets.py`. The source files (AI, EPS) and the zips stay outside the repository.
+
+- Desert town tiles and props: "Settlement in the Desert Top-Down Tileset" by CraftPix.net (pack 477387), https://craftpix.net, under the CraftPix file licence, https://craftpix.net/file-licenses/. The zip holds a shortcut to CraftPix's freebies page, so it looks like a freebie; its own page was not found to confirm this. Both the freebie and the paid terms forbid passing the art files on in a form someone else could reuse, which is why only the frames in use are kept here. The game uses ground tiles 14, 43 and 52, an ash-grey copy of tile 43 made for the darkness, and the house, tower, tent, well, tree, cactus, rock, water, jar, campfire and cliff props.
+- Black flames of the darkness: flame sets 8, 9 and 10 from the zip "Capture_animation_see_number_9", whose licence file points to the CraftPix file licence. The yellow and orange frames were turned near-black for the game.
+- Lightning balls, hint smoke, buff circle and ground crack: from the zips "Lightballs_Lightning Spell", "Hint_Smoke", "Buff_animation" and "Mistake_ground_crack" in the team's asset folder. These zips carry no licence file and do not name their source; the source is still to be confirmed.
+- Lanterns: Nureen, the lantern character drawn for the Nureen Quran app, reused here by its owner. The game tints her in four colours. New top-down views are to come.
+- The star currency is Nureen's sparkle star from the same drawings.
+
+## Sound
+
+The file names follow Pixabay's pattern (uploader, title, number), so they are taken to come from Pixabay under the Pixabay Content License, https://pixabay.com/service/license-summary/. The track pages could not be opened from here to confirm this, so each one is still unverified.
+
+- Building music: "Path to Jannah" by abdul2025 (Pixabay 425563), an AI-made nasheed.
+- Capture siren: "Air raid siren sound effect" (Pixabay 241383), uploader id 11325622.
+- Battle music: "Football (soccer) game music, 8 seconds" by bombinsound (Pixabay 490554).
+- Darkness growl: "Demonic growl roar beast snarl sound effect" by alesiadavina (Pixabay 542615).
+- Stars earned: "Cash register kaching" by dragon-studio (Pixabay 376867).
+- Stars spent: "Dropping a coin" by dragon-studio (Pixabay 478359).
+
+## Game libraries
+
+- Phaser 3 (MIT)
+- Vite (MIT)
+- Playwright for the browser tests (Apache-2.0)
 
 ## Libraries
 
