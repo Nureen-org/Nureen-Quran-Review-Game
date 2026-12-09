@@ -35,6 +35,7 @@ The file names follow Pixabay's pattern (uploader, title, number), so they are t
 - Battle music: "Football (soccer) game music, 8 seconds" by bombinsound (Pixabay 490554).
 - Darkness growl: "Demonic growl roar beast snarl sound effect" by alesiadavina (Pixabay 542615).
 - Stars earned: "Cash register kaching" by dragon-studio (Pixabay 376867).
+- Shovel: "shovel" by freesound_community (Pixabay 36732; file name NEW_shovel_freesound_community-085296_shovel-36732.mp3, given by Bayan), trimmed to its 0.7 seconds of digging.
 - Stars spent: "Dropping a coin" by dragon-studio (Pixabay 478359).
 
 ## Game libraries

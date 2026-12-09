@@ -1153,7 +1153,7 @@ def main() -> int:
         ok(f"shovel on: the pointer over the world is the shovel, tip as hotspot, with a fallback ({on})",
            "/cursors/shovel.svg" in on and " 3 29" in on and on.rstrip().endswith("crosshair"))
         click_cell(page, rock["col"], rock["row"])
-        page.wait_for_timeout(300)
+        page.wait_for_timeout(900)
         ok(f"the shovel gives back exactly half the rock's price, a whole number ({stars(page) - before})",
            stars(page) - before == page.evaluate(f"window.__game.items['{rock['kind']}'].price") / 2)
         ok(f"the shovel says only how many stars she gained ({page.inner_text('#toast')})",

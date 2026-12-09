@@ -24,9 +24,9 @@ export class Sound {
     this.held = false; // while the tutorial is open
     this.suspended = false; // while the child is away from the page
     this.effects = new Set(); // effects still playing, so they can be stopped
-    // the siren is loaded at the start, so it rings the moment it is wanted
-    // (a phone fetching it only then started it late)
-    this.ready = { siren: make("siren", false) };
+    // the siren, the shovel and the stars are loaded at the start, so each
+    // plays the moment it is wanted (a phone fetching it only then started it late)
+    this.ready = { siren: make("siren", false), shovel: make("shovel", false), cash: make("cash", false) };
     setInterval(() => this.step(), 50);
   }
 

@@ -117,7 +117,12 @@ function firstTime(what) {
   return true;
 }
 
+// The shovel's sound (Bayan's file) plays when she picks the shovel and on each
+// dig; the stars' sound and the line saying how many follow this long after a dig.
+const SHOVEL_TO_STARS_MS = 450;
+
 function setTool(tool) {
+  if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel" && firstTime("shovel")) toast("shovelOn");
@@ -221,8 +226,13 @@ bus.on("cell-clicked", (c, r) => {
   } else if (tool.type === "shovel") {
     const res = removeAt(state.world, c, r);
     if (!res.ok) return toast("nothingToDig");
-    if (res.refund > 0) sound.effect("cash", 0.6);
-    toast(MSG.refund(res.refund));
+    // the shovel digs, then the stars ring and their number shows, together
+    // (Bayan, 9 December)
+    sound.effect("shovel", 0.8);
+    setTimeout(() => {
+      if (res.refund > 0) sound.effect("cash", 0.6);
+      toast(MSG.refund(res.refund));
+    }, SHOVEL_TO_STARS_MS);
     remember(history, { type: "dig", item: { ...res.item }, refund: res.refund });
     persist();
   }
