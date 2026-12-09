@@ -9,6 +9,7 @@ import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
+import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
 import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
@@ -130,6 +131,13 @@ function firstTime(what) {
 // dig; the stars' sound and the line saying how many follow this long after a dig.
 const SHOVEL_TO_STARS_MS = 450;
 
+// The sound of a move or an undo, chosen in logic/sounds.js.
+const STEP_VOLUME = { coin: 0.4, shovel: 0.8 };
+function playStep(type, undone = false) {
+  const name = stepSound(type, undone);
+  sound.effect(name, STEP_VOLUME[name]);
+}
+
 function setTool(tool) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
@@ -238,7 +246,8 @@ bus.on("cell-clicked", (c, r) => {
     }
     // put down where it stood: nothing changed, so nothing to undo
     if (res.from[0] === c && res.from[1] === r) return setTool(null);
-    sound.effect("coin", 0.4);
+    // nothing bought or sold: the shovel, no money sound
+    playStep("move");
     remember(history, { type: "move", id: tool.id, from: res.from, to: [c, r] });
     setTool(null);
     persist();
@@ -300,7 +309,7 @@ $("btn-undo").onclick = () => {
   if (tool) setTool(null);
   const res = undo(history, state.world);
   if (res.ok) {
-    sound.effect("coin", 0.4);
+    playStep(res.step.type, true);
     toast("undone");
     persist();
   } else if (res.problem !== "empty") {
