@@ -83,7 +83,7 @@ test("A: a new day puts every surah back at normal power, not double", () => {
 
 test("A: when every recited surah is spent, the three spent longest ago open again", () => {
   const w = world({ 108: 1, 112: 1, 113: 1, 114: 1 });
-  // spent in the order 113, 108, 114; al-Ikhlas tired but not spent
+  // spent in the order 113, 108, 114; al-Ikhlas at half power, not spent
   w.power.seq = 3;
   w.power.surahs = {
     113: { level: SPENT, others: 2, spentAt: 1 },
@@ -110,14 +110,28 @@ test("A: with two surahs known, both spent open again", () => {
   assert.ok(canPick(w, 108) && canPick(w, 112));
 });
 
-test("A: a new surah has double power the first time; recited at 90% it is then half", () => {
-  const w = world();
-  const b = newBattle();
+test("A: a new surah recited at 90% goes double, then normal, then half, then needs recharging", () => {
+  const w = world({ 108: 1 }); // al-Kawthar known too, so a spent al-Ikhlas is not opened again at once
   assert.equal(surahPower(w, 112), 100);
-  const res = recite(b, w, 112, 4, 15, 15);
+  let res = recite(newBattle(), w, 112, 4, 15, 15);
   assert.ok(res.won && res.power.drained);
+  assert.equal(levelOf(w, 112), FULL);
+  assert.equal(surahPower(w, 112), 50, "normal power after the first good recital");
+  res = recite(newBattle(), w, 112, 4, 15, 15);
+  assert.ok(res.power.drained);
   assert.equal(levelOf(w, 112), HALF);
   assert.equal(surahPower(w, 112), 25);
+  recite(newBattle(), w, 112, 4, 15, 15);
+  assert.equal(levelOf(w, 112), SPENT);
+  assert.ok(!canPick(w, 112));
+});
+
+test("A: a new surah recited under 90% is at normal power after, as before", () => {
+  const w = world();
+  const res = recite(newBattle(), w, 112, 4, 15, 10);
+  assert.ok(!res.power.drained);
+  assert.equal(surahPower(w, 112), 50);
+  assert.equal(levelOf(w, 112), FULL);
 });
 
 test("A: hinted words count against the 90%", () => {
@@ -129,7 +143,7 @@ test("A: hinted words count against the 90%", () => {
   assert.equal(levelOf(w, 112), FULL);
 });
 
-test("A: with two tired surahs it takes a third to win", () => {
+test("A: with two surahs below double power it takes a third to win", () => {
   const w = world({ 108: 1, 112: 1, 113: 1 });
   surahFinished(w, 108, 1);
   const b = newBattle();

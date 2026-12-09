@@ -2,8 +2,8 @@
 // each ayah recited and is gone only when the last ayah of a surah that has
 // enough power left is recited. A surah recited before has normal power, so
 // two of them beat the darkness; a new surah has double power and beats it on
-// its own (Bayan, 9 December). A surah recited well gets tired: half power,
-// then spent until it recharges (power.js). An ayah throws light only when at
+// its own (Bayan, 9 December). A surah recited well loses a step of power each
+// time: double, normal, half, then it needs recharging (power.js). An ayah throws light only when at
 // least HIT_SHARE of its words were right without a hint (Bayan, 9 December
 // evening), so a weak recital may leave the darkness standing.
 
@@ -12,7 +12,7 @@ import { HALF, SPENT, levelOf, surahFinished } from "./power.js";
 export const DARKNESS_FULL = 100;
 export const NEW_POWER = 100; // a surah not recited before can push the darkness all the way
 export const OLD_POWER = 50; // a surah recited before pushes it half way
-export const HALF_POWER = 25; // a tired surah, after one good recital
+export const HALF_POWER = 25; // a surah after one good recital at normal power
 export const HIT_SHARE = 0.5; // share of an ayah's words right without a hint for its light to count
 // Stars for a surah recited without a mistake: this many for each word, at
 // least MIN_SURAH_STARS, twice as many for a new surah.
@@ -26,7 +26,7 @@ export function isNew(world, surah) {
 
 /**
  * Power of the whole surah: double if new, normal if recited in an earlier
- * battle, half when tired, nothing when spent (it cannot be picked then).
+ * battle, half after a good recital at normal power, nothing when spent (it cannot be picked then).
  */
 export function surahPower(world, surah) {
   if (isNew(world, surah)) return NEW_POWER;
@@ -105,7 +105,7 @@ export function ayahRecited(battle, world, lands = true) {
     battle.darkness = run.ends && all ? 0 : Math.max(all ? 0 : EPS * 10, darknessAfter(run));
     run.done = true;
     finishSurah(world, battle, run.surah);
-    power = surahFinished(world, run.surah, run.checked > 0 ? run.clean / run.checked : 0);
+    power = surahFinished(world, run.surah, run.checked > 0 ? run.clean / run.checked : 0, run.fresh);
     battle.earned.push({ surah: run.surah, fresh: run.fresh, stars: surahStars(run) });
   } else {
     // on the way, the darkness never reaches zero

@@ -1,7 +1,8 @@
-// How much power each surah has left (Bayan, 9 December evening). A surah
-// recited well (at least PERFECT of its words right without a hint) gets
-// tired: the first such use drops it to half power, the second leaves it
-// spent, and a spent surah cannot be picked until it recharges. It recharges
+// How much power each surah has left (Bayan, 9 December evening; order fixed
+// 9 December 23:20). A surah recited well (at least PERFECT of its words right
+// without a hint) loses power each time: a new surah goes from double to
+// normal, a normal one to half, a half one to spent (it needs recharging), and
+// a spent surah cannot be picked until it recharges. It recharges
 // after RECHARGE_AFTER recitals of other surahs, or on a new day, back to
 // normal power (never double). A recital under PERFECT takes nothing away, so
 // a surah with mistakes stays there to try again. When every surah she has
@@ -47,7 +48,7 @@ export function canPick(world, surah) {
   return levelOf(world, surah) !== SPENT;
 }
 
-/** How many more recitals of other surahs a tired surah needs before it is back to full power. */
+/** How many more recitals of other surahs a surah below full power needs before it is back to full power. */
 export function rechargeLeft(world, surah) {
   const s = power(world).surahs[String(surah)];
   return s ? Math.max(0, RECHARGE_AFTER - s.others) : 0;
@@ -55,11 +56,13 @@ export function rechargeLeft(world, surah) {
 
 /**
  * A surah was recited to its end with `clean` (0 to 1) of its words right
- * without a hint. Every other tired surah moves one recital nearer to full
- * power; this one gets tired if the recital was good enough. Returns
- * { drained, recharged, opened } (surah numbers).
+ * without a hint; `fresh` says it was new (double power) at the pick. Every
+ * other surah below full power moves one recital nearer to it; this one loses
+ * a step of power if the recital was good enough: a new one only its double
+ * power, so it is at normal power after. Returns { drained, recharged, opened }
+ * (surah numbers).
  */
-export function surahFinished(world, surah, clean) {
+export function surahFinished(world, surah, clean, fresh = false) {
   const p = power(world);
   const key = String(surah);
   const recharged = [];
@@ -72,7 +75,10 @@ export function surahFinished(world, surah, clean) {
     }
   }
   let drained = false;
-  if (clean >= PERFECT) {
+  if (clean >= PERFECT && fresh) {
+    // double to normal: being recited is what takes the double away (battle.js)
+    drained = true;
+  } else if (clean >= PERFECT) {
     drained = true;
     p.seq += 1;
     const was = p.surahs[key]?.level ?? FULL;
