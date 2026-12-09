@@ -498,6 +498,15 @@ def main() -> int:
                    arms: b.children.list.filter(o => o.texture && o.texture.key.startsWith('flame9')).length }; })()""")
         ok(f"captured: a scared face (raised brows, wide eyes) roped by strands of dark flame, no question-mark arms ({held})",
            held["scared"] and held["rects"] == 2 and held["whites"] >= 3 and held["front"] > 50 and held["back"] > 20 and held["tongues"] == 12 and held["arms"] == 0)
+        drops = []
+        for _ in range(6):
+            drops.append(page.evaluate("(() => { const l = window.__game.game.scene.getScene('battle').lantern; return { made: l.sweatMade, drops: l.sweat.list.map(d => [d.name, Math.round(d.y), +d.scaleX.toFixed(2)]) }; })()"))
+            page.wait_for_timeout(400)
+        slid = any(d2[1] > d1[1] + 20 for a, b in zip(drops, drops[1:]) for d1 in a["drops"] for d2 in b["drops"] if d1[0] == d2[0])
+        formed = any(d[2] < 0.5 for snap in drops for d in snap["drops"])
+        ok(f"L: drops of sweat slide down her face in the battle and new ones keep forming ({drops[0]} ... {drops[-1]})",
+           slid and formed and drops[-1]["made"] - drops[0]["made"] >= 2)
+        page.screenshot(path=SHOTS / "l_sweat.png")
         page.click("[data-testid=surah-112]")
         ikhlas = [w["uthmani"] for a in QURAN["surahs"]["112"]["ayahs"] for w in a["words"]]
         words = page.evaluate(WORDS)

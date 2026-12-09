@@ -1,13 +1,15 @@
 // A lantern character: Nureen's body with separate eyes, so the eyes can blink,
 // and a scared face drawn over the smile when the darkness holds her: worried
 // brows raised in the middle, wide white eyes with small pupils, an open frown
-// and drops of sweat. To swap in new art, change the textures loaded in
-// preloadLantern and the eye positions in EYES.
+// and drops of sweat that form on her brow and slide down her face. To swap in
+// new art, change the textures loaded in preloadLantern and the eye positions in EYES.
 
 // Bayan, 8 December: all lanterns in Nureen's own colour for now, so no tint.
 export const LANTERN_TINTS = [0xffffff, 0xffffff, 0xffffff, 0xffffff];
 // Eye and mouth centres in the body texture (336 x 484), measured from the body's bottom centre.
 const EYES = { left: [-23, -198], right: [45, -198], scale: 0.5, mouth: [11, -187] };
+// Where drops of sweat form, at the sides of her brow, in body texture pixels.
+const SWEAT_SPOTS = [[-52, -238], [74, -240], [-44, -258], [66, -258]];
 
 // The colour a tinted body shows: each channel multiplied, as Phaser's tint does.
 function multiply(a, b) {
@@ -45,14 +47,10 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
   fear.strokePath();
   // a row of top teeth showing, clenched in fright
   fear.fillStyle(0xffffff, 1).fillRect(mx - 10, my - 13, 20, 5);
-  // drops of sweat on the brow
-  fear.fillStyle(0xbfe6ff, 1).lineStyle(2, 0x5b8fb8, 1);
-  for (const [dx, dy, sz] of [[92, -262, 1], [-62, -232, 0.7]]) {
-    fear.fillEllipse(dx, dy, 20 * sz, 30 * sz);
-    fear.strokeEllipse(dx, dy, 20 * sz, 30 * sz);
-  }
+  // drops of sweat form on her brow and slide down her face (see sweat below)
+  const sweat = scene.add.container(0, 0);
   // the body stays first in the list: CityScene sizes a lantern by list[0]
-  const c = scene.add.container(x, y, [body, cover, ...whites, left, right, ...brows, fear]);
+  const c = scene.add.container(x, y, [body, cover, ...whites, left, right, ...brows, fear, sweat]);
   c.setScale(height / body.height);
   c.eyes = [left, right];
   for (const ch of c.list) ch.baseY = ch.y;
@@ -70,8 +68,47 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     },
   });
 
+  // While she is scared, a drop of sweat forms every so often at a spot on her
+  // brow, swells, slides down the side of her face and fades; the next forms
+  // while it falls (Bayan, 9 December).
+  const drop = () => {
+    if (!c.scared || !c.active) return;
+    const [sx, sy] = SWEAT_SPOTS[Math.floor(Math.random() * SWEAT_SPOTS.length)];
+    const size = 0.75 + Math.random() * 0.4;
+    const g = scene.add.graphics({ x: sx + (Math.random() - 0.5) * 10, y: sy });
+    g.fillStyle(0xbfe6ff, 1).lineStyle(2.5, 0x5b8fb8, 1);
+    // a tear shape: a round bottom with a point on top
+    g.beginPath();
+    g.moveTo(0, -18);
+    g.lineTo(9, -2);
+    g.arc(0, 2, 9.5, -0.32, Math.PI + 0.32, false);
+    g.closePath();
+    g.fillPath();
+    g.strokePath();
+    g.fillStyle(0xffffff, 0.9).fillEllipse(-3, 1, 4, 6);
+    g.setScale(0);
+    c.sweatMade += 1; // read by the browser test
+    g.name = `drop${c.sweatMade}`;
+    sweat.add(g);
+    scene.tweens.add({ targets: g, scale: size, duration: 450, ease: "Back.easeOut" });
+    scene.tweens.add({
+      targets: g,
+      y: sy + 95 + Math.random() * 30,
+      x: g.x + (sx > 0 ? 6 : -6),
+      delay: 500,
+      duration: 1500,
+      ease: "Quad.easeIn",
+    });
+    scene.tweens.add({ targets: g, alpha: 0, delay: 1600, duration: 400, onComplete: () => g.destroy() });
+  };
+  c.sweat = sweat;
+  c.sweatMade = 0;
+  c.sweatTimer = scene.time.addEvent({ delay: 650, loop: true, callback: () => Math.random() < 0.8 && drop() });
+
   c.setScared = (on) => {
     c.scared = on;
+    if (!on) sweat.removeAll(true);
+    else if (!sweat.length) drop();
     // small pupils in wide whites
     for (const e of c.eyes) e.setScale(on ? EYES.scale * 0.42 : EYES.scale);
     for (const w of [...whites, ...brows]) w.setVisible(on);
@@ -80,6 +117,9 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     cover.setVisible(on);
     fear.setVisible(on);
   };
-  c.once("destroy", () => c.blinkTimer.remove());
+  c.once("destroy", () => {
+    c.blinkTimer.remove();
+    c.sweatTimer.remove();
+  });
   return c;
 }
