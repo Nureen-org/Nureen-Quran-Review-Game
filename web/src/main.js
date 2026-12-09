@@ -297,6 +297,25 @@ window.addEventListener("pageshow", () => sound.suspend(away()));
 window.addEventListener("blur", () => sound.suspend(true));
 window.addEventListener("focus", () => sound.suspend(away()));
 
+// The screen stays on while the game is open and in view (Bayan, 9 December).
+// A wake lock ends when the page is hidden, so it is asked for again on return;
+// where the browser has none, nothing happens.
+let wakeLock = null;
+async function keepAwake() {
+  if (!("wakeLock" in navigator) || document.visibilityState !== "visible" || wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener?.("release", () => (wakeLock = null));
+  } catch {
+    wakeLock = null; // refused (low battery, no permission): the screen may sleep as usual
+  }
+}
+document.addEventListener("visibilitychange", keepAwake);
+window.addEventListener("pageshow", keepAwake);
+// some browsers grant it only after a tap
+document.addEventListener("pointerdown", keepAwake);
+keepAwake();
+
 // ---------- capture and battle ----------
 let battle = null;
 let current = null; // { surah, ayahs, from, words }; the rules keep their own count in battle.run

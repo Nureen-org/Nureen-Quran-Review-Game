@@ -526,7 +526,49 @@ def dec9_3(browser, ok):
     ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3}
+
+WAKE_SPY = """() => { window.__wake = []; const fake = { request: (t) => { window.__wake.push([t, document.visibilityState]);
+  const l = new EventTarget(); l.release = () => { l.dispatchEvent(new Event('release')); return Promise.resolve(); }; window.__lock = l; return Promise.resolve(l); } };
+  Object.defineProperty(navigator, 'wakeLock', { value: fake, configurable: true }); }"""
+
+
+
+def dec9_5(browser, ok):
+    # 5: the screen stays on: a screen wake lock is asked for while the game is in view, and again on coming back
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    ctx.add_init_script(f"({WAKE_SPY})()")
+    page = ctx.new_page()
+    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(800)
+    first = page.evaluate("window.__wake.length")
+    ok(f"5: a screen wake lock is asked for as the game opens ({page.evaluate('window.__wake')})", first >= 1 and page.evaluate("window.__wake[0][0]") == "screen")
+    # the browser lets the lock go when the page is hidden; on return it is asked for again
+    page.evaluate("""(() => { window.__lock.release(); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange')); })()""")
+    hidden = page.evaluate("window.__wake.length")
+    page.evaluate("""(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); })()""")
+    page.wait_for_timeout(200)
+    ok(f"5: none is asked for while hidden, and it is asked for again on coming back ({page.evaluate('window.__wake')})",
+       hidden == first and page.evaluate("window.__wake.length") == first + 1)
+    ctx.close()
+    # without the API the game runs as before
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script("delete Navigator.prototype.wakeLock;")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(800)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    ok(f"5: where the browser has no wake lock, the game opens with no error ({errors})",
+       not errors and page.evaluate("!('wakeLock' in navigator)") and page.evaluate("!!window.__game"))
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5}
 
 
 def dec9_run(browser, ok):
