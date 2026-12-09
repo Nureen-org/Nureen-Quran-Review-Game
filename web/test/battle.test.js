@@ -119,3 +119,9 @@ test("H: a surah's mistakes come off its stars; whether it is new is fixed when 
   assert.deepEqual(b.earned, [{ surah: 112, fresh: true, stars: surahStars({ words: 15, fresh: true, correct: 12, checked: 15 }) }]);
   assert.ok(reward(b) < 18 && b.earned[0].fresh);
 });
+
+test("J: a new surah throws two balls of light an ayah, one recited before throws one", async () => {
+  const { ballsPerAyah } = await import("../src/logic/battle.js");
+  assert.equal(ballsPerAyah(true), 2);
+  assert.equal(ballsPerAyah(false), 1);
+});

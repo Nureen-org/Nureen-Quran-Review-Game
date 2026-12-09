@@ -10,7 +10,7 @@ import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
-import { ayahRecited, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
+import { ayahRecited, ballsPerAyah, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { Minimap } from "./minimap.js";
@@ -491,7 +491,7 @@ function lastWordOf(ayah) {
 function shoot(ayah, delay = 0) {
   const run = battle.run;
   const darkness = Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
-  const balls = 1;
+  const balls = ballsPerAyah(run.fresh);
   current.shotTo = Math.max(current.shotTo, ayah);
   setTimeout(() => {
     if (!battle || battle.run !== run) return;

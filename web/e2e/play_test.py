@@ -565,6 +565,9 @@ def main() -> int:
           return { lantern: b.lantern.x, balls: b.balls }; })()""")
         ok(f"the balls of light fly from Nureen into the fire ({balls})",
            len(balls["balls"]) >= 4 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
+        shots = page.evaluate("window.__game.game.scene.getScene('battle').shots")
+        ok(f"J: al-Ikhlas is new, so every ayah throws two balls of light, each flying at 0.75 of the old speed ({shots}, {balls['balls'][0]['ms']:.0f} ms a flight)",
+           sorted({x["ayah"] for x in shots}) == [1, 2, 3, 4] and all(x["balls"] == 2 for x in shots) and abs(balls["balls"][0]["ms"] - 520 / 0.75) < 1)
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
         ok("the last ayah wins, mistakes and all: darkness gone", darkness_bar(page) == 0)
         perfect = 2 * max(5, js_round(15 * 0.6))
@@ -617,8 +620,15 @@ def main() -> int:
         page.wait_for_timeout(3600)
         ok("I: a surah recited before takes the darkness half way and asks for one more", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
         won_stars = stars(page)
+        old_shots = page.evaluate("window.__game.game.scene.getScene('battle').shots")
         page.click("[data-testid=surah-108]")
         recite_surah(page, 1000, "Well done")
+        page.wait_for_timeout(1800)
+        page.screenshot(path=SHOTS / "j_two_balls_new_surah.png")
+        all_shots = page.evaluate("window.__game.game.scene.getScene('battle').shots")
+        ok(f"J: al-Ikhlas, recited before, throws one ball an ayah; al-Kawthar, new, throws two ({all_shots})",
+           len(old_shots) == 4 and all(x["balls"] == 1 for x in old_shots)
+           and len(all_shots) == 7 and all(x["balls"] == 2 for x in all_shots[4:]))
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
         expect = js_round(15 * 0.6) + 2 * max(5, js_round(10 * 0.6))
         ok(f"H: al-Ikhlas recited before plus al-Kawthar new pay {expect} stars ({stars(page) - won_stars})", stars(page) == won_stars + expect)

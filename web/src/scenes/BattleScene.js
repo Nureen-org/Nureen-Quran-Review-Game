@@ -12,7 +12,9 @@ import { preloadAll, createAnims, FLAME_TEX, FLAME_SPEED } from "./preload.js";
 const FS = 160 / FLAME_TEX;
 
 const PANEL_H = 330;
-const CRACK_FRAMES = 8; // frames of the breaking-ground animation // the battle controls cover the bottom of the screen
+const CRACK_FRAMES = 8;
+// Bayan, 9 December: the balls of light at three quarters of their first speed.
+export const BALL_SPEED = 0.75; // frames of the breaking-ground animation // the battle controls cover the bottom of the screen
 
 // The rope loops round the lantern: height up the body (0 at the feet, 1 at the
 // ring), half width and tilt. None crosses her face, brows included, which sits
@@ -201,20 +203,20 @@ export class BattleScene extends Phaser.Scene {
   onHit(darkness, count = 3) {
     // the balls of light leave from Nureen and fly into the fire
     for (let i = 0; i < count; i++) {
-      this.time.delayedCall(i * 160, () => {
+      this.time.delayedCall((i * 160) / BALL_SPEED, () => {
         const h = this.lantern.list[0].height * this.lantern.scaleY;
         const x0 = this.lantern.x + 20, y0 = this.lantern.y - h * (0.35 + Math.random() * 0.3);
         const y = this.stageH * (0.35 + Math.random() * 0.4);
         const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.25).setDepth(8).play("bolt");
         const front = this.frontX();
-        const flight = { fromX: x0, toX: front + Math.max(Math.min(140, this.stageW * 0.2), 0.3 * (this.stageW - front)) };
+        const flight = { fromX: x0, toX: front + Math.max(Math.min(140, this.stageW * 0.2), 0.3 * (this.stageW - front)), ms: 520 / BALL_SPEED };
         this.balls.push(flight);
         this.tweens.add({
           targets: ball,
           x: flight.toX,
           y,
           scale: 0.55,
-          duration: 520,
+          duration: 520 / BALL_SPEED,
           ease: "Quad.easeIn",
           onComplete: () => {
             const puff = this.add.sprite(ball.x, ball.y, "smoke_1").setScale(0.5).setTint(0xbfe8ff).setDepth(8).play("smoke");
@@ -225,7 +227,7 @@ export class BattleScene extends Phaser.Scene {
         });
       });
     }
-    this.time.delayedCall(count * 160 + 450, () => {
+    this.time.delayedCall((count * 160 + 450) / BALL_SPEED, () => {
       this.darkness = darkness;
       this.placeDarkness();
     });

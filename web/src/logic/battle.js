@@ -22,6 +22,11 @@ export function surahPower(world, surah) {
   return isNew(world, surah) ? NEW_POWER : OLD_POWER;
 }
 
+/** Balls of light each ayah throws: two for a new surah, one for one recited before. */
+export function ballsPerAyah(fresh) {
+  return fresh ? 2 : 1;
+}
+
 export function newBattle() {
   return { darkness: DARKNESS_FULL, newSurahs: [], mistakes: 0, hints: 0, earned: [], run: null };
 }
