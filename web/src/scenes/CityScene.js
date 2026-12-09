@@ -9,6 +9,7 @@ import { bus, state, visibleHeight } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
+import { pathCells, pathLook } from "../logic/paths.js";
 import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells } from "../logic/wander.js";
 
 const W = COLS * CELL;
@@ -315,15 +316,16 @@ export class CityScene extends Phaser.Scene {
     return img;
   }
 
-  // Paths join their neighbours: each picks the tile for the sides that run on,
-  // and inner corners are filled with a quarter of the full path tile.
+  // Paths join their neighbours: each cell picks its tile from which sides run
+  // on (logic/paths.js), and inner corners are filled with a quarter of the full
+  // path tile. Drawn again after every change, so the neighbours of a path
+  // added, moved, dug up or undone change their look with it.
   drawPaths() {
     this.pathLayer.removeAll(true);
-    const paths = new Set();
-    for (const it of state.world.items) if (it.kind === "path") paths.add(`${it.col},${it.row}`);
-    const has = (c, r) => paths.has(`${c},${r}`);
+    const paths = pathCells(state.world);
     const px = 130; // path tile size, see scripts/prepare_assets.py
     const scale = (CELL + 1) / px; // a pixel of overlap, so no hairline shows between tiles
+    const quarter = { ne: [px / 2, 0], se: [px / 2, px / 2], sw: [0, px / 2], nw: [0, 0] };
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -332,18 +334,11 @@ export class CityScene extends Phaser.Scene {
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setDisplaySize(CELL, CELL));
         continue;
       }
-      const c = it.col, r = it.row;
-      const n = has(c, r - 1), e = has(c + 1, r), s = has(c, r + 1), w = has(c - 1, r);
-      const key = [n, e, s, w].map((v) => (v ? 1 : 0)).join("");
-      this.pathLayer.add(this.add.image(x, y, `path_${key}`).setOrigin(0).setScale(scale));
-      const quarters = [
-        [n && e && has(c + 1, r - 1), px / 2, 0],
-        [s && e && has(c + 1, r + 1), px / 2, px / 2],
-        [s && w && has(c - 1, r + 1), 0, px / 2],
-        [n && w && has(c - 1, r - 1), 0, 0],
-      ];
-      for (const [fill, qx, qy] of quarters) {
-        if (fill) this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
+      const { sides, corners } = pathLook(paths, it.col, it.row);
+      this.pathLayer.add(this.add.image(x, y, `path_${sides}`).setOrigin(0).setScale(scale));
+      for (const k of corners) {
+        const [qx, qy] = quarter[k];
+        this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
   }

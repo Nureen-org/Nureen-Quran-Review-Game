@@ -12,8 +12,10 @@ const r0 = { c0: o.c0 + 4, r0: o.r0 + 3, c1: o.c1, r1: o.r1 };
 test("every tab has items and buildings cost the most, paths the least", () => {
   for (const tab of TABS) assert.ok(itemsInTab(tab).length > 0, tab);
   const prices = (tab) => itemsInTab(tab).map((i) => i.price);
-  assert.ok(Math.min(...prices("buildings")) > Math.max(...prices("nature"), ...prices("props"), ...prices("paths")));
-  assert.ok(Math.max(...prices("paths")) <= Math.min(...prices("nature"), ...prices("props"), ...prices("buildings")));
+  assert.ok(Math.min(...prices("buildings")) > Math.max(...prices("nature"), ...prices("props")));
+  // the path is the cheapest thing in the bar
+  const all = TABS.flatMap(prices);
+  assert.equal(ITEMS.path.price, Math.min(...all));
 });
 
 test("placing takes the price and snaps the item to its cells", () => {

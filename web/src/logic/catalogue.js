@@ -3,7 +3,7 @@
 // Two items may share a sprite at different sizes.
 // water marks pools: lanterns walk round them and they are drawn at ground level.
 
-export const TABS = ["buildings", "nature", "paths", "props"];
+export const TABS = ["buildings", "nature", "props"];
 
 export const ITEMS = {
   // Buildings: the dearest tab
@@ -32,11 +32,11 @@ export const ITEMS = {
   cliff4: { tab: "nature", name: "Tall rock", price: 18, w: 2, h: 2, sprite: "cliff4" },
   cliff1: { tab: "nature", name: "Rock arch", price: 25, w: 4, h: 2, sprite: "cliff1" },
 
-  // Paths: the cheapest tab
-  path: { tab: "paths", name: "Path", price: 1, w: 1, h: 1, sprite: "path", flat: true },
-  patch: { tab: "paths", name: "Stepping patch", price: 1, w: 1, h: 1, sprite: "patch", flat: true },
-
-  // Props
+  // Props. The path is one block: each path cell takes the look its
+  // neighbours give it (logic/paths.js), so paths join up on their own.
+  path: { tab: "props", name: "Path", price: 1, w: 1, h: 1, sprite: "path", flat: true },
+  // no longer in the bar (Bayan, 9 December), kept so older saves still load
+  patch: { tab: "props", name: "Stepping patch", price: 1, w: 1, h: 1, sprite: "patch", flat: true, hidden: true },
   jar2: { tab: "props", name: "Vase", price: 5, w: 1, h: 1, sprite: "jar2" },
   jar1: { tab: "props", name: "Pot", price: 6, w: 1, h: 1, sprite: "jar1" },
   campfire: { tab: "props", name: "Campfire", price: 10, w: 2, h: 2, sprite: "campfire" },
@@ -45,7 +45,7 @@ export const ITEMS = {
 
 export function itemsInTab(tab) {
   return Object.entries(ITEMS)
-    .filter(([, it]) => it.tab === tab)
+    .filter(([, it]) => it.tab === tab && !it.hidden)
     .map(([kind, it]) => ({ kind, ...it }));
 }
 

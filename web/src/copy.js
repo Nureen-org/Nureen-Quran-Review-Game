@@ -32,7 +32,7 @@ export const TUTORIAL = [
 
 export const TUTORIAL_NEXT = "Next";
 
-export const TABS = { buildings: "Buildings", nature: "Nature", paths: "Paths", props: "Props" };
+export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };
 
 export const MSG = {
   noStars: "Not enough stars yet. Win a battle to earn more.",
