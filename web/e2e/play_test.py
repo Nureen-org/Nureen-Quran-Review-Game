@@ -998,7 +998,44 @@ def eve9_3(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+def eve9_6(browser, ok):
+    # 6: a path laid up to a door lines up with its middle (or the foot of the stairs), and a lantern on it walks straight in
+    for kind in ["house3", "house1", "castle_square", "castle_round", "tent", "house2"]:
+        ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+        page.evaluate("window.__game.city().calm = true")
+        res = page.evaluate(f"""(() => {{ const g = window.__game, s = g.city(), w = g.state.world, d = g.items['{kind}'];
+          w.items = []; const it = {{ id: w.nextId++, kind: '{kind}', col: 18 - Math.floor(d.w / 2), row: 13 - d.h }}; w.items.push(it);
+          g.bus.emit('world-changed');
+          const spr = s.itemSprites.get(it.id);
+          // the middle of the door leaf in the picture, in cells
+          return {{ it, leaf: d.doorBox ? (spr.x - spr.displayWidth / 2 + (d.doorBox[0] + d.doorBox[2]) / 2 * spr.displayWidth) / 64 : null }}; }})()""")
+        doors = page.evaluate("window.__game.doors()")
+        dc, dr = map(int, doors[0].split(","))
+        lane = [[dc, dr + 1 + k] for k in range(5)]
+        page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; for (const [c, r] of {json.dumps(lane)}) w.items.push({{ id: w.nextId++, kind: 'path', col: c, row: r }}); g.bus.emit('world-changed'); }})()""")
+        leaf = res["leaf"]
+        if kind != "house2":
+            ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
+        walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
+          for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
+          s.stopWalk(l); l.setPosition({dc + 0.5} * 64, {dr + 5.65} * 64); const xs = [];
+          const watch = () => {{ if (l.y < {dr + 2} * 64 && l.visible && l.alpha > 0.5) xs.push(l.x / 64); }};
+          s.events.on('postupdate', watch);
+          s.visit(l, it, undefined, 0);
+          const t = setInterval(() => {{ if (l.inside) {{ clearInterval(t); s.events.off('postupdate', watch); done({{ xs: [Math.min(...xs), Math.max(...xs)], n: xs.length }}); }} }}, 50);
+          setTimeout(() => {{ clearInterval(t); done({{ xs: [], n: 0, late: true }}); }}, 20000); }})""")
+        ok(f"6 ({kind}): a lantern on the path walks straight up it into the door, never leaving the door's line ({walk})",
+           walk["n"] > 5 and abs(walk["xs"][0] - (dc + 0.5)) < 0.03 and abs(walk["xs"][1] - (dc + 0.5)) < 0.03)
+        if kind in ("house3", "house2"):
+            page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({dc}, {dr}); s.cameras.main.setZoom(s.cameras.main.zoom * 1.2); }})()")
+            page.wait_for_timeout(300)
+            page.screenshot(path=SHOTS / f"eve9_06_path_to_door_{kind}.png")
+        ok(f"6 ({kind}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+EVE9 = {"1": eve9_1, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):

@@ -74,9 +74,26 @@ export function pictureWidth(def) {
   return def.w * PICTURE_SHARE * (def.scale ?? 1);
 }
 
-/** Where along a building's footprint its door is, in cells from its left edge. */
-export function doorX(def) {
+/** Where along a building's footprint its door is drawn in a picture centred on it, in cells from its left edge. */
+function pictureDoorX(def) {
   return def.w / 2 + (def.door - 0.5) * pictureWidth(def);
+}
+
+/**
+ * How far a building's picture is moved sideways, in cells, so its door (or
+ * the foot of its stairs) is in the middle of a cell: a path laid up to it
+ * then runs straight into the door (Bayan, 9 December evening). Never more
+ * than half a cell; nothing else is moved.
+ */
+export function pictureShift(def) {
+  if (def.door === undefined) return 0;
+  const x = pictureDoorX(def);
+  return Math.floor(x) + 0.5 - x;
+}
+
+/** Where along a building's footprint its door is, in cells from its left edge: always the middle of a cell. */
+export function doorX(def) {
+  return pictureDoorX(def) + pictureShift(def);
 }
 
 export function itemsInTab(tab) {

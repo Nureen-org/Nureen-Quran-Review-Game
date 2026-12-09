@@ -2,7 +2,7 @@
 // the darkness round the edge. The camera is zoomed in on the town; the child
 // pans by dragging, with the arrow keys or WASD, or on the minimap.
 import Phaser from "phaser";
-import { ITEMS, baseRows, pictureWidth } from "../logic/catalogue.js";
+import { ITEMS, baseRows, pictureWidth, pictureShift } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
@@ -388,7 +388,7 @@ export class CityScene extends Phaser.Scene {
     const def = ITEMS[item.kind];
     if (def.flat) return null; // paths and patches are drawn by drawPaths
     const { dx, dy, s } = this.wobble(item);
-    const img = this.add.image((item.col + def.w / 2) * CELL + dx, (item.row + def.h) * CELL - 4 + dy, def.sprite).setOrigin(0.5, 1);
+    const img = this.add.image((item.col + def.w / 2 + pictureShift(def)) * CELL + dx, (item.row + def.h) * CELL - 4 + dy, def.sprite).setOrigin(0.5, 1);
     img.setScale(((pictureWidth(def) * CELL) / img.width) * s);
     // Standing things sort by their bottom edge, so a lantern behind one is
     // hidden by it. A pool is flat, so a lantern beside it always shows whole.
@@ -730,7 +730,7 @@ export class CityScene extends Phaser.Scene {
       const key = tool.kind === "path" ? "path_0000" : `tile_${def.sprite}`;
       this.ghost.setTexture(key).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);
     } else {
-      this.ghost.setTexture(def.sprite).setOrigin(0.5, 1).setPosition((c + def.w / 2) * CELL, (r + def.h) * CELL - 4);
+      this.ghost.setTexture(def.sprite).setOrigin(0.5, 1).setPosition((c + def.w / 2 + pictureShift(def)) * CELL, (r + def.h) * CELL - 4);
       this.ghost.setScale((pictureWidth(def) * CELL) / this.ghost.width);
     }
     this.ghost.setVisible(true).setTint(ok ? 0xffffff : 0xff8080);
@@ -900,8 +900,8 @@ export class CityScene extends Phaser.Scene {
     const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world), avoid);
     if (!path) return false;
     this.stopWalk(l);
-    // the door spot, kept inside the door's own column so the last step stays in two cells
-    const x = Phaser.Math.Clamp(d.spot[0], d.door[0] + 0.15, d.door[0] + 0.85);
+    // the middle of the door's column (pictureShift puts every door there), so a path to it leads straight in
+    const x = d.spot[0];
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], [x, d.front[1] + 0.45]);
     pts.push([x, d.spot[1] - 0.04]);
     l.visiting = item.id;

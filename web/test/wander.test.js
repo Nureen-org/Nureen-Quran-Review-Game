@@ -298,3 +298,14 @@ test("sand by the darkness costs more to cross, a path through it does not, and 
   // a lantern can still walk right up to the edge row
   assert.ok(findPath(w, [c0, o.r0 + 6], [c0, o.r0], blockedCells(w), null, unsafe));
 });
+
+test("every building's door, and the foot of the stairs, is in the middle of a cell, so a path can line up with it (Bayan, 9 December evening)", async () => {
+  const { doorOf } = await import("../src/logic/wander.js");
+  const { pictureShift } = await import("../src/logic/catalogue.js");
+  for (const [kind, def] of Object.entries(ITEMS)) {
+    if (def.door === undefined) continue;
+    const d = doorOf({ kind, col: 10, row: 10 });
+    assert.equal(d.spot[0], d.door[0] + 0.5, kind);
+    assert.ok(Math.abs(pictureShift(def)) <= 0.5, kind);
+  }
+});
