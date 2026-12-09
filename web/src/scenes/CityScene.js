@@ -75,14 +75,14 @@ export class CityScene extends Phaser.Scene {
     bus.on("world-changed", this.onWorldChanged, this);
     bus.on("land-grew", this.onLandGrew, this);
     bus.on("start-capture", this.startCapture, this);
-    bus.on("tool-changed", this.updateGhost, this);
+    bus.on("tool-changed", this.onToolChanged, this);
     bus.on("battle-over", this.onBattleOver, this);
     bus.on("minimap-go", this.centreOnWorld, this);
     this.events.once("shutdown", () => {
       bus.off("world-changed", this.onWorldChanged, this);
       bus.off("land-grew", this.onLandGrew, this);
       bus.off("start-capture", this.startCapture, this);
-      bus.off("tool-changed", this.updateGhost, this);
+      bus.off("tool-changed", this.onToolChanged, this);
       bus.off("battle-over", this.onBattleOver, this);
       bus.off("minimap-go", this.centreOnWorld, this);
     });
@@ -372,27 +372,31 @@ export class CityScene extends Phaser.Scene {
     this.fitView();
   }
 
-  // ---- input: pan by dragging or with the keys, zoom with the wheel, click to place or dig ----
+  // ---- input ----
+  // Pan by dragging or with the keys, zoom with the wheel. Holding an item to
+  // place, it follows the pointer (or, on a touch screen, the finger: a drag
+  // that starts on it moves it, a tap elsewhere brings it there) and a tap or
+  // click puts it down. A click with the shovel digs.
   setupInput() {
     const cam = this.cameras.main;
     let down = null;
     this.input.on("pointerdown", (p) => {
-      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false };
+      this.lastTouch = Boolean(p.wasTouch);
+      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p) };
     });
     this.input.on("pointermove", (p) => {
       if (down && p.isDown) {
         const dx = p.x - down.x, dy = p.y - down.y;
         if (Math.abs(dx) + Math.abs(dy) > 8) down.dragged = true;
-        if (down.dragged) cam.setScroll(down.sx - dx / cam.zoom, down.sy - dy / cam.zoom);
-      }
-      this.pointerCell = this.cellAt(p);
+        if (down.dragged && down.touch && down.onGhost) {
+          // a finger carries the item it started on
+          this.pointerCell = this.cellAt(p);
+        } else if (down.dragged) cam.setScroll(down.sx - dx / cam.zoom, down.sy - dy / cam.zoom);
+      } else if (!p.wasTouch) this.pointerCell = this.cellAt(p);
       this.updateGhost();
     });
     this.input.on("pointerup", (p) => {
-      if (down && !down.dragged && p.button === 0 && state.mode === "city") {
-        const [c, r] = this.cellAt(p);
-        bus.emit("cell-clicked", c, r);
-      }
+      if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
       down = null;
     });
     this.input.on("wheel", (p, objs, dx, dy) => {
@@ -402,6 +406,46 @@ export class CityScene extends Phaser.Scene {
       const after = cam.getWorldPoint(p.x, p.y);
       cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
     });
+  }
+
+  /** Whether a pointer is over the item being placed (its footprint, a little enlarged). */
+  onGhost(p) {
+    const tool = state.tool;
+    if (!this.pointerCell || !tool || tool.type !== "place") return false;
+    const def = ITEMS[tool.kind];
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    const [c, r] = this.pointerCell;
+    const pad = CELL * 0.4;
+    return wp.x >= c * CELL - pad && wp.x <= (c + def.w) * CELL + pad && wp.y >= (r - def.h * 0.5) * CELL - pad && wp.y <= (r + def.h) * CELL + pad;
+  }
+
+  // A tap or click on the world. With a finger, the first tap away from the
+  // item brings it there, so the child sees where it will go; a tap on it puts it down.
+  tap(p, down) {
+    const tool = state.tool;
+    if (tool && tool.type === "place") {
+      if (down.touch && !down.onGhost) {
+        this.pointerCell = this.cellAt(p);
+        this.updateGhost();
+        return;
+      }
+      if (!down.touch) this.pointerCell = this.cellAt(p);
+      return bus.emit("cell-clicked", ...this.pointerCell);
+    }
+    bus.emit("cell-clicked", ...this.cellAt(p));
+  }
+
+  // A newly picked item shows at once in the middle of the view, so on a touch
+  // screen (no pointer hovering) it is there to be dragged.
+  onToolChanged() {
+    const tool = state.tool;
+    if (tool && tool.type === "place") {
+      const cam = this.cameras.main;
+      const mid = cam.getWorldPoint(cam.width / 2, visibleHeight(cam.height) / 2);
+      const def = ITEMS[tool.kind];
+      this.pointerCell = [Math.round(mid.x / CELL - def.w / 2), Math.round(mid.y / CELL - def.h / 2)];
+    }
+    this.updateGhost();
   }
 
   cellAt(p) {

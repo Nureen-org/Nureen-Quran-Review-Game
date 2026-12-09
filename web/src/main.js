@@ -505,6 +505,7 @@ window.__game = {
   bus,
   game,
   minimap,
+  city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),

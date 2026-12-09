@@ -10,7 +10,7 @@ export const TUTORIAL = [
   {
     img: "/assets/props/house2.png",
     title: "Building",
-    text: "Pick something from the bar at the bottom and click on the ground to put it there. Each thing costs stars. The shovel takes a thing away and gives you back half of what it cost. Start by digging up a few rocks.",
+    text: "Pick something from the bar at the bottom. It follows your mouse or finger; move it where you want it, then click or tap to put it down. Each thing costs stars. The shovel takes a thing away and gives you back half of what it cost. Start by digging up a few rocks.",
   },
   {
     img: "/assets/fx/flame10_1.png",
@@ -41,7 +41,7 @@ export const MSG = {
   nothingToDig: "Nothing to dig up there.",
   refund: (n) => `Dug up. You got ${n} ${n === 1 ? "star" : "stars"} back.`,
   shovelOn: "Shovel: click a thing to take it away. Press Esc to stop.",
-  placeOn: (name) => `Click on the ground to place the ${name.toLowerCase()}. Press Esc to stop.`,
+  placeOn: (name) => `Move the ${name.toLowerCase()} where you want it, then tap to put it down. Press Esc to stop.`,
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
 };

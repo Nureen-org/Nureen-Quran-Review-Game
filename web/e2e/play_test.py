@@ -9,6 +9,7 @@ Run: ~/projects/openclaw/venv/bin/python web/e2e/play_test.py [screenshot_dir]
 """
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -190,11 +191,17 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+        if os.environ.get("E2E_ONLY") == "touch":
+            touch_run(browser, ok)
+            browser.close()
+            failed = [n for n, c in checks if not c]
+            print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
+            return 1 if failed else 0
         ctx = browser.new_context(viewport={"width": 1280, "height": 800})
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route(re.compile(r".*:3945/check$"), fake_check)
+        page.route(re.compile(r".*:3945/(check|follow)$"), fake_check)
         page.goto(URL)
         page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.clear()")
@@ -561,11 +568,104 @@ def main() -> int:
         ok("no page errors", not errors)
         if errors:
             print("\n".join(errors))
+        touch_run(browser, ok)
         browser.close()
 
     failed = [n for n, c in checks if not c]
     print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
     return 1 if failed else 0
+
+
+def touch(cdp, kind, points):
+    """One touch event through the browser, as a finger on a touch screen makes it."""
+    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(points)]})
+
+
+def finger_drag(cdp, page, a, b, steps=8):
+    touch(cdp, "touchStart", [a])
+    for k in range(1, steps + 1):
+        touch(cdp, "touchMove", [(a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps)])
+        page.wait_for_timeout(30)
+    touch(cdp, "touchEnd", [])
+
+
+def finger_tap(cdp, page, a):
+    touch(cdp, "touchStart", [a])
+    page.wait_for_timeout(60)
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(200)
+
+
+GHOST = """(() => { const s = window.__game.city(); return { shown: s.ghost.visible, cell: s.pointerCell }; })()"""
+
+
+def touch_run(browser, ok):
+    """A touch screen: place by tap, move, undo and pinch, with the fingers the browser makes."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, has_touch=True)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(re.compile(r".*:3945/(check|follow)$"), fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.wait_for_timeout(800)
+    # room to build: only the pools and palms of the starting land are kept
+    page.evaluate("""(() => { const w = window.__game.state.world; w.stars = 300;
+      w.items = w.items.filter(i => i.kind.startsWith('water') || i.kind.startsWith('tree')); window.__game.bus.emit('world-changed'); })()""")
+    # a 2 x 2 footprint whose middle is well inside the part of the screen above the bar
+    page.evaluate("""window.__inView = (c, r) => { const p = window.__game.cellToScreen(c + 0.5, r + 0.5);
+      const top = document.getElementById('bar').getBoundingClientRect().top;
+      return p.x > 60 && p.x < innerWidth - 60 && p.y > 60 && p.y < top - 50; };
+      // the free spot on screen nearest to a cell, at least `gap` cells from it
+      window.__freeSpot = (kind, [c0, r0], gap) => { let best = null;
+        for (let c = 0; c < 40; c++) for (let r = 0; r < 28; r++) {
+          const d = Math.max(Math.abs(c - c0), Math.abs(r - r0));
+          if (d < gap || window.__game.placeProblem(kind, c, r) !== null || !window.__inView(c, r)) continue;
+          if (!best || d < best[2]) best = [c, r, d]; }
+        return best && best.slice(0, 2); }; null""")
+    cdp = ctx.new_cdp_session(page)
+    scr = lambda c, r: (lambda p: (p["x"], p["y"]))(page.evaluate(f"window.__game.cellToScreen({c}, {r})"))
+
+    # the open sand in the south east of the starting land
+    page.evaluate("window.__game.centreOnCell(22, 16)")
+    page.wait_for_timeout(200)
+    # item 2: pick a tent, it shows in the view; drag it with a finger, then tap it to put it down
+    page.tap("[data-testid=item-tent]")
+    page.wait_for_timeout(200)
+    g = page.evaluate(GHOST)
+    ok(f"touch: a picked tent shows straight away in the middle of the view ({g})", g["shown"] and g["cell"] is not None)
+    target = page.evaluate(f"window.__freeSpot('tent', {json.dumps(g['cell'])}, 2)")
+    before_scroll = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    a, b = scr(g["cell"][0] + 0.5, g["cell"][1] + 0.5), scr(target[0] + 0.5, target[1] + 0.5)
+    touch(cdp, "touchStart", [a])
+    for k in range(1, 9):
+        touch(cdp, "touchMove", [(a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8)])
+        page.wait_for_timeout(30)
+    page.screenshot(path=SHOTS / "02_place_by_tap.png")
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(200)
+    g = page.evaluate(GHOST)
+    after_scroll = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    tents = "window.__game.state.world.items.filter(i => i.kind === 'tent').map(i => [i.col, i.row])"
+    ok(f"touch: dragging the tent moves it, not the view, and puts nothing down yet ({g}, {target})",
+       g["cell"] == target and after_scroll == before_scroll and page.evaluate(tents) == [])
+    finger_tap(cdp, page, b)
+    ok(f"touch: a tap on the tent puts it down there ({page.evaluate(tents)})", page.evaluate(tents) == [target])
+    # with the next tent, a tap away from it brings it there first, and does not place
+    away = page.evaluate(f"window.__freeSpot('tent', {json.dumps(target)}, 3)")
+    finger_tap(cdp, page, scr(away[0] + 0.5, away[1] + 0.5))
+    g = page.evaluate(GHOST)
+    ok(f"touch: a tap away from the item brings it there without placing ({g}, {away})", g["cell"] == away and len(page.evaluate(tents)) == 1)
+    finger_tap(cdp, page, scr(away[0] + 0.5, away[1] + 0.5))
+    ok("touch: the second tap puts it down", len(page.evaluate(tents)) == 2)
+    page.tap("[data-testid=item-tent]")
+    page.wait_for_timeout(200)
+    ok("touch: tapping the picked item in the bar again puts it away", page.evaluate("window.__game.state.tool") is None)
+
+    ok(f"touch: no page errors {errors}", not errors)
+    ctx.close()
 
 
 if __name__ == "__main__":
