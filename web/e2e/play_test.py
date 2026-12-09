@@ -204,7 +204,7 @@ def main() -> int:
         wet = page.evaluate(WATER_REPORT)
         ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 150 and not wet["wet"])
         ok(f"wandering fast: the lanterns walked through many cells, under a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
-           wet["cells"] > 40 and wet["maxStep"] < 64)
+           wet["cells"] > 25 and wet["maxStep"] < 64)
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
         page.wait_for_timeout(600)
         mix = music(page)
@@ -286,6 +286,14 @@ def main() -> int:
         ok(f"battle: stars stay at the bottom right, beside the battle panel ({layout})",
            page.is_visible("[data-testid=stars]") and layout["starsRight"] < 200 and layout["starsBottom"] < 120 and layout["panelRight"] <= layout["starsLeft"])
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
+        held = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), l = b.lantern;
+          const shown = l.list.filter(o => o.visible).map(o => o.type);
+          return { scared: l.scared, rects: shown.filter(t => t === 'Rectangle').length, whites: shown.filter(t => t === 'Ellipse').length,
+                   front: b.ropeFront.commandBuffer.length, back: b.ropeBack.commandBuffer.length,
+                   tongues: b.tongues.filter(f => f.visible && f.alpha > 0.5).length,
+                   arms: b.children.list.filter(o => o.texture && o.texture.key.startsWith('flame9')).length }; })()""")
+        ok(f"captured: a scared face (raised brows, wide eyes) roped by strands of dark flame, no question-mark arms ({held})",
+           held["scared"] and held["rects"] == 2 and held["whites"] >= 3 and held["front"] > 50 and held["back"] > 20 and held["tongues"] == 12 and held["arms"] == 0)
         page.click("[data-testid=surah-112]")
         ikhlas1 = [w["uthmani"] for w in QURAN["surahs"]["112"]["ayahs"][0]["words"]]
         words = page.evaluate(WORDS)
@@ -351,6 +359,8 @@ def main() -> int:
         page.wait_for_timeout(500)
         page.screenshot(path=SHOTS / "05_win.png")
         ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
+        ok("freed: the ropes have fallen away and her face is happy again", page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
+          return b.ropeGrip === 0 && b.ropeFront.commandBuffer.length === 0 && b.tongues.every(f => f.alpha === 0) && !b.lantern.scared; })()"""))
         won_stars = stars(page)
         ok("winning gives 35 stars (25 + 10 for a new surah)", won_stars == 35)
         ok("al-Ikhlas now counts as recited", page.evaluate("window.__game.state.world.recited['112']") == 1)

@@ -1,5 +1,7 @@
-// The battle: the captured lantern held by the darkness, shaking and scared.
-// Each correct ayah throws balls of light that push the darkness back.
+// The battle: the captured lantern held by the darkness, shaking and scared,
+// with strands of dark flame wound round her like ropes and two more running
+// back to the wall of darkness. Each correct ayah throws balls of light that
+// push the darkness back; the ropes loosen as it weakens and fall away at the end.
 import Phaser from "phaser";
 import { bus, state } from "../state.js";
 import { makeLantern } from "../lantern.js";
@@ -9,6 +11,18 @@ import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 const FS = 160 / FLAME_TEX;
 
 const PANEL_H = 330; // the battle controls cover the bottom of the screen
+
+// The rope loops round the lantern: height up the body (0 at the feet, 1 at the
+// ring), half width and tilt. None crosses her face, brows included, which sits
+// about 0.34 to 0.5 up.
+const LOOPS = [
+  { at: 0.2, rx: 0.5, tilt: -0.16 },
+  { at: 0.67, rx: 0.52, tilt: 0.12 },
+  { at: 0.82, rx: 0.4, tilt: -0.12 },
+];
+const ROPE_DARK = 0x0d0714;
+const ROPE_MID = 0x2c1940;
+const ROPE_GLINT = 0x5b3a78;
 
 export class BattleScene extends Phaser.Scene {
   constructor() {
@@ -45,7 +59,7 @@ export class BattleScene extends Phaser.Scene {
     this.lantern.setScared(true);
     this.shake = this.tweens.add({ targets: this.lantern, x: this.lanternX + 5, duration: 60, yoyo: true, repeat: -1 });
 
-    // The darkness: a wall of black flames, with two arms holding the lantern.
+    // The darkness: a wall of black flames, with ropes of flame holding the lantern.
     this.wall = this.add.container(0, 0).setDepth(6);
     const front = this.frontX();
     for (let i = 0; i < 26; i++) {
@@ -55,13 +69,8 @@ export class BattleScene extends Phaser.Scene {
       f.play({ key: i % 2 ? "flame_idle_a" : "flame_idle_b", startFrame: i % 6 });
       this.wall.add(f);
     }
-    this.arms = [-1, 1].map((side) => {
-      const arm = this.add.sprite(0, 0, "flame9_4").setOrigin(0.5, 1).setScale(0.75 * FS).setDepth(4);
-      arm.side = side;
-      return arm;
-    });
+    this.makeRopes();
     this.placeDarkness(true);
-    this.tweens.add({ targets: this.arms, scaleY: 0.92 * FS, duration: 500, yoyo: true, repeat: -1 });
 
     bus.on("battle-hit", this.onHit, this);
     bus.on("battle-miss", this.onMiss, this);
@@ -75,6 +84,79 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  // The ropes: the back half of each loop is drawn behind her, the front half
+  // and the two strands to the wall in front, with small flames licking along
+  // the front. Drawn again every frame, so they follow her shaking.
+  makeRopes() {
+    this.ropeBack = this.add.graphics().setDepth(4);
+    this.ropeFront = this.add.graphics().setDepth(5.5);
+    this.tongues = [];
+    LOOPS.forEach((loop, k) => {
+      for (let j = 0; j < 4; j++) {
+        const f = this.add.sprite(0, 0, "flame10_1").setOrigin(0.5, 0.9).setDepth(5.6);
+        f.play({ key: (j + k) % 2 ? "flame_idle_a" : "flame_idle_b", startFrame: (j * 2 + k) % 6 });
+        f.loop = k;
+        f.t = 0.35 + (j / 3) * (Math.PI - 0.7); // along the front half of the loop
+        this.tongues.push(f);
+      }
+    });
+    this.ropeParts = [this.ropeBack, this.ropeFront, ...this.tongues];
+    this.ropeGrip = 1;
+  }
+
+  // A point on loop k at angle t: below the middle (sin t > 0) is the front.
+  loopPoint(k, t, time) {
+    const l = this.lantern, h = l.list[0].height * l.scaleY, w = l.list[0].width * l.scaleX;
+    const loop = LOOPS[k];
+    // the loops pull in and out a little, as if the darkness tightens its hold
+    const squeeze = 1 + 0.04 * Math.sin(time / 260 + k * 1.7);
+    const rx = loop.rx * w * squeeze, ry = rx * 0.24;
+    const x = rx * Math.cos(t), y = ry * Math.sin(t);
+    const c = Math.cos(loop.tilt), sn = Math.sin(loop.tilt);
+    return [l.x + x * c - y * sn, l.y - loop.at * h + x * sn + y * c];
+  }
+
+  // A rope stroke: a dark edge, the body and a thin glint on top.
+  strokeRope(g, pts, width) {
+    for (const [col, wd, a] of [[ROPE_DARK, width, 1], [ROPE_MID, width * 0.55, 1], [ROPE_GLINT, width * 0.18, 0.8]]) {
+      g.lineStyle(wd, col, a);
+      g.strokePoints(pts.map(([x, y]) => ({ x, y })), false);
+    }
+  }
+
+  drawRopes(time) {
+    const g1 = this.ropeBack.clear(), g2 = this.ropeFront.clear();
+    if (!this.lantern || this.ropeGrip <= 0) return;
+    const w = this.lantern.list[0].width * this.lantern.scaleX;
+    const width = Math.max(5, w * 0.09);
+    const arc = (k, from, to) => Array.from({ length: 25 }, (_, i) => this.loopPoint(k, from + ((to - from) * i) / 24, time));
+    LOOPS.forEach((_, k) => {
+      this.strokeRope(g1, arc(k, Math.PI, 2 * Math.PI), width * 0.85);
+      this.strokeRope(g2, arc(k, 0, Math.PI), width);
+    });
+    // two strands from the loops back into the darkness, off the right of the screen, waving
+    const front = this.scale.width + 40;
+    [[1, 0.1, 0.3], [0, -0.25, 0.55]].forEach(([k, t0, lift], i) => {
+      const [sx, sy] = this.loopPoint(k, t0, time);
+      const ex = front, ey = this.lantern.y - lift * w * 1.2;
+      const pts = Array.from({ length: 60 }, (_, j) => {
+        const u = j / 59;
+        const wave = Math.sin(u * Math.PI * 5 - time / 220 + i * 2) * 14 * Math.sin(u * Math.PI);
+        return [sx + (ex - sx) * u, sy + (ey - sy) * u + wave];
+      });
+      this.strokeRope(g2, pts, width * (1.1 - 0.2 * i));
+    });
+    const size = (w * 0.48) / FLAME_TEX;
+    for (const f of this.tongues) {
+      const [x, y] = this.loopPoint(f.loop, f.t, time);
+      f.setPosition(x, y + width * 0.3).setScale(size * (0.9 + 0.15 * Math.sin(time / 140 + f.t * 5)));
+    }
+  }
+
+  update(time) {
+    this.drawRopes(time);
+  }
+
   // Where the front of the darkness stands for its strength (100 = touching the lantern).
   frontX() {
     const { width } = this.scale;
@@ -84,21 +166,17 @@ export class BattleScene extends Phaser.Scene {
   placeDarkness(now = false) {
     const front = this.frontX();
     const held = this.darkness > 0;
-    const arms = [
-      [this.lanternX + 95, this.lanternY + 30],
-      [this.lanternX - 85, this.lanternY + 30],
-    ];
     if (now) {
       this.wall.x = front;
-      this.arms.forEach((a, i) => a.setPosition(...arms[i]).setFlipX(i === 1));
       return;
     }
     this.tweens.add({ targets: this.wall, x: front, duration: 700, ease: "Back.easeOut" });
     if (!held) {
-      this.tweens.add({ targets: this.arms, alpha: 0, scaleY: 0.2 * FS, duration: 500 });
+      // the ropes fall away
+      this.tweens.add({ targets: this.ropeParts, alpha: 0, duration: 500, onComplete: () => (this.ropeGrip = 0) });
     } else {
       // the grip loosens as the darkness weakens
-      this.arms.forEach((a) => a.setAlpha(0.45 + 0.55 * (this.darkness / 100)));
+      for (const p of this.ropeParts) p.setAlpha(0.55 + 0.45 * (this.darkness / 100));
     }
   }
 
