@@ -115,7 +115,7 @@ WATER_REPORT = "(() => { const w = window.__wet; return { frames: w.frames, wet:
 
 
 # A spot whose feet are close to the fire (under half a cell) and one a little
-# further in (over a cell), both on open land in the middle of an edge, and a
+# further in (one and a half cells or more), both on open land in the middle of an edge, and a
 # helper that stops lantern 0 and stands her on a spot.
 NEAR_FIRE = """() => {
   const s = window.__game.game.scene.getScene('city');
@@ -130,7 +130,7 @@ NEAR_FIRE = """() => {
   }
   for (let k = 1; k < 40 && !far; k++) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const x = near[0] + dx * k * 8, y = near[1] + dy * k * 8, d = s.darkDistance({ x, y });
-    if (d > 1.2 && d < 1.6) { far = [x, y, d]; break; }
+    if (d > 1.5 && d < 2.0) { far = [x, y, d]; break; }
   }
   return { near: near.slice(0, 2), nearDist: near[2], far: far.slice(0, 2), farDist: far[2] };
 }"""

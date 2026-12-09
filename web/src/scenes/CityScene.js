@@ -23,8 +23,12 @@ const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
-// The darkness grabs a lantern whose feet come this close to it, in cells.
-const CATCH_DIST = 0.8;
+// The darkness grabs a lantern whose feet come this close to it, in cells. The
+// flames along the edge lean about a cell into the open land, so this is where
+// she looks to be touching them.
+const CATCH_DIST = 1.1;
+// Out for a walk a lantern keeps this many cells clear of the darkness.
+const WALK_GAP = 2;
 // After a battle, or on opening the game, the darkness waits this long first.
 const CATCH_GRACE_MS = 8000;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
@@ -58,7 +62,7 @@ export class CityScene extends Phaser.Scene {
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
 
-    const unsafe = unsafeCells(state.world.landLevel);
+    const unsafe = unsafeCells(state.world.landLevel, WALK_GAP);
     const safe = this.freeCells().filter(([c, r]) => !unsafe.has(`${c},${r}`));
     const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : this.freeCells());
     this.lanterns = LANTERN_TINTS.map((tint, i) => {
@@ -577,7 +581,7 @@ export class CityScene extends Phaser.Scene {
     }
     // Out for a walk she keeps clear of the cells beside the darkness. Standing
     // in one already (the land changed round her), she walks out of it first.
-    const blocked = new Set([...water, ...unsafeCells(world.landLevel)]);
+    const blocked = new Set([...water, ...unsafeCells(world.landLevel, WALK_GAP)]);
     const graph = walkable(world, ...here, blocked) ? blocked : water;
     const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
     const near = reachable(world, here, graph).filter(([c, r]) => !blocked.has(`${c},${r}`) || graph === blocked);
