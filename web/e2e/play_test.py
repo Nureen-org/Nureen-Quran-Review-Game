@@ -1019,7 +1019,8 @@ def eve9_6(browser, ok):
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
           for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
           s.stopWalk(l); l.setPosition({dc + 0.5} * 64, {dr + 5.65} * 64); const xs = [];
-          const watch = () => {{ if (l.y < {dr + 2} * 64 && l.visible && l.alpha > 0.5) xs.push(l.x / 64); }};
+          // the walk up to the door (or to the foot of the stairs), not the climb itself
+          const watch = () => {{ if (l.y < {dr + 2} * 64 && l.visible && l.alpha > 0.5 && !l.climbing && !l.inside) xs.push(l.x / 64); }};
           s.events.on('postupdate', watch);
           s.visit(l, it, undefined, 0);
           const t = setInterval(() => {{ if (l.inside) {{ clearInterval(t); s.events.off('postupdate', watch); done({{ xs: [Math.min(...xs), Math.max(...xs)], n: xs.length }}); }} }}, 50);

@@ -22,6 +22,8 @@
   --tag-old: #6b5a48;
   --button-bg: #fffaf0;
   --button-shadow: rgba(0, 0, 0, 0.2);
+  --item-edge: #ead2a2;
+  --bar-shadow: rgba(0, 0, 0, 0.25);
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -204,7 +206,7 @@ body.hud.battle-mode #bar { display: none !important; }
 .help-tile .q { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--sand); font-size: 1.5rem; font-weight: 800; }
 #hud[data-where="b"] { left: 10px; }
 #hud[data-where="c"] { right: 10px; }
-#hud[data-where="b"], #hud[data-where="c"] { padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
+#hud[data-where="b"], #hud[data-where="c"] { padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
 #hud[data-where="b"] #btn-sound, #hud[data-where="c"] #btn-sound { border: 0; background: transparent; box-shadow: none; }
 #hud[data-where="b"] #stars, #hud[data-where="c"] #stars { border: 0; box-shadow: none; background: transparent; }
 /* d: a slim strip along the very bottom; the bar (or the battle panel) sits on it */
@@ -212,12 +214,12 @@ body.hud.battle-mode #bar { display: none !important; }
 body.hud-d #bar { bottom: calc(58px + env(safe-area-inset-bottom)); }
 body.hud-d #battle-panel, body.hud-a #battle-panel { bottom: calc(58px + env(safe-area-inset-bottom)); height: min(52vh, 440px); }
 #hud[data-where="d"] #stars { min-height: 40px; }
-#hud[data-where="d"] #btn-sound { background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 999px; color: var(--ink); }
+#hud[data-where="d"] #btn-sound { background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; color: var(--ink); }
 body.hud #btn-sound { color: var(--ink); }
 /* a and e: in the bar's middle row */
 body.hud-a .bar-tools #stars, body.hud-e .bar-tools #stars { flex: 1 1 auto; }
-body.hud-a .bar-tools #btn-sound, body.hud-e .bar-tools #btn-sound { flex: 0 0 48px; background: #fffaf0; border: 2px solid #ead2a2; border-radius: 12px; }
+body.hud-a .bar-tools #btn-sound, body.hud-e .bar-tools #btn-sound { flex: 0 0 48px; background: var(--button-bg); border: 2px solid var(--item-edge); border-radius: 12px; }
 /* e in a battle: in the panel's top row, after the darkness meter */
 body.hud-e .meter #stars { min-height: 36px; font-size: 1.05rem; padding: 0 8px 0 4px; }
 body.hud-e .meter #stars img { width: 22px; height: 22px; }
-body.hud-e .meter #btn-sound { min-width: 40px; min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 999px; }
+body.hud-e .meter #btn-sound { min-width: 40px; min-height: 40px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; }
