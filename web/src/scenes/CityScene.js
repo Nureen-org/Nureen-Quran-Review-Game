@@ -430,7 +430,7 @@ export class CityScene extends Phaser.Scene {
         return;
       }
       if (pinch) return;
-      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p) };
+      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p), onItem: this.onGhost(p, true) };
     });
     this.input.on("pointermove", (p) => {
       if (pinch) {
@@ -497,15 +497,21 @@ export class CityScene extends Phaser.Scene {
     cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
   }
 
-  /** Whether a pointer is over the item being placed (its footprint, a little enlarged). */
-  onGhost(p) {
+  /**
+   * Whether a pointer is over the item being carried. A drag may start a little
+   * off it, and on the picture of a tall thing drawn above its cells; a tap that
+   * puts it down must be on its own cells, so a tap on the next cell (building a
+   * path one block at a time) brings it there instead.
+   */
+  onGhost(p, strict = false) {
     const tool = state.tool;
     if (!this.pointerCell || !carrying(tool)) return false;
     const def = ITEMS[tool.kind];
     const wp = this.cameras.main.getWorldPoint(p.x, p.y);
     const [c, r] = this.pointerCell;
-    const pad = CELL * 0.4;
-    return wp.x >= c * CELL - pad && wp.x <= (c + def.w) * CELL + pad && wp.y >= (r - def.h * 0.5) * CELL - pad && wp.y <= (r + def.h) * CELL + pad;
+    const pad = strict ? 0 : CELL * 0.4;
+    const above = strict || def.flat ? 0 : def.h * 0.5;
+    return wp.x >= c * CELL - pad && wp.x < (c + def.w) * CELL + pad && wp.y >= (r - above) * CELL - pad && wp.y < (r + def.h) * CELL + pad;
   }
 
   // A tap or click on the world. With a finger, the first tap away from the
@@ -519,7 +525,7 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     if (carrying(tool)) {
-      if (down.touch && !down.onGhost) {
+      if (down.touch && !down.onItem) {
         this.pointerCell = this.cellAt(p);
         this.updateGhost();
         return;

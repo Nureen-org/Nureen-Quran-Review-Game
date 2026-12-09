@@ -172,6 +172,8 @@ bus.on("cell-clicked", (c, r) => {
       toast({ dark: "dark", taken: "taken" }[res.problem] ?? "taken");
       return;
     }
+    // put down where it stood: nothing changed, so nothing to undo
+    if (res.from[0] === c && res.from[1] === r) return setTool(null);
     sound.effect("coin", 0.4);
     remember(history, { type: "move", id: tool.id, from: res.from, to: [c, r] });
     setTool(null);
@@ -190,11 +192,17 @@ bus.on("cell-clicked", (c, r) => {
 // steps live in memory only; each undo saves the world like any other change.
 const history = newHistory();
 function showUndo() {
-  $("btn-undo").disabled = history.length === 0;
+  // with something in hand Undo puts it away, so it is never greyed out then
+  const holding = state.tool && state.tool.type !== "shovel";
+  $("btn-undo").disabled = history.length === 0 && !holding;
 }
+bus.on("tool-changed", () => showUndo());
 $("btn-undo").onclick = () => {
   if (state.mode !== "city") return;
-  if (state.tool) setTool(null);
+  // with something in hand, Undo only puts it away (a carried item stays where it stood)
+  const tool = state.tool;
+  if (tool && tool.type !== "shovel") return setTool(null);
+  if (tool) setTool(null);
   const res = undo(history, state.world);
   if (res.ok) {
     sound.effect("coin", 0.4);

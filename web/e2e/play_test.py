@@ -927,6 +927,10 @@ def touch_run(browser, ok):
     spr = page.evaluate(f"(() => {{ const s = window.__game.city().itemSprites.get({first['id']}); return [s.x, s.alpha]; }})()")
     ok(f"touch: the tent is drawn at its new spot, whole again ({spr})", abs(spr[0] - (spot[0] + 1) * 64) < 2 and spr[1] == 1)
     finger_tap(cdp, page, b)
+    finger_tap(cdp, page, b)
+    ok("touch: picked up and put down where it stood, it stays and adds no undo step", page.evaluate("window.__game.state.tool") is None
+       and page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']}).col") == spot[0])
+    finger_tap(cdp, page, b)
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
     still = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
@@ -980,11 +984,13 @@ def touch_run(browser, ok):
        and page.locator("[data-testid=item-patch]").count() == 0)
     page.tap("[data-testid=item-path]")
     page.wait_for_timeout(200)
-    corner = page.evaluate("""(() => { for (let c = 14; c < 26; c++) for (let r = 10; r < 18; r++) {
-        const cells = [[c, r], [c + 1, r], [c + 2, r], [c + 1, r + 1]];
+    corner = page.evaluate("""(() => { for (let c = 4; c < 36; c++) for (let r = 5; r < 24; r++) {
+        const cells = [[c, r], [c + 1, r], [c + 2, r], [c + 1, r + 1], [c, r - 1]];
         if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.placeProblem('rock1', x, y) === null
-            && window.__inView(x - 0.5, y - 0.5))) return [c, r]; } })()""")
+            && window.__game.city().darkDistance({ x: x * 64 + 32, y: y * 64 + 32 }) > 2)) return [c, r]; } })()""")
     c, r = corner
+    page.evaluate(f"window.__game.centreOnCell({c + 1}, {r})")
+    page.wait_for_timeout(200)
     for cell in [(c, r), (c + 1, r), (c + 1, r + 1)]:
         finger_tap(cdp, page, scr(*cell))
         finger_tap(cdp, page, scr(*cell))
@@ -992,11 +998,27 @@ def touch_run(browser, ok):
         return [at({c}, {r}), at({c + 1}, {r}), at({c + 1}, {r + 1}), at({c + 2}, {r})]; }})()""")
     got = shapes()
     ok(f"touch: three path blocks in an L join up: an end, a corner, an end ({got})", got[:3] == ["path_0100", "path_0011", "path_1000"])
+    # building upward: a tap on the cell just above the last block brings the block there, the next tap puts it down
+    up = f"(window.__game.city().pathLayer.list.find(i => i.x === {c} * 64 && i.y === {r - 1} * 64 && i.texture.key.startsWith('path_')) || {{ texture: {{ key: 'none' }} }}).texture.key"
+    finger_tap(cdp, page, scr(c, r - 1))
+    ok(f"touch: a tap on the cell above the last block brings the block there and places nothing ({page.evaluate(up)})", page.evaluate(up) == "none")
+    finger_tap(cdp, page, scr(c, r - 1))
+    ok(f"touch: the second tap puts it down and the end below turns a corner ({page.evaluate(up)}, {shapes()[0]})",
+       page.evaluate(up) == "path_0010" and shapes()[0] == "path_1100")
+    page.tap("[data-testid=undo]")
+    page.wait_for_timeout(200)
+    ok("touch: Undo with a block in hand only puts it away", page.evaluate("window.__game.state.tool") is None and page.evaluate(up) == "path_0010")
+    page.tap("[data-testid=undo]")
+    page.wait_for_timeout(200)
+    ok(f"touch: the next Undo takes the block above away ({page.evaluate(up)}, {shapes()[0]})", page.evaluate(up) == "none" and shapes()[0] == "path_0100")
+    page.tap("[data-testid=item-path]")
+    page.wait_for_timeout(200)
     finger_tap(cdp, page, scr(c + 2, r))
     finger_tap(cdp, page, scr(c + 2, r))
     got = shapes()
     page.screenshot(path=SHOTS / "13_paths.png")
     ok(f"touch: a fourth block beside the corner turns it into a T ({got})", got[1] == "path_0111" and got[3] == "path_0001")
+    page.tap("[data-testid=item-path]")
     page.tap("[data-testid=undo]")
     page.wait_for_timeout(200)
     got = shapes()

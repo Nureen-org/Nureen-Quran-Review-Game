@@ -86,7 +86,10 @@ export class Sound {
         continue;
       }
       if (this.silenced) {
-        a.volume = 0; // at once, so no music lands in the recording
+        // at once, so no music lands in the recording; paused too, as an
+        // iPhone does not let a page change a track's volume
+        a.volume = 0;
+        if (!a.paused) a.pause();
         continue;
       }
       const want = this.enabled ? this.target[k] * MUSIC_VOL[k] : 0;
