@@ -206,6 +206,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   onHit(darkness, count = 3) {
+    if (this.won) return; // a throw that lands after the win changes nothing
     // the balls of light leave from Nureen and fly into the fire
     for (let i = 0; i < count; i++) {
       this.time.delayedCall((i * 160) / BALL_SPEED, () => {
@@ -259,6 +260,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   onWon() {
+    this.won = true;
     this.darkness = 0;
     this.placeDarkness();
     this.shake.stop();

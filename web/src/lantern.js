@@ -21,7 +21,9 @@ function multiply(a, b) {
 // power-of-two square so WebGL makes mipmaps for it and she stays sharp when
 // drawn small (scripts/prepare_assets.py). These are the pictures' sizes in
 // their squares, read back out as frames.
-const FRAMES = { lantern_body: [711, 1024], eye_left: [123, 128], eye_right: [124, 128] };
+// Each sits 4 pixels in from the corner, so the edges of the square stay clear.
+const FRAMES = { lantern_body: [706, 1016], eye_left: [115, 120], eye_right: [116, 120] };
+const MARGIN = 4;
 // The size the body was first drawn at, which every position here is measured in.
 const BODY = { w: 336, h: 484 };
 const EYE_W = 52; // and the eyes' first width
@@ -30,7 +32,7 @@ function addFrames(scene) {
   for (const [key, [w, h]] of Object.entries(FRAMES)) {
     const tex = scene.textures.get(key);
     const name = key === "lantern_body" ? "body" : "eye";
-    if (!tex.has(name)) tex.add(name, 0, 0, 0, w, h);
+    if (!tex.has(name)) tex.add(name, 0, MARGIN, MARGIN, w, h);
   }
 }
 

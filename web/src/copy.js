@@ -24,7 +24,7 @@ export const TUTORIAL = [
     text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village.",
   },
   {
-    img: "/assets/fx/smoke_5.png",
+    img: "/assets/fx/buff_6.png",
     title: "Recitation",
     text: "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
     next: "Let's build",

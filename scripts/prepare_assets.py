@@ -79,14 +79,20 @@ def ash(im: Image.Image) -> Image.Image:
     return ImageEnhance.Brightness(grey).enhance(0.55)
 
 
+# Clear pixels round a picture in its power-of-two square: WebGL wraps such a
+# texture, and with no gap the bottom edge would bleed into the top when drawn small.
+POT_MARGIN = 4
+
+
 def pot(im: Image.Image, side: int) -> Image.Image:
-    """The picture scaled to `side` pixels tall, in the top left corner of a clear
-    square `side` pixels each way. A power-of-two texture gets mipmaps in WebGL,
+    """The picture scaled to fit `side` pixels tall less a clear margin, in the top
+    left corner of a clear square `side` pixels each way. A power-of-two texture gets mipmaps in WebGL,
     so the game can draw it small without jagged, shimmering edges; the game
     reads the picture back out of the square as a frame (lantern.js)."""
-    im = im.resize((round(im.width * side / im.height), side), Image.LANCZOS)
+    tall = side - 2 * POT_MARGIN
+    im = im.resize((round(im.width * tall / im.height), tall), Image.LANCZOS)
     out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-    out.alpha_composite(im, (0, 0))
+    out.alpha_composite(im, (POT_MARGIN, POT_MARGIN))
     return out
 
 
@@ -101,7 +107,8 @@ def lantern(art: Path) -> None:
         path = OUT / "lantern" / f"{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         out.save(path, optimize=True)
-        print(name, "frame", round(im.width * side / im.height), "x", side)
+        tall = side - 2 * POT_MARGIN
+        print(name, "frame at", POT_MARGIN, POT_MARGIN, "size", round(im.width * tall / im.height), "x", tall)
 
 
 def main() -> None:

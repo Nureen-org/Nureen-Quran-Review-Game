@@ -179,16 +179,17 @@ test("buildings block walking; each has a door on its front row with a cell in f
   assert.ok(path && path.every(([c, r]) => !cells.has(key(c, r))));
 });
 
-test("G: trees, rocks and props block walking on the row they stand on, pools and buildings on all their cells; paths not at all", async () => {
+test("G: trees, rocks and cliffs block walking on the row they stand on, pools, buildings and props on all their cells; paths not at all", async () => {
   const { blockedCells } = await import("../src/logic/wander.js");
   const w = newWorld();
   const o = openRect(0);
-  w.items.push({ id: 900, kind: "path", col: o.c0 + 12, row: o.r0 + 9 }, { id: 901, kind: "jar1", col: o.c0 + 13, row: o.r0 + 9 });
+  w.items.push({ id: 900, kind: "path", col: o.c0 + 12, row: o.r0 + 9 }, { id: 901, kind: "jar1", col: o.c0 + 13, row: o.r0 + 9 },
+    { id: 902, kind: "well", col: o.c0 + 12, row: o.r0 + 6 });
   const blocked = blockedCells(w);
   for (const it of w.items) {
     const def = ITEMS[it.kind];
     for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) {
-      const base = def.water || def.door !== undefined || dr === def.h - 1;
+      const base = def.tab !== "nature" || def.water || dr === def.h - 1;
       assert.equal(blocked.has(key(it.col + dc, it.row + dr)), !def.flat && base, `${it.kind} at ${it.col + dc},${it.row + dr}`);
     }
   }

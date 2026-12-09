@@ -500,7 +500,8 @@ function lastWordOf(ayah) {
 
 function shoot(ayah, delay = 0) {
   const run = battle.run;
-  const darkness = Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
+  const last = ayah >= run.ayahCount;
+  const darkness = last && run.ends ? 0 : Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
   const balls = ballsPerAyah(run.fresh);
   current.shotTo = Math.max(current.shotTo, ayah);
   setTimeout(() => {
@@ -610,6 +611,7 @@ async function onRecord() {
     return;
   }
   $("recite-status").textContent = wrong ? BATTLE.rightWithMistakes(wrong) : BATTLE.right;
+  $("btn-record").textContent = BATTLE.record; // finished: the button rests, greyed out
   const thisBattle = battle;
   setTimeout(() => {
     // the child may have picked another surah or left in the meantime

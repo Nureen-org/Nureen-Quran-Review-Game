@@ -207,17 +207,18 @@ export function stopSpot(c, r, blocked, rand = Math.random) {
 }
 
 /**
- * The cells a standing thing stands on, as "col,row" keys. A pool or a
- * building covers its whole footprint. A tree, a rock or a prop stands on the
- * bottom row of its footprint, where its trunk or base is drawn; the row above
- * holds only its top, which a lantern walks behind.
+ * The cells a standing thing stands on, as "col,row" keys. A pool, a building
+ * or a prop (a well, a campfire, a pot) covers its whole footprint. A tree, a
+ * rock, a cactus or a cliff stands on the bottom row of its footprint, where its
+ * trunk or base is drawn; the row above holds only its top, which a lantern
+ * walks behind.
  */
 export function standingCells(world) {
   const out = new Set();
   for (const it of world.items) {
     const def = ITEMS[it.kind];
     if (!def || def.flat) continue;
-    const top = def.water || def.door !== undefined ? 0 : def.h - 1;
+    const top = def.tab === "nature" && !def.water ? def.h - 1 : 0;
     for (let dc = 0; dc < def.w; dc++) for (let dr = top; dr < def.h; dr++) out.add(key(it.col + dc, it.row + dr));
   }
   return out;

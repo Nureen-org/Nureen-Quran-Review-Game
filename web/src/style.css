@@ -14,6 +14,14 @@
   --word-hint: #24496b;
   --word-missed-bg: #eee;
   --word-missed: #5f5f5f;
+  /* a new surah's gold rim, and the surah tags */
+  --new-bg: #fffbea;
+  --new-glow: rgba(255, 207, 74, 0.35);
+  --new-hover: #e0a800;
+  --tag-new: #8a5a00;
+  --tag-old: #6b5a48;
+  --button-bg: #fffaf0;
+  --button-shadow: rgba(0, 0, 0, 0.2);
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -78,14 +86,13 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .surah { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid #e2d3b8; border-radius: 12px; padding: 6px 10px; }
 .surah:hover { border-color: #4b3166; }
 /* a new surah (double power) has a gold rim round its name */
-.surah.new { border: 3px solid var(--gold); background: #fffbea; box-shadow: 0 0 0 3px rgba(255, 207, 74, 0.35), inset 0 0 10px rgba(255, 207, 74, 0.35); }
-.surah.new:hover { border-color: #e0a800; }
+.surah.new { border: 3px solid var(--gold); background: var(--new-bg); box-shadow: 0 0 0 3px var(--new-glow), inset 0 0 10px var(--new-glow); }
+.surah.new:hover { border-color: var(--new-hover); }
 .surah .sname { font-weight: 700; }
 .surah .sar { font-size: 1.2rem; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif; }
 .surah .tag { grid-column: 1 / 3; font-size: 0.75rem; font-weight: 700; }
-.tag.new { color: var(--ok); }
-.tag.half { color: #6b5a48; }
-.tag.new { color: #8a5a00; }
+.tag.half { color: var(--tag-old); }
+.tag.new { color: var(--tag-new); }
 .link { background: none; border: 0; color: #4b3166; text-decoration: underline; padding: 4px; }
 .leave { grid-column: 1 / -1; justify-self: start; }
 
@@ -99,9 +106,9 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #ayah-words .hinted { background: var(--word-hint-bg); color: var(--word-hint); }
 /* a word opened with Hint shows its sounds in English letters under it, in its own slot */
 #ayah-words [data-tr] { vertical-align: top; text-align: center; }
-#ayah-words [data-tr]::after { content: attr(data-tr); display: block; direction: ltr; font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; font-size: 0.42em; font-weight: 700; line-height: 1.2; margin-top: -0.3em; padding-bottom: 2px; color: var(--word-hint); }
+#ayah-words [data-tr]::after { content: attr(data-tr); display: block; direction: ltr; font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; font-size: 0.5em; font-weight: 700; line-height: 1.2; margin-top: -0.3em; padding-bottom: 2px; color: var(--word-hint); }
 /* Hint is a plain button */
-#btn-hint { background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 999px; padding: 10px 22px; font-weight: 800; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.2); }
+#btn-hint { background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; padding: 12px 24px; font-weight: 800; color: var(--ink); box-shadow: 0 3px 0 var(--button-shadow); }
 #btn-hint:disabled { opacity: 0.45; cursor: default; }
 #ayah-words .correct { background: #d6f5d6; color: #0b5d1e; }
 #ayah-words .wrong { background: #fde2e1; color: var(--bad); }
