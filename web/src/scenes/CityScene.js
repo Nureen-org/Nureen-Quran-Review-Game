@@ -9,6 +9,7 @@ import { bus, state, visibleHeight } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
+import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints } from "../logic/wander.js";
 
 const W = COLS * CELL;
 const H = ROWS * CELL;
@@ -19,6 +20,8 @@ const LANTERN_H = 78;
 const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
 const PAN_SPEED = 720; // screen pixels a second for the keys
+const WALK_SPEED = 40; // world pixels a second for a wandering lantern
+const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
 const DARK = [16, 10, 24]; // the deep dark further out
@@ -39,8 +42,11 @@ export class CityScene extends Phaser.Scene {
     this.veilLayer = this.add.layer().setDepth(2);
     this.flames = [];
     this.itemSprites = new Map();
+    // the browser test raises this to watch many wander steps quickly
+    this.walkSpeed = 1;
     this.drawGround();
     this.syncItems();
+    this.lastWater = [...waterCells(state.world)].sort().join(";");
 
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
@@ -289,7 +295,9 @@ export class CityScene extends Phaser.Scene {
     const { dx, dy, s } = this.wobble(item);
     const img = this.add.image((item.col + def.w / 2) * CELL + dx, (item.row + def.h) * CELL - 4 + dy, def.sprite).setOrigin(0.5, 1);
     img.setScale(((def.w * CELL * 0.95) / img.width) * s);
-    img.setDepth(10 + img.y);
+    // Standing things sort by their bottom edge, so a lantern behind one is
+    // hidden by it. A pool is flat, so a lantern beside it always shows whole.
+    img.setDepth(def.water ? WATER_DEPTH : 10 + img.y);
     return img;
   }
 
@@ -343,6 +351,12 @@ export class CityScene extends Phaser.Scene {
   onWorldChanged() {
     this.syncItems();
     this.updateGhost();
+    // a pool put down or dug up: every lantern on its way plans a new route
+    const water = [...waterCells(state.world)].sort().join(";");
+    if (water !== this.lastWater) {
+      this.lastWater = water;
+      for (const l of this.lanterns) if (!l.captured) this.wander(l, false);
+    }
   }
 
   onLandGrew() {
@@ -424,23 +438,71 @@ export class CityScene extends Phaser.Scene {
   }
 
   // ---- lanterns ----
-  wander(l) {
+  cellOf(l) {
+    return [Math.floor(l.x / CELL), Math.floor(l.y / CELL)];
+  }
+
+  stopWalk(l) {
+    if (l.walk) l.walk.stop();
+    l.walk = null;
+    if (l.waitTimer) l.waitTimer.remove();
+    l.waitTimer = null;
+  }
+
+  // Walk through points given in cell units, one tween a leg, then call done.
+  // speed is world pixels a second; delay is a pause before the first leg.
+  walkRoute(l, pts, { speed, delay = 0, done }) {
+    const legs = pts.slice(1).map(([x, y]) => [x * CELL, y * CELL]);
+    const step = (i) => {
+      if (!l.active) return;
+      if (i >= legs.length) return done();
+      const [tx, ty] = legs[i];
+      const dist = Phaser.Math.Distance.Between(l.x, l.y, tx, ty);
+      const ease = legs.length === 1 ? "Sine.easeInOut" : i === 0 ? "Sine.easeIn" : i === legs.length - 1 ? "Sine.easeOut" : "Linear";
+      l.walk = this.tweens.add({
+        targets: l,
+        x: tx,
+        y: ty,
+        duration: Math.max(1, (dist / speed) * 1000),
+        ease,
+        delay: i === 0 ? delay : 0,
+        onUpdate: () => l.setDepth(10 + l.y),
+        onComplete: () => step(i + 1),
+      });
+    };
+    step(0);
+  }
+
+  // A lantern picks a free cell it can reach and walks there round any water,
+  // never across it. With nowhere to go it waits and tries again.
+  wander(l, pause = true) {
     if (!l.active || l.captured) return;
-    const cells = this.freeCells();
-    const [c, r] = cells[Math.floor(Math.random() * cells.length)];
-    const tx = (c + 0.2 + Math.random() * 0.6) * CELL;
-    const ty = (r + 0.5 + Math.random() * 0.4) * CELL;
-    const dist = Phaser.Math.Distance.Between(l.x, l.y, tx, ty);
-    l.walk = this.tweens.add({
-      targets: l,
-      x: tx,
-      y: ty,
-      duration: (dist / 40) * 1000,
-      ease: "Sine.easeInOut",
-      delay: 600 + Math.random() * 2500,
-      onUpdate: () => l.setDepth(10 + l.y),
-      onComplete: () => this.wander(l),
-    });
+    this.stopWalk(l);
+    const world = state.world;
+    const water = waterCells(world);
+    const here = this.cellOf(l);
+    const speed = WALK_SPEED * this.walkSpeed;
+    if (!walkable(world, ...here, water)) {
+      // a pool was put down where she stands: she steps out to the nearest dry cell
+      const out = nearestWalkable(world, here, water);
+      if (!out) return;
+      this.walkRoute(l, [[l.x / CELL, l.y / CELL], [out[0] + 0.5, out[1] + 0.7]], { speed, done: () => this.wander(l) });
+      return;
+    }
+    const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
+    const near = reachable(world, here, water);
+    const options = near.filter(([c, r]) => free.has(`${c},${r}`));
+    const pick = options.length ? options : near;
+    if (pick.length < 2) {
+      l.waitTimer = this.time.delayedCall(3000, () => this.wander(l));
+      return;
+    }
+    const [c, r] = pick[Math.floor(Math.random() * pick.length)];
+    const path = findPath(world, here, [c, r], water);
+    const end = [c + 0.2 + Math.random() * 0.6, r + 0.5 + Math.random() * 0.4];
+    const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
+    const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
+    this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
   }
 
   update(time, delta) {
@@ -498,25 +560,23 @@ export class CityScene extends Phaser.Scene {
     bus.emit("capture-begun");
     const l = Phaser.Utils.Array.GetRandom(free);
     l.captured = true;
-    if (l.walk) l.walk.stop();
-    const level = state.world.landLevel;
-    let best = null;
-    for (const [c, r] of openCells(level)) {
-      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dc, dr]) => isOpen(level, c + dc, r + dr))) continue;
-      const x = (c + 0.5) * CELL, y = (r + 0.7) * CELL;
-      const dd = Phaser.Math.Distance.Between(l.x, l.y, x, y);
-      if (!best || dd < best[2]) best = [x, y, dd];
-    }
-    const [tx, ty] = best;
+    this.stopWalk(l);
+    // she walks round any water to the nearest dry cell on the edge she can reach
+    const world = state.world;
+    const water = waterCells(world);
+    const here = this.cellOf(l);
+    const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
+    const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
+    const path = goal ? findPath(world, here, goal, water) : null;
+    const pts = path ? routePoints(path, [l.x / CELL, l.y / CELL], [goal[0] + 0.5, goal[1] + 0.7]) : [[l.x / CELL, l.y / CELL]];
+    const [tx, ty] = pts.at(-1).map((v) => v * CELL);
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
-    this.tweens.add({
-      targets: l,
-      x: tx,
-      y: ty,
-      duration: 2000,
-      ease: "Sine.easeIn",
-      onUpdate: () => l.setDepth(10 + l.y),
-      onComplete: () => {
+    // about two seconds for the glide, faster on a long way round
+    this.walkRoute(l, pts, {
+      speed: Math.max(length / 2, 60),
+      done: () => {
         l.setScared(true);
         const grab = this.add.sprite(tx, ty + 10, "flame9_1").setOrigin(0.5, 1).setScale(230 / FLAME_TEX).setDepth(9500);
         grab.play("flame_grab");
@@ -547,8 +607,10 @@ export class CityScene extends Phaser.Scene {
       l.captured = false;
       l.setScared(false);
       l.setAlpha(1).setVisible(true).setScale(LANTERN_H / l.list[0].height);
+      // home to the dry cell nearest the middle of the land (a pond sits right in the middle)
       const r = openRect(state.world.landLevel);
-      l.setPosition(((r.c0 + r.c1) / 2) * CELL, ((r.r0 + r.r1) / 2) * CELL);
+      const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)]) ?? [r.c0 + 1, r.r0 + 1];
+      l.setPosition((home[0] + 0.5) * CELL, (home[1] + 0.7) * CELL);
       this.wander(l);
     }
     this.fitView();

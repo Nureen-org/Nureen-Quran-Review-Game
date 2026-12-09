@@ -63,6 +63,37 @@ VIEW_CHECK = """() => {
 }"""
 
 
+# Watches every lantern on every frame, from the start of the run to the end:
+# how often one stood on a water cell, how many cells they walked through, and
+# the biggest move in one frame (it must stay well under a cell for the check
+# to mean anything). Captured lanterns count while they are still visible.
+WATER_WATCH = """() => {
+  const scene = window.__game.game.scene.getScene('city');
+  const w = window.__wet = { frames: 0, wet: [], cells: new Set(), maxStep: 0, last: new Map() };
+  scene.events.on('postupdate', () => {
+    if (!scene.sys.isActive()) return;
+    const water = new Set();
+    for (const it of window.__game.state.world.items) {
+      if (!it.kind.startsWith('water')) continue;
+      const size = { water1: [3, 2], water2: [2, 2], water3: [4, 3] }[it.kind];
+      for (let dc = 0; dc < size[0]; dc++) for (let dr = 0; dr < size[1]; dr++) water.add((it.col + dc) + ',' + (it.row + dr));
+    }
+    w.frames++;
+    scene.lanterns.forEach((l, i) => {
+      if (!l.visible || l.alpha === 0) return;
+      const cell = Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64);
+      if (water.has(cell) && w.wet.length < 20) w.wet.push(i + '@' + cell);
+      w.cells.add(i + ':' + cell);
+      const prev = w.last.get(l);
+      if (prev) w.maxStep = Math.max(w.maxStep, Math.hypot(l.x - prev[0], l.y - prev[1]));
+      w.last.set(l, [l.x, l.y]);
+    });
+  });
+}"""
+
+WATER_REPORT = "(() => { const w = window.__wet; return { frames: w.frames, wet: w.wet, cells: w.cells.size, maxStep: w.maxStep }; })()"
+
+
 def bar_ok(page, size):
     res = page.evaluate(BAR_CHECK)
     return all(r["inBar"] for r in res), all(r["big"] for r in res), [r["s"] for r in res if not (r["inBar"] and r["big"])]
@@ -133,6 +164,19 @@ def main() -> int:
            and page.evaluate("window.__game.state.world.items.every(i => ['water', 'tree', 'cactus', 'rock', 'cliff'].some(p => i.kind.startsWith(p)))"))
         zoom = page.evaluate("window.__game.camera().zoom")
         ok(f"the view is zoomed in about twice as far as before ({zoom:.2f})", zoom >= 1.8 * OLD_ZOOM)
+        page.evaluate(WATER_WATCH)
+        ok("pools lie at ground level, under every lantern",
+           page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
+             const pools = [...s.itemSprites.entries()].filter(([id]) => window.__game.state.world.items.find(i => i.id === id).kind.startsWith('water'));
+             return pools.length === 3 && pools.every(([, spr]) => s.lanterns.every(l => spr.depth < l.depth)); })()"""))
+        # many wander steps at twelve times the speed; per-frame moves stay well under a cell
+        page.evaluate("window.__game.game.scene.getScene('city').walkSpeed = 12")
+        page.wait_for_timeout(9000)
+        page.evaluate("window.__game.game.scene.getScene('city').walkSpeed = 1")
+        wet = page.evaluate(WATER_REPORT)
+        ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 300 and not wet["wet"])
+        ok(f"wandering fast: the lanterns walked through many cells, under half a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
+           wet["cells"] > 40 and wet["maxStep"] < 32)
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
         page.wait_for_timeout(600)
         mix = music(page)
@@ -323,6 +367,9 @@ def main() -> int:
         page.evaluate("window.__game.game.scene.getScene('city').fitView()")
         page.wait_for_timeout(300)
         page.screenshot(path=SHOTS / "08_town_built.png")
+
+        wet = page.evaluate(WATER_REPORT)
+        ok(f"over the whole run, captures and returns included, no lantern stood on water ({wet})", wet["frames"] > 1000 and not wet["wet"])
 
         # the world survives a reload
         saved = page.evaluate("JSON.stringify(window.__game.state.world)")
