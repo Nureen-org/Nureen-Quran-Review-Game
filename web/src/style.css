@@ -66,7 +66,9 @@ body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; wi
 .item > img { max-width: 64px; max-height: 50px; }
 /* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
 .item { position: relative; }
-.item .flame { position: absolute; left: calc(50% - 20px); top: -6px; width: 36px; height: 44px; pointer-events: none;
+.item { --fire-h: 50px; } /* the campfire picture's height in the bar */
+/* a little see-through, a pixel to the right and a fifth of the campfire's height lower than at first (Bayan, 9 December evening) */
+.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.2 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.8;
   background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
 @keyframes flame-x { to { background-position-x: 125%; } }
 @keyframes flame-y { to { background-position-y: 125%; } }
@@ -150,6 +152,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
   #inventory .items { touch-action: pan-x; }
   .item { width: 76px; height: 84px; grid-template-rows: 44px auto auto; }
   .item > img { max-width: 52px; max-height: 42px; }
+  .item { --fire-h: 41.6px; }
   .item .name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #minimap { order: 2; width: 92px !important; height: 64px !important; border-width: 2px; }
   .bar-tools { order: 3; display: flex; width: auto; flex: 1 1 auto; align-items: stretch; }
@@ -178,6 +181,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
   #inventory .tabs button { min-height: 44px; }
   .item { height: 72px; grid-template-rows: 40px auto auto; width: 80px; }
   .item > img { max-height: 36px; }
+  .item { --fire-h: 36px; }
   .item .name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #minimap { width: 110px !important; height: 77px !important; }
   .bar-buttons { width: 170px; grid-template-columns: 1fr 1fr; grid-auto-rows: 44px; }

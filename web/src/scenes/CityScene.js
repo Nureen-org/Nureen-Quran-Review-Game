@@ -77,6 +77,12 @@ const SIREN_LEAD_MS = 1500;
 const GRAB_MS = 1150;
 // An early siren for a lantern who then turned away stops after this long.
 const SIREN_GIVE_UP_MS = 6000;
+// The campfire's flame (Bayan, 9 December evening): a little see-through, one
+// pixel to the right at the bar's size (a fiftieth of the campfire's height)
+// and lower by a fifth of the campfire's height than it was.
+export const FIRE_ALPHA = 0.8;
+const FIRE_RIGHT = 1 / 50;
+const FIRE_LOWER = 0.2;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
@@ -405,11 +411,12 @@ export class CityScene extends Phaser.Scene {
   // A happy red flame dances in the fire pit, with a warm glow on the sand round
   // it that breathes in and out (Bayan, 9 December; a flame unlike the darkness's).
   lightFire(item, img) {
-    const pitX = img.x - 0.02 * img.displayWidth, pitY = img.y - 0.36 * img.displayHeight;
-    const flame = this.add.sprite(pitX, pitY, "campfire_flame", 0).setOrigin(0.5, 0.96);
+    const pitX = img.x - 0.02 * img.displayWidth + FIRE_RIGHT * img.displayHeight;
+    const pitY = img.y - (0.36 - FIRE_LOWER) * img.displayHeight;
+    const flame = this.add.sprite(pitX, pitY, "campfire_flame", 0).setOrigin(0.5, 0.96).setAlpha(FIRE_ALPHA);
     flame.setScale((1.6 * img.displayHeight) / CAMPFIRE_FRAME[1]).setDepth(img.depth + 0.5);
     flame.play({ key: "campfire", startFrame: Math.floor(hash2(item.id, 3) * 25) });
-    const glow = this.add.image(pitX, pitY - 0.15 * img.displayHeight, "fire_glow").setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+    const glow = this.add.image(pitX, pitY - (0.15 + FIRE_LOWER) * img.displayHeight, "fire_glow").setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
     glow.setDisplaySize(2.8 * CELL, 2.4 * CELL).setAlpha(0.55);
     const breathe = this.tweens.add({ targets: glow, alpha: 0.85, scaleX: glow.scaleX * 1.08, scaleY: glow.scaleY * 1.08, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     this.itemExtras.set(item.id, { flame, glow, breathe });
@@ -663,7 +670,7 @@ export class CityScene extends Phaser.Scene {
     for (const [id, spr] of this.itemSprites) {
       const a = tool?.type === "move" && tool.id === id ? 0.35 : 1;
       if (spr) spr.setAlpha(a);
-      this.itemExtras.get(id)?.flame.setAlpha(a);
+      this.itemExtras.get(id)?.flame.setAlpha(a * FIRE_ALPHA);
     }
     const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
     if (moving) this.pointerCell = [moving.col, moving.row];
