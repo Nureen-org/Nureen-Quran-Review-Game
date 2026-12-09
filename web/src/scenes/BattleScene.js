@@ -36,13 +36,18 @@ export class BattleScene extends Phaser.Scene {
 
   create() {
     createAnims(this);
-    const { width } = this.scale;
-    this.stageH = Math.max(260, this.scale.height - PANEL_H);
+    // The stage is the part of the screen the battle panel leaves: above it, or
+    // on a phone on its side, to the left of it.
+    const panel = document.getElementById("battle-panel").getBoundingClientRect();
+    const side = panel.width > 0 && panel.left > this.scale.width * 0.3 && panel.top < this.scale.height * 0.2;
+    const width = side ? panel.left : this.scale.width;
+    this.stageW = width;
+    this.stageH = side ? this.scale.height : Math.max(160, panel.height ? panel.top : this.scale.height - PANEL_H);
     const H = this.stageH;
     this.darkness = 100;
 
     // ash ground
-    for (let x = 0; x < width + 128; x += 128) {
+    for (let x = 0; x < this.scale.width + 128; x += 128) {
       for (let y = 0; y < this.scale.height; y += 128) this.add.image(x, y, "tile_ash").setOrigin(0).setTint(0x8a8a8a);
     }
     // light comes from the left, darkness from the right
@@ -160,8 +165,7 @@ export class BattleScene extends Phaser.Scene {
 
   // Where the front of the darkness stands for its strength (100 = touching the lantern).
   frontX() {
-    const { width } = this.scale;
-    return this.lanternX + 40 + (1 - this.darkness / 100) * (width - this.lanternX);
+    return this.lanternX + 40 + (1 - this.darkness / 100) * (this.stageW - this.lanternX);
   }
 
   placeDarkness(now = false) {
@@ -191,7 +195,7 @@ export class BattleScene extends Phaser.Scene {
         const y = this.stageH * (0.35 + Math.random() * 0.4);
         const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.25).setDepth(8).play("bolt");
         const front = this.frontX();
-        const flight = { fromX: x0, toX: front + Math.max(140, 0.3 * (this.scale.width - front)) };
+        const flight = { fromX: x0, toX: front + Math.max(Math.min(140, this.stageW * 0.2), 0.3 * (this.stageW - front)) };
         this.balls.push(flight);
         this.tweens.add({
           targets: ball,

@@ -46,6 +46,11 @@ measureBar();
 // bottom right; the battle panel fills the rest of the bottom.
 function fitBattlePanel() {
   if (state.mode !== "battle") return;
+  // on a phone the bar moves to the top in a battle and the panel keeps its own sides (style.css)
+  if (window.innerWidth <= 700 || window.innerHeight <= 500) {
+    $("battle-panel").style.right = "";
+    return;
+  }
   const left = $("bar").getBoundingClientRect().left;
   $("battle-panel").style.right = `${window.innerWidth - left + 10}px`;
 }
@@ -275,12 +280,13 @@ bus.on("captured", (tint) => {
 function startBattle() {
   state.mode = "battle";
   battle = newBattle(state.world);
-  game.scene.sleep("city");
-  game.scene.start("battle");
-  sound.battle();
+  // the panel shows first: the battle scene lays out its stage round it
   document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;
   fitBattlePanel();
+  game.scene.sleep("city");
+  game.scene.start("battle");
+  sound.battle();
   $("pick-title").textContent = BATTLE.pick;
   showDarkness();
   showSurahList();

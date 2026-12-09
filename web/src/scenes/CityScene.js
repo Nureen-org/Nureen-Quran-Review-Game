@@ -106,8 +106,21 @@ export class CityScene extends Phaser.Scene {
   // ---- camera ----
   defaultZoom() {
     const cam = this.cameras.main;
-    // about twelve cells across and seven and a half down, close in like Bayan's picture
+    // about twelve cells across and seven and a half down, close in like Bayan's
+    // picture; on a phone about seven across, so there is room to build
+    if (this.small()) return Phaser.Math.Clamp(Math.min(cam.width / (7 * CELL), visibleHeight(cam.height) / (4.5 * CELL)), 0.7, 2.4);
     return Phaser.Math.Clamp(Math.min(cam.width / (12 * CELL), cam.height / (7.5 * CELL)), 1.5, 2.4);
+  }
+
+  /** A phone, upright or on its side. */
+  small() {
+    const cam = this.cameras.main;
+    return cam.width <= 700 || cam.height <= 500;
+  }
+
+  /** The closest the child may zoom out: 1.1, or less on a phone so the town fits. */
+  minZoom() {
+    return Math.min(MIN_ZOOM, this.defaultZoom());
   }
 
   setBounds() {
@@ -478,7 +491,7 @@ export class CityScene extends Phaser.Scene {
   zoomAt(z, sx, sy, world) {
     const cam = this.cameras.main;
     const before = world ? { x: world[0], y: world[1] } : cam.getWorldPoint(sx, sy);
-    this.setZoom(Phaser.Math.Clamp(z, MIN_ZOOM, MAX_ZOOM));
+    this.setZoom(Phaser.Math.Clamp(z, this.minZoom(), MAX_ZOOM));
     cam.preRender(); // so the next world point uses the new zoom
     const after = cam.getWorldPoint(sx, sy);
     cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);

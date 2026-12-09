@@ -30,16 +30,23 @@ export class Recorder {
   }
 
   async start() {
-    // the voice as it is: the browser's noise filters and level control smear
-    // the pauses between ayahs that the checker cuts the recording at
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    this.chunks = [];
+    // the audio context is made first, still inside the tap: phone browsers
+    // (Safari above all) let sound start only from a tap
     const Ctx = window.AudioContext || window.webkitAudioContext;
     this.ctx = new Ctx();
-    // a phone may start the context suspended; this runs inside the click
-    if (this.ctx.state === "suspended") await this.ctx.resume();
+    const resumed = this.ctx.resume?.();
+    // the voice as it is: the browser's noise filters and level control smear
+    // the pauses between ayahs that the checker cuts the recording at
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } catch (e) {
+      this.ctx.close();
+      throw e;
+    }
+    this.chunks = [];
+    await resumed;
     const resampler = new Resampler(this.ctx.sampleRate);
     const take = (block) => {
       if (this.recording) this.chunks.push(resampler.push(block));

@@ -236,8 +236,9 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
-        if os.environ.get("E2E_ONLY") == "touch":
-            touch_run(browser, ok)
+        only = os.environ.get("E2E_ONLY")
+        if only in ("touch", "phone"):
+            (touch_run if only == "touch" else phone_run)(browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -665,6 +666,7 @@ def main() -> int:
         if errors:
             print("\n".join(errors))
         touch_run(browser, ok)
+        phone_run(browser, ok)
         browser.close()
 
     failed = [n for n, c in checks if not c]
@@ -690,6 +692,144 @@ def finger_tap(cdp, page, a):
     page.wait_for_timeout(60)
     touch(cdp, "touchEnd", [])
     page.wait_for_timeout(200)
+
+
+PHONE_BAR = """() => {
+  const ids = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]',
+    '[data-testid=stars]', '[data-testid=initiate-battle]', '[data-testid=help]', '[data-testid=sound]'];
+  const out = ids.map(s => { const b = document.querySelector(s).getBoundingClientRect();
+    return { s, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 }; });
+  const sizes = [...document.querySelectorAll('#bar button, #bar .item .name, #bar .price')].filter(e => e.offsetParent)
+    .map(e => parseFloat(getComputedStyle(e).fontSize));
+  const de = document.documentElement;
+  return { controls: out, smallestText: Math.min(...sizes), scrollW: de.scrollWidth, scrollH: de.scrollHeight, w: innerWidth, h: innerHeight,
+           barTop: document.getElementById('bar').getBoundingClientRect().top };
+}"""
+
+
+def phone_bar_ok(page, size, ok, need=44):
+    r = page.evaluate(PHONE_BAR)
+    bad = [c for c in r["controls"] if not c["inside"] or (c["s"] != "#minimap" and (c["w"] < need or c["h"] < need))]
+    ok(f"phone {size}: every bar control is on screen and at least {need} px each way {bad}", not bad)
+    ok(f"phone {size}: the page does not scroll ({r['scrollW']}x{r['scrollH']} in {r['w']}x{r['h']})", r["scrollW"] <= r["w"] and r["scrollH"] <= r["h"])
+    ok(f"phone {size}: the bar's text is readable (smallest {r['smallestText']} px)", r["smallestText"] >= 12)
+    return r
+
+
+def phone_run(browser, ok):
+    """A phone, upright and on its side: the bar, touch for placing, panning, pinching and digging, and a battle."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    meta = page.evaluate("document.querySelector('meta[name=viewport]').content")
+    ok(f"phone: the page is set for a phone and never zooms itself ({meta})", "width=device-width" in meta and "user-scalable=no" in meta
+       and page.evaluate("getComputedStyle(document.querySelector('#game canvas')).touchAction") == "none"
+       and page.evaluate("getComputedStyle(document.body).touchAction") == "pan-x pan-y")
+    tut = page.evaluate("(() => { const b = document.querySelector('#tutorial .card').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })()")
+    ok("phone: the tutorial card fits the screen", tut)
+    for _ in range(5):
+        page.tap("[data-testid=tutorial-next]")
+    page.wait_for_timeout(800)
+    r = phone_bar_ok(page, "390x844", ok)
+    ok(f"phone: most of the screen is the town ({r['barTop']} of {r['h']} px above the bar)", r["barTop"] > r["h"] * 0.6)
+    zoom = page.evaluate("window.__game.camera().zoom")
+    ok(f"phone: zoomed out enough to see about seven cells across ({zoom:.2f})", 0.7 <= zoom <= 1.0)
+    page.screenshot(path=SHOTS / "11_phone_town.png")
+    page.evaluate("""(() => { const w = window.__game.state.world; w.stars = 300;
+      w.items = w.items.filter(i => i.kind.startsWith('water') || i.kind.startsWith('tree')); window.__game.bus.emit('world-changed'); })()""")
+    page.evaluate("""window.__inView = (c, r) => { const p = window.__game.cellToScreen(c + 0.5, r + 0.5);
+      const top = document.getElementById('bar').getBoundingClientRect().top;
+      return p.x > 40 && p.x < innerWidth - 40 && p.y > 40 && p.y < top - 40; };
+      window.__freeSpot = (kind, [c0, r0], gap) => { let best = null;
+        for (let c = 0; c < 40; c++) for (let r = 0; r < 28; r++) {
+          const d = Math.max(Math.abs(c - c0), Math.abs(r - r0));
+          if (d < gap || window.__game.placeProblem(kind, c, r) !== null || window.__game.placeProblem('rock1', c, r) !== null || !window.__inView(c, r)) continue;
+          if (!best || d < best[2]) best = [c, r, d]; }
+        return best && best.slice(0, 2); }; null""")
+    cdp = ctx.new_cdp_session(page)
+    scr = lambda c, r: (lambda q: (q["x"], q["y"]))(page.evaluate(f"window.__game.cellToScreen({c}, {r})"))
+    # place a pot: tap it in the bar, drag it with a finger, tap it to put it down
+    page.tap("[data-testid=tab-props]")
+    page.tap("[data-testid=item-jar1]")
+    page.wait_for_timeout(200)
+    g = page.evaluate(GHOST)
+    spot = page.evaluate(f"window.__freeSpot('jar1', {json.dumps(g['cell'])}, 1)")
+    # a pot is one cell: its middle is the middle of its cell
+    finger_drag(cdp, page, scr(*g["cell"]), scr(*spot))
+    finger_tap(cdp, page, scr(*spot))
+    pots = page.evaluate("window.__game.state.world.items.filter(i => i.kind === 'jar1').map(i => [i.col, i.row])")
+    ok(f"phone: a pot dragged by a finger and tapped goes down where it was dragged ({pots}, {spot})", pots == [spot])
+    page.tap("[data-testid=item-jar1]")
+    # one finger pans the town
+    s0 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    finger_drag(cdp, page, (300, 300), (150, 200))
+    s1 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    ok(f"phone: one finger pans the town ({s0} to {s1})", s1[0] > s0[0] + 50 and page.evaluate("window.__game.state.tool") is None)
+    # two fingers zoom
+    z0 = page.evaluate("window.__game.camera().zoom")
+    touch(cdp, "touchStart", [(150, 300), (240, 300)])
+    for k in range(1, 9):
+        touch(cdp, "touchMove", [(150 - 8 * k, 300), (240 + 8 * k, 300)])
+        page.wait_for_timeout(30)
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(200)
+    z1 = page.evaluate("window.__game.camera().zoom")
+    ok(f"phone: two fingers zoom the town in ({z0:.2f} to {z1:.2f})", z1 > z0 * 1.3)
+    page.evaluate("window.__game.city().fitView()")
+    page.wait_for_timeout(200)
+    # the shovel digs the pot up with a tap
+    page.evaluate(f"window.__game.centreOnCell({spot[0]}, {spot[1]})")
+    page.wait_for_timeout(200)
+    page.tap("[data-testid=shovel]")
+    finger_tap(cdp, page, scr(*spot))
+    ok("phone: a tap with the shovel digs the pot up", page.evaluate("window.__game.state.world.items.filter(i => i.kind === 'jar1').length") == 0)
+    page.tap("[data-testid=shovel]")
+    # a battle on the phone: the panel fits, the words open while reciting, Stop checks
+    page.tap("[data-testid=initiate-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+    page.wait_for_timeout(600)
+    fits = page.evaluate("""(() => { const p = document.getElementById('battle-panel').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect();
+      return { panel: p.left >= 0 && p.right <= innerWidth && p.bottom <= innerHeight, apart: b.bottom <= p.top || b.right <= p.left,
+               stage: window.__game.game.scene.getScene('battle').stageH, lantern: window.__game.game.scene.getScene('battle').lantern.y }; })()""")
+    ok(f"phone: the battle panel fits, the bar stays clear of it and the lantern stands above it ({fits})",
+       fits["panel"] and fits["apart"] and fits["lantern"] < fits["stage"])
+    page.tap("[data-testid=surah-108]")
+    rec = page.evaluate("(() => { const b = document.querySelector('[data-testid=record]').getBoundingClientRect(); return [b.width, b.height, b.bottom <= innerHeight]; })()")
+    ok(f"phone: the record button is big and on screen ({rec})", rec[0] >= 44 and rec[1] >= 44 and rec[2])
+    page.tap("[data-testid=record]")
+    page.wait_for_timeout(5600)
+    opened = page.evaluate("document.querySelectorAll('#ayah-words .w.open').length")
+    page.screenshot(path=SHOTS / "11_phone_battle.png")
+    page.tap("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+    ok(f"phone: the microphone records, the words open while reciting ({opened}) and Stop checks the surah", opened >= 2)
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.tap("[data-testid=win-close]")
+    page.wait_for_timeout(1200)
+    # a smaller phone, and on its side
+    page.tap("[data-testid=tab-buildings]")
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.wait_for_timeout(500)
+    phone_bar_ok(page, "360x780", ok)
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(500)
+    r = phone_bar_ok(page, "844x390", ok)
+    ok(f"phone on its side: the town keeps a good part of the screen ({r['barTop']} px)", r["barTop"] >= 200)
+    page.screenshot(path=SHOTS / "11_phone_side.png")
+    page.tap("[data-testid=initiate-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+    page.wait_for_timeout(600)
+    side = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), p = document.getElementById('battle-panel').getBoundingClientRect();
+      return { lanternX: b.lantern.x, panelLeft: p.left, top: p.top, bottom: p.bottom, h: innerHeight }; })()""")
+    ok(f"phone on its side: the battle panel takes the right side and the lantern shows on the left ({side})",
+       side["lanternX"] < side["panelLeft"] and side["bottom"] <= side["h"])
+    page.screenshot(path=SHOTS / "11_phone_side_battle.png")
+    ok(f"phone: no page errors {errors}", not errors)
+    ctx.close()
 
 
 GHOST = """(() => { const s = window.__game.city(); return { shown: s.ghost.visible, cell: s.pointerCell }; })()"""
