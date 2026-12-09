@@ -7,7 +7,7 @@ import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/l
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
-import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
+import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
@@ -90,6 +90,8 @@ export class CityScene extends Phaser.Scene {
 
   create() {
     createAnims(this);
+    makeGlow(this, "fire_glow", "255,170,70");
+    this.itemExtras = new Map(); // a campfire's flame and glow, by item id
     this.groundLayer = this.add.layer().setDepth(0);
     this.pathLayer = this.add.layer().setDepth(1);
     this.veilLayer = this.add.layer().setDepth(2);
@@ -393,7 +395,31 @@ export class CityScene extends Phaser.Scene {
     // Standing things sort by their bottom edge, so a lantern behind one is
     // hidden by it. A pool is flat, so a lantern beside it always shows whole.
     img.setDepth(def.water ? WATER_DEPTH : 10 + img.y);
+    if (item.kind === "campfire") this.lightFire(item, img);
     return img;
+  }
+
+  // A happy red flame dances in the fire pit, with a warm glow on the sand round
+  // it that breathes in and out (Bayan, 9 December; a flame unlike the darkness's).
+  lightFire(item, img) {
+    const pitX = img.x - 0.02 * img.displayWidth, pitY = img.y - 0.36 * img.displayHeight;
+    const flame = this.add.sprite(pitX, pitY, "campfire_flame", 0).setOrigin(0.5, 0.96);
+    flame.setScale((1.6 * img.displayHeight) / CAMPFIRE_FRAME[1]).setDepth(img.depth + 0.5);
+    flame.play({ key: "campfire", startFrame: Math.floor(hash2(item.id, 3) * 25) });
+    const glow = this.add.image(pitX, pitY - 0.15 * img.displayHeight, "fire_glow").setDepth(3).setBlendMode(Phaser.BlendModes.ADD);
+    glow.setDisplaySize(2.8 * CELL, 2.4 * CELL).setAlpha(0.55);
+    const breathe = this.tweens.add({ targets: glow, alpha: 0.85, scaleX: glow.scaleX * 1.08, scaleY: glow.scaleY * 1.08, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    this.itemExtras.set(item.id, { flame, glow, breathe });
+  }
+
+  /** Take away a campfire's flame and glow. */
+  putOut(id) {
+    const fire = this.itemExtras.get(id);
+    if (!fire) return;
+    fire.breathe.stop();
+    fire.flame.destroy();
+    fire.glow.destroy();
+    this.itemExtras.delete(id);
   }
 
   // Paths join their neighbours: each cell picks its tile from which sides run
@@ -428,6 +454,7 @@ export class CityScene extends Phaser.Scene {
     for (const [id, spr] of this.itemSprites) {
       if (!live.has(id)) {
         if (spr) spr.destroy();
+        this.putOut(id);
         this.itemSprites.delete(id);
         this.itemAtSpot.delete(id);
       }
@@ -438,6 +465,7 @@ export class CityScene extends Phaser.Scene {
       // a moved item is drawn again at its new spot
       if (spr !== undefined && this.itemAtSpot.get(it.id) === at) continue;
       if (spr) spr.destroy();
+      this.putOut(it.id);
       this.itemSprites.set(it.id, this.spriteFor(it));
       this.itemAtSpot.set(it.id, at);
     }
@@ -629,7 +657,11 @@ export class CityScene extends Phaser.Scene {
   onToolChanged() {
     const tool = state.tool;
     // the item being moved is drawn faint where it stood until it is put down
-    for (const [id, spr] of this.itemSprites) if (spr) spr.setAlpha(tool?.type === "move" && tool.id === id ? 0.35 : 1);
+    for (const [id, spr] of this.itemSprites) {
+      const a = tool?.type === "move" && tool.id === id ? 0.35 : 1;
+      if (spr) spr.setAlpha(a);
+      this.itemExtras.get(id)?.flame.setAlpha(a);
+    }
     const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
     if (moving) this.pointerCell = [moving.col, moving.row];
     else if (tool && tool.type === "place") {

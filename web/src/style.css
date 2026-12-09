@@ -64,6 +64,13 @@ body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; wi
 #inventory .items { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .item { flex: 0 0 auto; width: 92px; height: 96px; display: grid; grid-template-rows: 52px auto auto; justify-items: center; align-items: center; background: #fffaf0; border: 2px solid #ead2a2; border-radius: 12px; padding: 4px; }
 .item > img { max-width: 64px; max-height: 50px; }
+/* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
+.item { position: relative; }
+.item .flame { position: absolute; left: calc(50% - 20px); top: -6px; width: 36px; height: 44px; pointer-events: none;
+  background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
+@keyframes flame-x { to { background-position-x: 125%; } }
+@keyframes flame-y { to { background-position-y: 125%; } }
+@media (prefers-reduced-motion: reduce) { .item .flame { animation: none; } }
 .item .name { font-size: 0.75rem; line-height: 1.1; text-align: center; }
 .item .price { display: flex; align-items: center; gap: 2px; font-weight: 800; font-size: 0.85rem; }
 .item .price img { width: 16px; height: 16px; }

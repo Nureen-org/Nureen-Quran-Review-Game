@@ -134,6 +134,8 @@ function renderInventory() {
     b.classList.toggle("dear", state.world.stars < it.price);
     b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="name"></span><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
     b.querySelector(".name").textContent = it.name;
+    // the campfire in the bar has its flame too
+    if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {
       if (selected) return setTool(null);
       if (state.world.stars < it.price) toast("noStars");

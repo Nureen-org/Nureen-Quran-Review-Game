@@ -491,7 +491,42 @@ def dec9_2(browser, ok):
         ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2}
+
+def dec9_3(browser, ok):
+    # 3: every campfire has its own red flame playing, with a warm glow; the bar's campfire too
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("(() => { const w = window.__game.state.world; w.stars = 200; window.__game.bus.emit('world-changed'); })()")
+    page.click("[data-testid=tab-props]")
+    page.click("[data-testid=item-campfire]")
+    spot = page.evaluate("(() => { for (let r = 9; r < 19; r++) for (let c = 13; c < 27; c++) if (window.__game.placeProblem('campfire', c, r) === null) return [c, r]; })()")
+    click_cell(page, spot[0] + 0.5, spot[1] + 0.5)
+    page.wait_for_timeout(300)
+    f0 = page.evaluate("""(() => { const s = window.__game.city(), it = window.__game.state.world.items.find(i => i.kind === 'campfire');
+      const x = it && s.itemExtras.get(it.id); if (!x) return null;
+      return { key: x.flame.texture.key, anim: x.flame.anims.currentAnim && x.flame.anims.currentAnim.key, playing: x.flame.anims.isPlaying, frame: x.flame.frame.name,
+               glow: x.glow.texture.key, blend: x.glow.blendMode, onTop: x.flame.depth > s.itemSprites.get(it.id).depth, darkFlame: x.flame.texture.key.startsWith('flame') }; })()""")
+    page.wait_for_timeout(400)
+    f1 = page.evaluate("(() => { const s = window.__game.city(), it = window.__game.state.world.items.find(i => i.kind === 'campfire'); return s.itemExtras.get(it.id).flame.frame.name; })()")
+    ok(f"3: a campfire put down has its own red flame playing, unlike the darkness's flames, over the pit with a warm glow ({f0}, frame then {f1})",
+       f0 and f0["key"] == "campfire_flame" and f0["anim"] == "campfire" and f0["playing"] and f1 != f0["frame"] and f0["glow"] == "fire_glow" and f0["onTop"] and not f0["darkFlame"])
+    page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    page.screenshot(path=SHOTS / "dec9_03_campfire.png")
+    icon = page.evaluate("""(() => { const f = document.querySelector('[data-testid=item-campfire] .flame'); if (!f) return null;
+      const cs = getComputedStyle(f); return { bg: cs.backgroundImage, anim: cs.animationName }; })()""")
+    ok(f"3: the campfire in the bar has its flame moving too ({icon})", icon and "campfire_flame" in icon["bg"] and "flame-x" in icon["anim"])
+    # dug up, the flame and glow go with it
+    page.click("[data-testid=shovel]")
+    click_cell(page, spot[0], spot[1] + 1)
+    page.wait_for_timeout(300)
+    ok("3: digging the campfire up puts its flame out", page.evaluate("window.__game.city().itemExtras.size") == 0)
+    ok(f"3: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3}
 
 
 def dec9_run(browser, ok):

@@ -8,6 +8,7 @@ const FX = { bolt: 12, smoke: 10, buff: 12, crack: 8 };
 export const FLAME_SPEED = 0.75;
 // Width of the flame frames in pixels, to size them in world units.
 export const FLAME_TEX = 256;
+export const CAMPFIRE_FRAME = [128, 155];
 const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111", "1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"];
 
 export function preloadAll(scene) {
@@ -18,6 +19,8 @@ export function preloadAll(scene) {
   for (const [s, n] of Object.entries(FLAMES)) for (let i = 1; i <= n; i++) scene.load.image(`flame${s}_${i}`, `/assets/fx/flame${s}_${i}.png`);
   for (const [k, n] of Object.entries(FX)) for (let i = 1; i <= n; i++) scene.load.image(`${k}_${i}`, `/assets/fx/${k}_${i}.png`);
   scene.load.image("star", "/assets/ui/star.png");
+  // the campfire's own flame (Bayan's asset pack): 25 frames of 128 x 155 in a 5 x 5 sheet
+  scene.load.spritesheet("campfire_flame", "/assets/fx/campfire_flame.png", { frameWidth: CAMPFIRE_FRAME[0], frameHeight: CAMPFIRE_FRAME[1] });
   preloadLantern(scene);
 }
 
@@ -31,4 +34,18 @@ export function createAnims(scene) {
   scene.anims.create({ key: "smoke", frames: frames("smoke", 10), frameRate: 18, repeat: 0 });
   scene.anims.create({ key: "buff", frames: frames("buff", 12), frameRate: 12, repeat: -1 });
   scene.anims.create({ key: "crack", frames: frames("crack", 8), frameRate: 16, repeat: 0 });
+  scene.anims.create({ key: "campfire", frames: scene.anims.generateFrameNumbers("campfire_flame", { start: 0, end: 24 }), frameRate: 12, repeat: -1 });
+}
+
+/** A soft round glow, white in the middle, as a texture of the given key and colour ("r,g,b"). */
+export function makeGlow(scene, key, rgb) {
+  if (scene.textures.exists(key)) return;
+  const g = scene.textures.createCanvas(key, 128, 128), ctx = g.getContext();
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, `rgba(${rgb},0.9)`);
+  grad.addColorStop(0.4, `rgba(${rgb},0.4)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  g.refresh();
 }
