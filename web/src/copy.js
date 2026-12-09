@@ -25,7 +25,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/smoke_5.png",
     title: "The hint cloud",
-    text: "Stuck on a word? Press the cloud that says Hint. It shows the next word in Arabic, with the sounds written in English letters under it.",
+    text: "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Press the cloud that says Hint. It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
     next: "Let's build",
   },
 ];
@@ -52,6 +52,7 @@ export const BATTLE = {
   tagNew: "New: full power",
   tagHalf: "Finished before: half power",
   progress: (n, of) => `Ayah ${n} of ${of}`,
+  popup: "The words are hidden. Recite the ayah, and they pop up after the check. Press Hint to open the next word.",
   record: "Recite this ayah",
   stop: "Stop and check",
   recording: "Listening... recite the ayah, then press Stop and check.",

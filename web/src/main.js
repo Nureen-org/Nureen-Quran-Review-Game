@@ -182,7 +182,7 @@ document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 // ---------- capture and battle ----------
 let battle = null;
 let current = null; // { surah, index, ayahs }; the rules keep their own count in battle.run
-let hintIndex = 0;
+let hintIndex = 0; // for the cloud once every word is showing
 const recorder = new Recorder();
 
 bus.on("capture-begun", () => {
@@ -260,6 +260,21 @@ function pickSurah(s) {
   showAyah();
 }
 
+// Word popup, as in the Nureen app: the ayah's words start hidden, each a blank
+// slot the width of its word, in reading order (the box is right to left).
+// Hint opens the next hidden word. The checker judges the whole ayah at once,
+// so after a check every word pops up coloured by its verdict.
+function wordSpans() {
+  return [...$("ayah-words").querySelectorAll(".w")];
+}
+
+function blankWords() {
+  for (const span of wordSpans()) {
+    span.className = span.dataset.hinted ? "w hinted" : "w blank";
+    span.style.animationDelay = "";
+  }
+}
+
 function showAyah() {
   const a = current.ayahs[current.index];
   hintIndex = 0;
@@ -268,12 +283,12 @@ function showAyah() {
   box.innerHTML = "";
   a.words.forEach((w, i) => {
     const span = document.createElement("span");
-    span.className = "w";
+    span.className = "w blank";
     span.dataset.i = String(i);
     span.textContent = w.uthmani;
     box.append(span, " ");
   });
-  $("recite-status").textContent = "";
+  $("recite-status").textContent = BATTLE.popup;
   $("btn-record").textContent = BATTLE.record;
   $("btn-record").disabled = false;
 }
@@ -292,7 +307,8 @@ async function onRecord() {
     $("btn-record").textContent = BATTLE.stop;
     $("btn-record").classList.add("live");
     $("recite-status").textContent = BATTLE.recording;
-    for (const s of $("ayah-words").children) s.className = "w";
+    // a new try starts from blanks again; words opened with Hint stay open
+    blankWords();
     return;
   }
   const blob = await recorder.stop();
@@ -311,10 +327,14 @@ async function onRecord() {
     $("btn-record").disabled = false;
     return;
   }
-  for (const w of result.words) {
-    const span = $("ayah-words").querySelector(`[data-i="${w.index}"]`);
-    if (span) span.className = `w ${w.status}`;
-  }
+  // every word pops up, one after another in reading order; a word the
+  // checker gave no verdict for counts as missed
+  const verdict = new Map(result.words.map((w) => [w.index, w.status]));
+  wordSpans().forEach((span, i) => {
+    const status = verdict.get(Number(span.dataset.i)) ?? "missed";
+    span.className = `w pop ${status}`;
+    span.style.animationDelay = `${i * 70}ms`;
+  });
   if (!result.passed) {
     battle.mistakes += 1;
     bus.emit("battle-miss");
@@ -345,12 +365,22 @@ $("btn-other-surah").onclick = () => {
   if (!recorder.recording) showSurahList();
 };
 
-// Hint cloud: shows the next word, then puffs away; a new cloud comes back after half a second.
+// Hint: opens the next hidden word in the ayah and shows it in the cloud, which
+// then puffs away; a new cloud comes back after half a second. Once every word
+// is showing, the cloud goes through the words in turn as before.
 $("btn-hint").onclick = () => {
   if (!current) return;
   const words = current.ayahs[current.index].words;
-  const w = words[hintIndex % words.length];
-  hintIndex += 1;
+  const next = wordSpans().find((span) => span.classList.contains("blank"));
+  let w;
+  if (next) {
+    w = words[Number(next.dataset.i)];
+    next.dataset.hinted = "1";
+    next.className = "w hinted pop";
+  } else {
+    w = words[hintIndex % words.length];
+    hintIndex += 1;
+  }
   battle.hints += 1;
   $("hint-ar").textContent = w.uthmani;
   $("hint-tr").textContent = simple(w.translit);

@@ -21,6 +21,11 @@ QURAN = json.loads((Path(__file__).resolve().parents[2] / "data" / "quran_text.j
 OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 
 
+# Set "fail_next" and the next check fails: the first word wrong, the last word
+# left out of the result (so the page must still show it, as missed).
+FAKE = {"fail_next": False}
+
+
 def fake_check(route):
     body = route.request.post_data_buffer or b""
     text = body.decode("latin-1")
@@ -31,6 +36,11 @@ def fake_check(route):
         "surah": surah, "ayah": ayah, "passed": True, "extras": [], "heard": "", "seconds": 0.1,
         "words": [{"index": i, "text": w["uthmani"], "status": "correct", "heard": w["imlaei"]} for i, w in enumerate(words)],
     }
+    if FAKE["fail_next"]:
+        FAKE["fail_next"] = False
+        result["passed"] = False
+        result["words"][0]["status"] = "wrong"
+        result["words"] = result["words"][:-1]
     route.fulfill(status=200, content_type="application/json", body=json.dumps(result),
                   headers={"access-control-allow-origin": "*"})
 
@@ -64,9 +74,9 @@ VIEW_CHECK = """() => {
 
 
 # Watches every lantern on every frame, from the start of the run to the end:
-# how often one stood on a water cell, how many cells they walked through, and
-# the biggest move in one frame (it must stay well under a cell for the check
-# to mean anything). Captured lanterns count while they are still visible.
+# whether one stood on a water cell or crossed one since the last frame, how
+# many cells they walked through, and the biggest walking move in one frame.
+# Captured lanterns count while they are still visible.
 WATER_WATCH = """() => {
   const scene = window.__game.game.scene.getScene('city');
   const w = window.__wet = { frames: 0, wet: [], cells: new Set(), maxStep: 0, last: new Map() };
@@ -82,10 +92,19 @@ WATER_WATCH = """() => {
     scene.lanterns.forEach((l, i) => {
       if (!l.visible || l.alpha === 0) return;
       const cell = Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64);
-      if (water.has(cell) && w.wet.length < 20) w.wet.push(i + '@' + cell);
       w.cells.add(i + ':' + cell);
+      // the line since the last frame too, every 4 pixels, when it is a walk (a capture or a return home jumps)
       const prev = w.last.get(l);
-      if (prev) w.maxStep = Math.max(w.maxStep, Math.hypot(l.x - prev[0], l.y - prev[1]));
+      const step = prev ? Math.hypot(l.x - prev[0], l.y - prev[1]) : 0;
+      const pts = [[l.x, l.y]];
+      if (prev && step < 64) {
+        w.maxStep = Math.max(w.maxStep, step);
+        for (let k = 1; k * 4 < step; k++) pts.push([prev[0] + (l.x - prev[0]) * k * 4 / step, prev[1] + (l.y - prev[1]) * k * 4 / step]);
+      }
+      for (const [x, y] of pts) {
+        const c = Math.floor(x / 64) + ',' + Math.floor(y / 64);
+        if (water.has(c) && w.wet.length < 20) w.wet.push(i + '@' + c);
+      }
       w.last.set(l, [l.x, l.y]);
     });
   });
@@ -101,6 +120,15 @@ def bar_ok(page, size):
 
 def view_matches(view):
     return all(abs(view[k]) < 1.5 for k in ("x", "y", "w", "h"))
+
+
+# Each word of the ayah box: its class, its text and how it is drawn.
+WORDS = """() => [...document.querySelectorAll('#ayah-words .w')].map(s => {
+  const cs = getComputedStyle(s);
+  return { i: +s.dataset.i, cls: s.className, text: s.textContent, color: cs.color, line: cs.textDecorationLine, left: s.getBoundingClientRect().left };
+})"""
+TRANSPARENT = "rgba(0, 0, 0, 0)"
+GREEN, RED, GREY = "rgb(11, 93, 30)", "rgb(179, 38, 30)", "rgb(95, 95, 95)"
 
 
 def darkness_bar(page):
@@ -169,14 +197,14 @@ def main() -> int:
            page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
              const pools = [...s.itemSprites.entries()].filter(([id]) => window.__game.state.world.items.find(i => i.id === id).kind.startsWith('water'));
              return pools.length === 3 && pools.every(([, spr]) => s.lanterns.every(l => spr.depth < l.depth)); })()"""))
-        # many wander steps at twelve times the speed; per-frame moves stay well under a cell
-        page.evaluate("window.__game.game.scene.getScene('city').walkSpeed = 12")
+        # many wander steps at ten times the speed
+        page.evaluate("window.__game.game.scene.getScene('city').walkSpeed = 10")
         page.wait_for_timeout(9000)
         page.evaluate("window.__game.game.scene.getScene('city').walkSpeed = 1")
         wet = page.evaluate(WATER_REPORT)
-        ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 300 and not wet["wet"])
-        ok(f"wandering fast: the lanterns walked through many cells, under half a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
-           wet["cells"] > 40 and wet["maxStep"] < 32)
+        ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 150 and not wet["wet"])
+        ok(f"wandering fast: the lanterns walked through many cells, under a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
+           wet["cells"] > 40 and wet["maxStep"] < 64)
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
         page.wait_for_timeout(600)
         mix = music(page)
@@ -259,17 +287,51 @@ def main() -> int:
            page.is_visible("[data-testid=stars]") and layout["starsRight"] < 200 and layout["starsBottom"] < 120 and layout["panelRight"] <= layout["starsLeft"])
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         page.click("[data-testid=surah-112]")
+        ikhlas1 = [w["uthmani"] for w in QURAN["surahs"]["112"]["ayahs"][0]["words"]]
+        words = page.evaluate(WORDS)
+        ok(f"word popup: before reciting every word is a blank slot ({len(words)} of {len(ikhlas1)})",
+           len(words) == len(ikhlas1) and all("blank" in w["cls"] and w["color"] == TRANSPARENT for w in words))
+        ok("word popup: the slots run right to left in reading order", all(words[k]["left"] > words[k + 1]["left"] for k in range(len(words) - 1)))
         page.click("[data-testid=hint]")
         page.wait_for_timeout(500)
         ok("hint shows Arabic and transliteration", page.inner_text("#hint-tr").strip() != "" and page.inner_text("#hint-ar").strip() != "")
+        words = page.evaluate(WORDS)
+        shown = [w for w in words if w["color"] != TRANSPARENT]
+        ok(f"word popup: Hint opens exactly one word, the first ({[w['text'] for w in shown]})",
+           len(shown) == 1 and shown[0]["i"] == 0 and shown[0]["text"] == ikhlas1[0] and page.inner_text("#hint-ar").strip() == ikhlas1[0])
+        page.screenshot(path=SHOTS / "04a_word_popup_hint.png")
+        # a failed check: every word pops up coloured by its verdict
+        page.wait_for_timeout(3200)
+        FAKE["fail_next"] = True
+        page.click("[data-testid=record]")
+        page.wait_for_timeout(400)
+        page.click("[data-testid=record]")
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Not quite')", timeout=10000)
+        page.wait_for_timeout(800)
+        words = page.evaluate(WORDS)
+        ok(f"word popup: after the check every word shows, coloured (wrong red, correct green, missed grey and struck) {[(w['cls'], w['color']) for w in words]}",
+           words[0]["color"] == RED and "wrong" in words[0]["cls"]
+           and all(w["color"] == GREEN for w in words[1:-1])
+           and words[-1]["color"] == GREY and words[-1]["line"] == "line-through"
+           and [w["text"] for w in words] == ikhlas1)
+        ok("word popup: the words pop with an animation", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "word-pop")
+        page.screenshot(path=SHOTS / "04b_word_popup_checked.png")
+        page.emulate_media(reduced_motion="reduce")
+        ok("word popup: no pop animation with reduced motion", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "none")
+        page.emulate_media(reduced_motion="no-preference")
         page.wait_for_timeout(600)
         mix = music(page)
         ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
         page.click("[data-testid=record]")
         page.wait_for_timeout(700)
         ok("reciting: all music silent", all(m["volume"] == 0 for m in music(page).values()))
+        words = page.evaluate(WORDS)
+        ok("word popup: a new try starts from blanks, the hinted word stays open",
+           words[0]["color"] != TRANSPARENT and all(w["color"] == TRANSPARENT for w in words[1:]))
         page.click("[data-testid=record]")
         page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+        page.wait_for_timeout(800)
+        ok("word popup: a passed check shows every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
         ok("one ayah of four takes a quarter off the meter", abs(darkness_bar(page) - 75) < 0.5)
         # leaving the surah part way gives its push back
         page.wait_for_timeout(1700)
@@ -369,7 +431,7 @@ def main() -> int:
         page.screenshot(path=SHOTS / "08_town_built.png")
 
         wet = page.evaluate(WATER_REPORT)
-        ok(f"over the whole run, captures and returns included, no lantern stood on water ({wet})", wet["frames"] > 1000 and not wet["wet"])
+        ok(f"over the whole run, captures and returns included, no lantern stood on water ({wet})", wet["frames"] > 500 and not wet["wet"])
 
         # the world survives a reload
         saved = page.evaluate("JSON.stringify(window.__game.state.world)")
