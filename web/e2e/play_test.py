@@ -16,7 +16,10 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-URL = "http://127.0.0.1:3946/"
+# E2E_URL runs it against the game on another port; away from 3946 the game
+# calls the checker under /api on its own origin, which the fake answers too.
+URL = os.environ.get("E2E_URL", "http://127.0.0.1:3946/")
+CHECKER_ROUTE = re.compile(r".*(:3945|/api)/(check_surah|follow)$")
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "e2e-shots")
 QURAN = json.loads((Path(__file__).resolve().parents[2] / "data" / "quran_text.json").read_text())
 OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
@@ -29,7 +32,8 @@ OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 # as missed). FAKE["stop_after"] names the last ayah said: every word after it
 # is missed, as when she presses Stop part way. FAKE["follows"] counts the windows sent.
 # FAKE["cap"] holds the follow-along at that word, so it never reaches an ayah's last word.
-FAKE = {"fail_from": None, "stop_after": None, "follows": 0, "cap": None}
+# FAKE["wrong"] maps an ayah to how many of its first words come back wrong.
+FAKE = {"fail_from": None, "stop_after": None, "follows": 0, "cap": None, "wrong": {}}
 
 
 def field(text, name):
@@ -56,18 +60,22 @@ def fake_check(route):
         FAKE["fail_from"] = None
         stop = FAKE.get("stop_after")
         FAKE["stop_after"] = None
+        wrong = FAKE["wrong"]
+        FAKE["wrong"] = {}
         words, first_of = [], {}
         for i, (a, w) in enumerate(flat):
             if a < frm:
                 continue
             status = "wrong" if a == fail and a not in first_of else "correct"
+            if a in wrong and i - first_of.get(a, i) < wrong[a]:
+                status = "wrong"
             if stop and a > stop:
                 status = "missed"
             first_of.setdefault(a, i)
             words.append({"index": i, "ayah": a, "text": w["uthmani"], "status": status, "heard": w["imlaei"]})
         if fail:
             words = words[:-1]
-        verdict = [{"ayah": a["ayah"], "passed": not (fail and a["ayah"] >= fail) and not (stop and a["ayah"] > stop)} for a in ayahs if a["ayah"] >= frm]
+        verdict = [{"ayah": a["ayah"], "passed": not (fail and a["ayah"] >= fail) and not (stop and a["ayah"] > stop) and a["ayah"] not in wrong} for a in ayahs if a["ayah"] >= frm]
         result = {"surah": surah, "from_ayah": frm, "passed": not fail, "words": words, "ayahs": verdict,
                   "extras": [], "heard": "", "seconds": 0.1}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(result),
@@ -79,8 +87,8 @@ HOW_TO_PLAY = [
     ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
     ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
-    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village."),
-    ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it."),
+    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right gets tired: next time it has half power, and after that it needs to recharge. It is ready again after you recite 5 other surahs, or the next day."),
+    ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint."),
 ]
 
 
@@ -287,7 +295,7 @@ def fresh_page(browser, size, phone=False, tutorial=True):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.route(CHECKER_ROUTE, fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
     page.evaluate("localStorage.clear()")
@@ -553,7 +561,7 @@ def dec9_5(browser, ok):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     ctx.add_init_script(f"({WAKE_SPY})()")
     page = ctx.new_page()
-    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.route(CHECKER_ROUTE, fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(800)
@@ -982,7 +990,7 @@ def eve9_3(browser, ok):
     rows = {i["kind"]: i["row"] + page.evaluate(f"window.__game.items['{i['kind']}'].h") for i in w["items"]}
     want = {"house1": 11, "tent": 11, "house2": 15, "house3": 18, "castle_round": 9}
     ok(f"3: a town saved before the buildings grew loads with every item, each building on its old bottom row ({rows})",
-       w["version"] == 4 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
+       w["version"] == 5 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
     page.evaluate("(() => { const s = window.__game.city(); s.centreInView(12 * 64, 11 * 64); })()")
     page.wait_for_timeout(2500)
     page.screenshot(path=SHOTS / "eve9_03_old_save_grown.png")
@@ -1175,7 +1183,7 @@ def eve9_11(browser, ok):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+        page.route(CHECKER_ROUTE, fake_check)
         page.goto(URL + f"?hud={opt}")
         page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.clear()")
@@ -1262,6 +1270,200 @@ def eve9_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan's power and recharge rules, game doc 9 December 18:11 (E2E_ONLY=power) ----------
+
+TODAY = "(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })()"
+PICKER = """(() => Object.fromEntries([...document.querySelectorAll('#surah-list .surah')].map(b => [b.dataset.testid.slice(6),
+  { power: b.dataset.power, text: b.querySelector('.tag').innerText, disabled: b.disabled,
+    pips: [...b.querySelectorAll('.pow i')].map(i => getComputedStyle(i).backgroundColor) }])))()"""
+
+
+def power_world(page, recited, surahs, day=None, seq=3):
+    """Reload the game with these surahs recited and this power record (day: today unless given)."""
+    w = page.evaluate("JSON.parse(JSON.stringify(window.__game.state.world))")
+    today = page.evaluate(TODAY)
+    w.update(recited=recited, tutorialDone=True, power={"day": day or today, "seq": seq, "surahs": surahs})
+    load_world(page, w)
+    page.evaluate("window.__game.city().calm = true")
+    return today
+
+
+# al-Fatiha tired (half), al-Fil spent two recitals ago, Quraysh at normal power, al-Ma'un new
+SEEDED = ({"1": 2, "105": 2, "106": 1, "112": 1},
+          {"1": {"level": "half", "others": 1, "spentAt": 0}, "105": {"level": "spent", "others": 2, "spentAt": 1}})
+
+
+def power_1(browser, ok):
+    # the picker shows each surah's power: new, normal, half, recharging (greyed, with how many other surahs to go)
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        power_world(page, *SEEDED)
+        start_battle(page)
+        pick = page.evaluate(PICKER)
+        ok(f"A {tag}: al-Fatiha shows half power, one pip of two lit ({pick['1']})",
+           pick["1"]["power"] == "half" and "Half power" in pick["1"]["text"] and not pick["1"]["disabled"]
+           and pick["1"]["pips"][0] != "rgba(0, 0, 0, 0)" and pick["1"]["pips"][1] == "rgba(0, 0, 0, 0)")
+        ok(f"A {tag}: al-Fil is recharging, greyed out, with 3 other surahs to go ({pick['105']})",
+           pick["105"]["power"] == "spent" and pick["105"]["disabled"]
+           and "Recharging: recite 3 other surahs or come back tomorrow" in pick["105"]["text"])
+        ok(f"A {tag}: Quraysh is at normal power and al-Ma'un is new ({pick['106']}, {pick['107']})",
+           pick["106"]["power"] == "normal" and "Recited before: normal power" in pick["106"]["text"]
+           and all(c != "rgba(0, 0, 0, 0)" for c in pick["106"]["pips"])
+           and pick["107"]["power"] == "new" and "New surah: double power" in pick["107"]["text"])
+        page.screenshot(path=SHOTS / f"power_picker_{tag}.png")
+        page.click("[data-testid=surah-105]", force=True)
+        page.wait_for_timeout(300)
+        ok(f"A {tag}: a recharging surah cannot be picked", page.is_visible("#surah-pick") and not page.is_visible("#recite"))
+        if phone:
+            fits = page.evaluate("(() => { const b = document.querySelector('[data-testid=surah-105]').getBoundingClientRect(); return b.height >= 44 && b.right <= innerWidth; })()")
+            ok("A phone: the surah buttons stay at least 44 pixels tall and on screen", fits)
+        ok(f"A {tag}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+def power_2(browser, ok):
+    # a new day puts every surah back at normal power (not double); the save keeps it
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    today = power_world(page, *SEEDED, day="2020-01-01")
+    start_battle(page)
+    pick = page.evaluate(PICKER)
+    saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
+    ok(f"A: on a new day the tired and spent surahs are back at normal power, not double ({pick['1']}, {pick['105']})",
+       pick["1"]["power"] == "normal" and pick["105"]["power"] == "normal" and not pick["105"]["disabled"]
+       and "normal power" in pick["105"]["text"])
+    ok(f"A: the save is version 5 and remembers the new day ({saved['version']}, {saved['power']})",
+       saved["version"] == 5 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
+    # an old save (version 4, no power) loads with every surah at normal power
+    w = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
+    w["version"] = 4
+    del w["power"]
+    page.click("#surah-list .leave")
+    page.wait_for_timeout(500)
+    load_world(page, w)
+    back = page.evaluate("window.__game.state.world")
+    ok(f"A: a version 4 save loads, every surah at normal power ({back['version']}, {back['power']}, {back['recited']})",
+       back["version"] == 5 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
+    ok(f"A: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def power_3(browser, ok):
+    # two good recitals tire a surah: normal, then half, then spent; under 90% takes nothing; all spent opens again
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    power_world(page, {"108": 1, "112": 1}, {})
+    start_battle(page)
+    page.click("[data-testid=surah-112]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    pick = page.evaluate(PICKER)
+    ok(f"A: al-Ikhlas recited without a mistake takes the darkness half way and is then at half power ({darkness_bar(page)}, {pick['112']})",
+       abs(darkness_bar(page) - 50) < 0.5 and pick["112"]["power"] == "half")
+    # al-Kawthar with two words of ten wrong (80%): it still wins, and keeps its power
+    page.click("[data-testid=surah-108]")
+    FAKE["wrong"] = {1: 1, 3: 1}
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    lv = page.evaluate("window.__game.state.world.power.surahs")
+    ok(f"A: a recital under 90% (8 of 10 words) takes no power, so al-Kawthar stays ready to retry ({lv})", "108" not in lv and lv["112"]["level"] == "half")
+    # battle two: half-power al-Ikhlas pushes a quarter and is then spent
+    start_battle(page)
+    page.click("[data-testid=surah-112]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    pick = page.evaluate(PICKER)
+    ok(f"A: al-Ikhlas at half power pushes the darkness a quarter, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
+       abs(darkness_bar(page) - 75) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
+       and "recite 5 other surahs" in pick["112"]["text"])
+    page.screenshot(path=SHOTS / "power_spent_after_two.png")
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    pick = page.evaluate(PICKER)
+    ok(f"A: al-Kawthar recited well is half, al-Ikhlas one recital nearer ({pick['108']['power']}, {pick['112']['text']})",
+       pick["108"]["power"] == "half" and "recite 4 other surahs" in pick["112"]["text"] and abs(darkness_bar(page) - 25) < 0.5)
+    ok("A: two tired surahs leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    lv = page.evaluate("window.__game.state.world.power.surahs")
+    ok(f"A: when every recited surah is spent, the ones spent longest ago open again ({lv})", lv == {})
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    before = page.evaluate("window.__game.state.world.power")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    after = page.evaluate("window.__game.state.world.power")
+    ok(f"A: the power survives a reload, four good recitals counted ({after})", after == before and after["seq"] == 3 + 4)
+    ok(f"A: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def power_4(browser, ok):
+    # B: an ayah with under half its words right throws no light; the surah stays there to retry
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page)
+    page.click("[data-testid=surah-113]")
+    FAKE["wrong"] = {2: 3, 4: 3}  # ayah 2: 1 of 4 right, ayah 4: 2 of 5 right
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(1400)
+    page.screenshot(path=SHOTS / "power_weak_ayah_no_light.png")
+    shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
+    status = page.inner_text("#recite-status")
+    ok(f"B: light flies for ayahs 1, 3 and 5 only; ayahs 2 and 4 had under half their words right ({shots})", shots == [1, 3, 5])
+    ok(f"B: the line says why ({status})", "Ayahs 2 and 4 had fewer than half their words right without a Hint, so their light did not count." in status)
+    page.wait_for_timeout(2400)
+    ok(f"B: al-Falaq, new, did not win alone: three of five ayahs pushed 60 ({darkness_bar(page)})",
+       abs(darkness_bar(page) - 40) < 0.5 and page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
+    pick = page.evaluate(PICKER)
+    ok(f"B: al-Falaq with mistakes stays there to retry ({pick['113']})", pick["113"]["power"] == "normal" and not pick["113"]["disabled"])
+    page.click("[data-testid=surah-113]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    ok("B: reciting it again finishes the battle", darkness_bar(page) == 0)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    # an ayah with three of its four words opened by Hint throws nothing while she recites, nor at Stop
+    start_battle(page)
+    page.click("[data-testid=surah-112]")
+    for _ in range(3):
+        page.click("[data-testid=hint]")
+    page.click("[data-testid=record]")
+    for _ in range(40):
+        page.wait_for_timeout(500)
+        if page.evaluate("window.__game.game.scene.getScene('battle').shots.length") >= 1:
+            break
+    page.wait_for_timeout(400)
+    live = page.evaluate("(() => ({ shots: window.__game.game.scene.getScene('battle').shots.map(x => x.ayah), open: document.querySelectorAll('#ayah-words .w:not(.blank)').length }))()")
+    page.screenshot(path=SHOTS / "power_hinted_ayah_no_light.png")
+    ok(f"B: with three of ayah 1's four words hinted, no light flies for it while she recites; ayah 2 throws ({live})", live["shots"][:1] == [2])
+    page.click("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('You finished the surah!')", timeout=10000)
+    page.wait_for_timeout(2400)
+    shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
+    status = page.inner_text("#recite-status")
+    ok(f"B: at Stop ayah 1 still throws nothing ({shots}; {status})", 1 not in shots and sorted(set(shots)) == [2, 3, 4] and "Ayah 1 had fewer than half its words right" in status)
+    ok(f"B: al-Ikhlas, new, pushed three of its four ayahs, 75 of its 100 ({darkness_bar(page)})", abs(darkness_bar(page) - 25) < 0.5)
+    lv = page.evaluate("window.__game.state.world.power.surahs")
+    ok(f"A: with three hinted words (12 of 15 clean, 80%) al-Ikhlas keeps its power ({lv})", "112" not in lv)
+    ok(f"B: no page errors {errors}", not errors)
+    ctx.close()
+
+
+POWER = {"1": power_1, "2": power_2, "3": power_3, "4": power_4}
+
+
+def power_run(browser, ok):
+    only = os.environ.get("POWER_ONLY")
+    for k, run in POWER.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -1274,8 +1476,8 @@ def main() -> int:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
         only = os.environ.get("E2E_ONLY")
-        if only in ("touch", "phone", "dec9", "eve9"):
-            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run}[only](browser, ok)
+        if only in ("touch", "phone", "dec9", "eve9", "power"):
+            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -1284,7 +1486,7 @@ def main() -> int:
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
-        page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+        page.route(CHECKER_ROUTE, fake_check)
         page.goto(URL)
         page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.clear()")
@@ -1489,7 +1691,7 @@ def main() -> int:
                    title: document.getElementById('pick-title').textContent }; })()""")
         ok(f"I: every new surah has a gold rim round its name, and the game says two old surahs or one new one beat the darkness ({rim})",
            "new" in rim["cls"] and rim["width"] == "3px" and rim["colour"] == "rgb(255, 207, 74)" and rim["shadow"] != "none"
-           and "Two surahs you have recited before, or one new surah" in rim["title"])
+           and "One new surah, or two at normal power" in rim["title"])
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
@@ -1836,7 +2038,7 @@ def phone_run(browser, ok):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
-    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.route(CHECKER_ROUTE, fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
     meta = page.evaluate("document.querySelector('meta[name=viewport]').content")
@@ -1965,7 +2167,7 @@ def touch_run(browser, ok):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
-    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.route(CHECKER_ROUTE, fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
     for _ in range(5):

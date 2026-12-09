@@ -24,7 +24,9 @@ sys.path.insert(0, str(ROOT))
 from checker.audio import decode  # noqa: E402
 from tests.recitations import clip  # noqa: E402
 
-URL = "http://127.0.0.1:3946/"
+# E2E_URL runs it against the game served by the checker itself (LANTERN_STATIC_DIR),
+# where the page calls the checker under /api on its own origin.
+URL = os.environ.get("E2E_URL", "http://127.0.0.1:3946/")
 RECITER = 10  # a recitation id in Quran Foundation's list, with clips in tests/.audio_cache
 SHOTS = Path(sys.argv[1] if len(sys.argv) > 1 else "e2e-shots")
 
@@ -58,7 +60,7 @@ def main() -> int:
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             heard = []
             page.on("response", lambda r: r.url.endswith("/check_surah") and heard.append(r.json().get("heard")))
-            page.route(re.compile(r".*:3945/check_surah$"), lambda route: (saved.append(route.request.post_data_buffer), route.continue_()))
+            page.route(re.compile(r".*(:3945|/api)/check_surah$"), lambda route: (saved.append(route.request.post_data_buffer), route.continue_()))
             page.goto(URL)
             page.wait_for_load_state("networkidle")
             page.evaluate("localStorage.clear()")
