@@ -21,7 +21,7 @@ export const TUTORIAL = [
   {
     img: "/assets/ui/star.png",
     title: "New surahs are strongest",
-    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right gets tired: next time it has half power, and after that it needs to recharge. It is ready again after you recite 5 other surahs, or the next day.",
+    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day.",
   },
   {
     img: "/assets/fx/buff_6.png",
@@ -38,38 +38,37 @@ export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" }
 
 // shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
-  noStars: "Not enough stars yet. Win a battle to earn more.",
-  dark: "The darkness covers that land. Win a battle to free it.",
+  noStars: "Not enough stars. Win a battle for more.",
+  dark: "Darkness covers that land. Win a battle to free it.",
   taken: "Something is already there.",
   nothingToDig: "Nothing to dig up there.",
   refund: (n) => `You gained ${n} ${n === 1 ? "star" : "stars"}.`,
-  shovelOn: "Shovel: tap a thing to take it away. Tap the shovel again, or press Esc, to stop.",
-  moveOn: (name) => `Move the ${name.toLowerCase()} to a new spot, then tap it to put it down. Undo or Esc leaves it where it was.`,
+  shovelOn: "Shovel: tap a thing to take it away. Tap the shovel again to stop.",
+  moveOn: (name) => `Move the ${name.toLowerCase()}, then tap to put it down. Undo puts it back.`,
   undone: "Undone.",
-  undoTaken: "That cannot be undone now: something is in the way.",
+  undoTaken: "Cannot undo: something is in the way.",
   undoStars: "Not enough stars to undo that dig.",
-  undoGone: "That cannot be undone now.",
+  undoGone: "Cannot undo that now.",
   reached: "The darkness reaches out for a lantern!",
-  warning: "The darkness is reaching for a lantern! Quick, finish what you are doing.",
+  warning: "The darkness is reaching for a lantern! Quick, finish up.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
 };
 
 export const BATTLE = {
-  pick: "Pick a surah to recite. One new surah, or two at normal power, will beat the darkness.",
-  pickAgain: "The darkness is weaker. Recite one more surah to the end to finish it off.",
-  tagNew: "New surah: double power",
-  tagNormal: "Recited before: normal power",
-  // a surah recited well gets tired, then needs to recharge (Bayan, 9 December evening)
-  tagTired: "Half power",
-  tagSpent: (n) => `Recharging: recite ${n} other ${n === 1 ? "surah" : "surahs"} or come back tomorrow`,
+  pick: "Pick a surah. One at double power, or two at normal power, beat the darkness.",
+  pickAgain: "The darkness is weaker. One more surah finishes it!",
+  // the battle list in groups by power (Bayan, 9 December 23:34); a recital
+  // at 90% or more takes a step of power: double, normal, half, recharging
+  groups: { new: "Double power", normal: "Normal power", half: "Half power", spent: "Recharging" },
+  tagSpent: (n) => `${n} ${n === 1 ? "surah" : "surahs"} or tomorrow`,
   progress: (n) => `${n} ${n === 1 ? "ayah" : "ayahs"}`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
-  popup: "The words are hidden. Recite the whole surah: they open as you reach them, and get their colours when you press Stop. Press Hint to open the next word.",
+  popup: "The words are hidden. Recite the whole surah: they open as you go and get their colours at Stop. Hint opens the next word.",
   record: "Recite the surah",
   recordFrom: (n) => `Recite from ayah ${n}`,
   stop: "Stop and check",
-  recording: "Listening... recite the whole surah, then press Stop and check.",
+  recording: "Listening... recite the surah, then press Stop and check.",
   listening: "Listening...",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
@@ -77,28 +76,28 @@ export const BATTLE = {
   weak: (ayahs) => {
     const list = ayahs.length === 1 ? `Ayah ${ayahs[0]}` : `Ayahs ${ayahs.slice(0, -1).join(", ")} and ${ayahs.at(-1)}`;
     const one = ayahs.length === 1;
-    return `${list} had fewer than half ${one ? "its" : "their"} words right without a Hint, so ${one ? "its" : "their"} light did not count.`;
+    return `${list} had under half ${one ? "its" : "their"} words right without a Hint, so no light.`;
   },
   rightWithMistakes: (n) =>
-    `Well done, you finished the surah! ${n === 1 ? "One word was" : `${n} words were`} not right, so the ground cracked and you earn fewer stars.`,
+    `Well done, you finished the surah! ${n === 1 ? "One word was" : `${n} words were`} not right, so fewer stars.`,
   goOn: (n, wrong) =>
-    `${wrong ? `${wrong === 1 ? "One word was" : `${wrong} words were`} not right, so the ground cracked. ` : ""}Keep going: recite from ayah ${n} to the end.`,
-  notHeard: "No words were heard. Press the button and recite the surah.",
-  tooShort: "That was too short. Press the button, recite, then press Stop and check.",
-  noMic: "The microphone is not available. Check that the browser may use it.",
-  noChecker: "The checker could not be reached. Try again in a moment.",
-  leave: "Leave for now (the lantern stays caught)",
+    `${wrong ? `${wrong === 1 ? "One word was" : `${wrong} words were`} not right. ` : ""}Keep going from ayah ${n}.`,
+  notHeard: "No words heard. Press the button and recite.",
+  tooShort: "Too short. Recite, then press Stop and check.",
+  noMic: "No microphone. Let the browser use it.",
+  noChecker: "Could not check. Try again in a moment.",
+  leave: "Leave (the lantern stays caught)",
   win: (stars, doubled) =>
-    `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness pulls back and there is new land to build on.`,
+    `You earned ${stars} stars${doubled ? " (double for a new surah)" : ""}. The darkness pulls back: new land to build on!`,
   winTop: (stars, doubled) =>
-    `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness is already as far back as it can go.`,
+    `You earned ${stars} stars${doubled ? " (double for a new surah)" : ""}. The darkness is as far back as it goes.`,
 };
 
 // Manage surahs: which surahs the battle list shows (Bayan, 9 December late evening).
 export const MANAGE = {
   button: "Manage surahs",
   title: "Manage surahs",
-  intro: "Tick the surahs you want in the battle list.",
+  intro: "Tick the surahs for battles.",
   groups: { fatihah: "Al-Fatihah", baqarah: "Al-Baqarah", juz30: "Juz 30" },
   all: "All of juz 30",
   keepOne: "Keep at least one surah ticked.",

@@ -542,6 +542,30 @@ function powerOf(s) {
   return level === HALF ? "half" : level === SPENT ? "spent" : "normal";
 }
 
+const POWER_GROUPS = ["new", "normal", "half", "spent"];
+
+// One surah in the battle list: its names and its power pips (double power has
+// two extra pips in blue), greyed with a short count while it recharges.
+function surahButton(s, surah, first, last, power) {
+  const info = quran.surahs[String(surah)];
+  const b = document.createElement("button");
+  b.type = "button";
+  // a new surah has a gold rim round its name: it has double power
+  b.className = power === "new" ? "surah new" : power === "spent" ? "surah spent" : "surah";
+  b.dataset.testid = `surah-${s}`;
+  b.dataset.power = power;
+  const pips = power === "new" ? '<i></i><i></i><i class="x"></i><i class="x"></i>' : "<i></i><i></i>";
+  b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${power}"><span class="pow" aria-hidden="true">${pips}</span><span class="ttext"></span></span>`;
+  b.querySelector(".sname").textContent = entryLabel(quran, s);
+  // a part of al-Baqarah: the surah's name with its ayah numbers
+  b.querySelector(".sar").textContent = first ? `${info.name_arabic} ${arabicNumber(first)}${last > first ? `-${arabicNumber(last)}` : ""}` : info.name_arabic;
+  b.querySelector(".ttext").textContent = power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : "";
+  b.setAttribute("aria-label", [entryLabel(quran, s), BATTLE.groups[power], b.querySelector(".ttext").textContent].filter(Boolean).join(", "));
+  b.disabled = power === "spent";
+  b.onclick = () => pickSurah(s);
+  return b;
+}
+
 function showSurahList() {
   // the surah left part way, so a battle left from the list resumes it
   if (current) lastSurah = current;
@@ -552,24 +576,18 @@ function showSurahList() {
   $("recite").hidden = true;
   const list = $("surah-list");
   list.innerHTML = "";
-  for (const { id: s, surah, first, last } of shownEntries(state.world)) {
-    const info = quran.surahs[String(surah)];
-    const b = document.createElement("button");
-    b.type = "button";
-    const power = powerOf(s);
-    // a new surah has a gold rim round its name: it has double power
-    b.className = power === "new" ? "surah new" : power === "spent" ? "surah spent" : "surah";
-    b.dataset.testid = `surah-${s}`;
-    b.dataset.power = power;
-    b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${power}"><span class="pow" aria-hidden="true"><i></i><i></i></span><span class="ttext"></span></span>`;
-    b.querySelector(".sname").textContent = entryLabel(quran, s);
-    // a part of al-Baqarah: the surah's name with its ayah numbers
-    b.querySelector(".sar").textContent = first ? `${info.name_arabic} ${arabicNumber(first)}${last > first ? `-${arabicNumber(last)}` : ""}` : info.name_arabic;
-    b.querySelector(".ttext").textContent =
-      power === "new" ? BATTLE.tagNew : power === "half" ? BATTLE.tagTired : power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : BATTLE.tagNormal;
-    b.disabled = power === "spent";
-    b.onclick = () => pickSurah(s);
-    list.append(b);
+  // grouped by power, each group under a small heading, empty groups left out
+  // (Bayan, 9 December 23:34): double, normal, half, recharging
+  const entries = shownEntries(state.world).map((e) => ({ ...e, power: powerOf(e.id) }));
+  for (const group of POWER_GROUPS) {
+    const members = entries.filter((e) => e.power === group);
+    if (!members.length) continue;
+    const h = document.createElement("h3");
+    h.className = "pgroup";
+    h.dataset.group = group;
+    h.textContent = BATTLE.groups[group];
+    list.append(h);
+    for (const { id: s, surah, first, last, power } of members) list.append(surahButton(s, surah, first, last, power));
   }
   // Manage surahs: which surahs the list shows (Bayan, 9 December late evening)
   const manage = document.createElement("button");

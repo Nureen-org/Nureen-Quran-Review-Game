@@ -91,7 +91,7 @@ HOW_TO_PLAY = [
     ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
     ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
-    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right gets tired: next time it has half power, and after that it needs to recharge. It is ready again after you recite 5 other surahs, or the next day."),
+    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day."),
     ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint."),
 ]
 
@@ -1277,8 +1277,10 @@ def eve9_run(browser, ok):
 # ---------- Bayan's power and recharge rules, game doc 9 December 18:11 (E2E_ONLY=power) ----------
 
 TODAY = "(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; })()"
+# the heading a surah in the battle list sits under (the list is grouped by power, Bayan 9 December 23:34)
+GROUP_OF = """(id => { let e = document.querySelector(`[data-testid='surah-${id}']`); while (e && !e.matches('.pgroup')) e = e.previousElementSibling; return e && e.dataset.group; })"""
 PICKER = """(() => Object.fromEntries([...document.querySelectorAll('#surah-list .surah')].map(b => [b.dataset.testid.slice(6),
-  { power: b.dataset.power, text: b.querySelector('.tag').innerText, disabled: b.disabled,
+  { power: b.dataset.power, text: b.querySelector('.tag').innerText, disabled: b.disabled, group: (""" + GROUP_OF + """)(b.dataset.testid.slice(6)),
     pips: [...b.querySelectorAll('.pow i')].map(i => getComputedStyle(i).backgroundColor) }])))()"""
 
 
@@ -1292,7 +1294,7 @@ def power_world(page, recited, surahs, day=None, seq=3):
     return today
 
 
-# al-Fatiha tired (half), al-Fil spent two recitals ago, Quraysh at normal power, al-Ma'un new
+# al-Fatiha at half power, al-Fil spent two recitals ago, Quraysh at normal power, al-Ma'un new
 SEEDED = ({"1": 2, "105": 2, "106": 1, "112": 1},
           {"1": {"level": "half", "others": 1, "spentAt": 0}, "105": {"level": "spent", "others": 2, "spentAt": 1}})
 
@@ -1306,15 +1308,21 @@ def power_1(browser, ok):
         start_battle(page)
         pick = page.evaluate(PICKER)
         ok(f"A {tag}: al-Fatiha shows half power, one pip of two lit ({pick['1']})",
-           pick["1"]["power"] == "half" and "Half power" in pick["1"]["text"] and not pick["1"]["disabled"]
+           pick["1"]["power"] == "half" and pick["1"]["group"] == "half" and not pick["1"]["disabled"]
            and pick["1"]["pips"][0] != "rgba(0, 0, 0, 0)" and pick["1"]["pips"][1] == "rgba(0, 0, 0, 0)")
         ok(f"A {tag}: al-Fil is recharging, greyed out, with 3 other surahs to go ({pick['105']})",
            pick["105"]["power"] == "spent" and pick["105"]["disabled"]
-           and "Recharging: recite 3 other surahs or come back tomorrow" in pick["105"]["text"])
+           and pick["105"]["group"] == "spent" and "3 surahs or tomorrow" in pick["105"]["text"])
         ok(f"A {tag}: Quraysh is at normal power and al-Ma'un is new ({pick['106']}, {pick['107']})",
-           pick["106"]["power"] == "normal" and "Recited before: normal power" in pick["106"]["text"]
+           pick["106"]["power"] == "normal" and pick["106"]["group"] == "normal" and pick["106"]["text"] == ""
            and all(c != "rgba(0, 0, 0, 0)" for c in pick["106"]["pips"])
-           and pick["107"]["power"] == "new" and "New surah: double power" in pick["107"]["text"])
+           and pick["107"]["power"] == "new" and pick["107"]["group"] == "new" and pick["107"]["text"] == "")
+        heads = page.evaluate("[...document.querySelectorAll('#surah-list .pgroup')].map(h => h.textContent)")
+        ok(f"A {tag}: the list is in groups by power, each under its heading, in order ({heads})",
+           heads == ["Double power", "Normal power", "Half power", "Recharging"])
+        ok(f"A {tag}: double power shows two gold pips and two blue ones ({pick['107']['pips']})",
+           len(pick["107"]["pips"]) == 4 and pick["107"]["pips"][0] == pick["106"]["pips"][0] and pick["107"]["pips"][2:] == ["rgb(31, 95, 191)"] * 2
+           and len(pick["106"]["pips"]) == 2)
         page.screenshot(path=SHOTS / f"power_picker_{tag}.png")
         page.click("[data-testid=surah-105]", force=True)
         page.wait_for_timeout(300)
@@ -1333,9 +1341,9 @@ def power_2(browser, ok):
     start_battle(page)
     pick = page.evaluate(PICKER)
     saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
-    ok(f"A: on a new day the tired and spent surahs are back at normal power, not double ({pick['1']}, {pick['105']})",
+    ok(f"A: on a new day the half and recharging surahs are back at normal power, not double ({pick['1']}, {pick['105']})",
        pick["1"]["power"] == "normal" and pick["105"]["power"] == "normal" and not pick["105"]["disabled"]
-       and "normal power" in pick["105"]["text"])
+       and pick["105"]["group"] == "normal")
     ok(f"A: the save is version 6 and remembers the new day ({saved['version']}, {saved['power']})",
        saved["version"] == 6 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
     # an old save (version 4, no power) loads with every surah at normal power
@@ -1380,15 +1388,15 @@ def power_3(browser, ok):
     pick = page.evaluate(PICKER)
     ok(f"A: al-Ikhlas at half power pushes the darkness a quarter, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
        abs(darkness_bar(page) - 75) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
-       and "recite 5 other surahs" in pick["112"]["text"])
+       and "5 surahs or tomorrow" in pick["112"]["text"])
     page.screenshot(path=SHOTS / "power_spent_after_two.png")
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_timeout(3600)
     pick = page.evaluate(PICKER)
     ok(f"A: al-Kawthar recited well is half, al-Ikhlas one recital nearer ({pick['108']['power']}, {pick['112']['text']})",
-       pick["108"]["power"] == "half" and "recite 4 other surahs" in pick["112"]["text"] and abs(darkness_bar(page) - 25) < 0.5)
-    ok("A: two tired surahs leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
+       pick["108"]["power"] == "half" and "4 surahs or tomorrow" in pick["112"]["text"] and abs(darkness_bar(page) - 25) < 0.5)
+    ok("A: two surahs below double power leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
@@ -1419,7 +1427,7 @@ def power_4(browser, ok):
     shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
     status = page.inner_text("#recite-status")
     ok(f"B: light flies for ayahs 1, 3 and 5 only; ayahs 2 and 4 had under half their words right ({shots})", shots == [1, 3, 5])
-    ok(f"B: the line says why ({status})", "Ayahs 2 and 4 had fewer than half their words right without a Hint, so their light did not count." in status)
+    ok(f"B: the line says why ({status})", "Ayahs 2 and 4 had under half their words right without a Hint, so no light." in status)
     page.wait_for_timeout(2400)
     ok(f"B: al-Falaq, new, did not win alone: three of five ayahs pushed 60 ({darkness_bar(page)})",
        abs(darkness_bar(page) - 40) < 0.5 and page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
@@ -1450,7 +1458,7 @@ def power_4(browser, ok):
     page.wait_for_timeout(2400)
     shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
     status = page.inner_text("#recite-status")
-    ok(f"B: at Stop ayah 1 still throws nothing ({shots}; {status})", 1 not in shots and sorted(set(shots)) == [2, 3, 4] and "Ayah 1 had fewer than half its words right" in status)
+    ok(f"B: at Stop ayah 1 still throws nothing ({shots}; {status})", 1 not in shots and sorted(set(shots)) == [2, 3, 4] and "Ayah 1 had under half its words right" in status)
     ok(f"B: al-Ikhlas, new, pushed three of its four ayahs, 75 of its 100 ({darkness_bar(page)})", abs(darkness_bar(page) - 25) < 0.5)
     lv = page.evaluate("window.__game.state.world.power.surahs")
     ok(f"A: with three hinted words (12 of 15 clean, 80%) al-Ikhlas keeps its power ({lv})", "112" not in lv)
@@ -1612,7 +1620,7 @@ def late9_2b(browser, ok):
     status = page.inner_text("#recite-status")
     check = [t for t in SENT if 'name="from_ayah"' in t][-1]
     ok(f"2: stopped after 285 she goes on from ayah 286, and the check asked for 2:285-286 ({status})",
-       "recite from ayah 286 to the end" in status and field(check, "surah") == 2 and field(check, "first") == 285 and field(check, "last") == 286 and field(check, "from_ayah") == 285)
+       "Keep going from ayah 286" in status and field(check, "surah") == 2 and field(check, "first") == 285 and field(check, "last") == 286 and field(check, "from_ayah") == 285)
     ok("2: the button says Recite from ayah 286 and the progress From ayah 286 of 286",
        page.inner_text("[data-testid=record]") == "Recite from ayah 286" and page.inner_text("#recite-progress") == "From ayah 286 of 286")
     SENT.clear()
@@ -1622,13 +1630,13 @@ def late9_2b(browser, ok):
     page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
     w = page.evaluate("window.__game.state.world")
     ok(f"2: the new entry, double power, beat the darkness alone and is counted under its own name ({w['recited']}, {w['power']['surahs']})",
-       w["recited"].get("2:285-286") == 1 and "2:255" not in w["recited"] and w["power"]["surahs"]["2:285-286"]["level"] == "half")
+       w["recited"].get("2:285-286") == 1 and "2:255" not in w["recited"] and "2:285-286" not in w["power"]["surahs"])  # double to normal after a good recital (Bayan, 9 December 23:20)
     page.click("[data-testid=win-close]")
     page.wait_for_timeout(900)
     start_battle(page)
     pick = page.evaluate(PICKER)
-    ok(f"2: next battle the end of al-Baqarah is at half power and Ayat al-Kursi still new ({pick['2:285-286']['power']}, {pick['2:255']['power']})",
-       pick["2:285-286"]["power"] == "half" and pick["2:255"]["power"] == "new")
+    ok(f"2: next battle the end of al-Baqarah is at normal power and Ayat al-Kursi still new ({pick['2:285-286']['power']}, {pick['2:255']['power']})",
+       pick["2:285-286"]["power"] == "normal" and pick["2:255"]["power"] == "new")
     page.click("[data-testid='surah-2:255']")
     rings = page.evaluate("[...document.querySelectorAll('#ayah-words .ayah-end')].map(e => e.textContent)")
     ok(f"2: Ayat al-Kursi is one ayah, ring 255 ({rings})", rings == ["٢٥٥"] and page.inner_text("#recite-progress") == "1 ayah")
@@ -1949,13 +1957,14 @@ def main() -> int:
         page.screenshot(path=SHOTS / "05_capture_near_fire.png")
         page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
         page.wait_for_timeout(600)
-        ok("al-Ikhlas offered as new, with double power", "New surah: double power" in page.inner_text("[data-testid=surah-112]"))
+        # the list is grouped by power with no power text on each surah (Bayan, 9 December 23:34): new is under Double power with four pips
+        ok("al-Ikhlas offered as new, with double power", page.evaluate(GROUP_OF + "('112')") == "new" and page.evaluate("document.querySelectorAll('[data-testid=surah-112] .pow i').length") == 4)
         rim = page.evaluate("""(() => { const s = n => getComputedStyle(document.querySelector(`[data-testid=surah-${n}]`));
           return { cls: document.querySelector('[data-testid=surah-112]').className, width: s(112).borderTopWidth, colour: s(112).borderTopColor, shadow: s(112).boxShadow,
                    title: document.getElementById('pick-title').textContent }; })()""")
         ok(f"I: every new surah has a gold rim round its name, and the game says two old surahs or one new one beat the darkness ({rim})",
            "new" in rim["cls"] and rim["width"] == "3px" and rim["colour"] == "rgb(255, 207, 74)" and rim["shadow"] != "none"
-           and "One new surah, or two at normal power" in rim["title"])
+           and "One at double power, or two at normal power" in rim["title"])
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
@@ -2074,7 +2083,7 @@ def main() -> int:
         start_battle(page)
         old = page.evaluate("(() => { const b = document.querySelector('[data-testid=surah-112]'); return { cls: b.className, width: getComputedStyle(b).borderTopWidth, text: b.innerText }; })()")
         ok(f"I: al-Ikhlas, recited now, is offered at normal power with no gold rim; al-Falaq keeps its rim ({old})",
-           "Recited before: normal power" in old["text"] and "new" not in old["cls"] and old["width"] == "2px"
+           page.evaluate(GROUP_OF + "('112')") == "normal" and "new" not in old["cls"] and old["width"] == "2px"
            and "new" in page.evaluate("document.querySelector('[data-testid=surah-113]').className"))
         page.click("[data-testid=surah-113]")
         FAKE["stop_after"] = 2
