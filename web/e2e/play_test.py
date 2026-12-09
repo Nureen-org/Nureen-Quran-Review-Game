@@ -180,7 +180,13 @@ def main() -> int:
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(1500)
         ok("tutorial shows on a new world", page.is_visible("#tutorial"))
-        for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+        quiet = []
+        for _ in range(4):
+            page.wait_for_timeout(300)
+            quiet.append(all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+        ok(f"no music while the tutorial runs ({music(page)})", page.evaluate("window.__game.sound.unlocked") and all(quiet))
+        for _ in range(4):
             page.click("[data-testid=tutorial-next]")
         ok("tutorial closes", not page.is_visible("#tutorial"))
         page.wait_for_timeout(1200)
@@ -209,6 +215,14 @@ def main() -> int:
         page.wait_for_timeout(600)
         mix = music(page)
         ok("city: nasheed playing and louder than the growl", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and mix["nasheed"]["volume"] > mix["growl"]["volume"])
+        # How to play opened again stops the music until it closes
+        page.click("[data-testid=help]")
+        page.wait_for_timeout(700)
+        ok("no music while How to play is open again", all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+        for _ in range(5):
+            page.click("[data-testid=tutorial-next]")
+        page.wait_for_timeout(700)
+        ok("the music comes back after How to play closes", not music(page)["nasheed"]["paused"] and music(page)["nasheed"]["volume"] > 0.1)
         ok("city: no growl at the starting view", page.evaluate("window.__game.game.scene.getScene('city').darkMix") == 0)
         ok("build bar shows both towers at 90 stars",
            "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))

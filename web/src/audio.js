@@ -1,5 +1,6 @@
 // Music and sound effects. Browsers only allow sound after a click, so
 // unlock() runs from the tutorial's first button (or any first click).
+// No music plays while the tutorial is open (hold).
 
 const BASE = "/assets/sounds/";
 const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5 };
@@ -19,13 +20,24 @@ export class Sound {
     this.music = { nasheed: make("nasheed", true), battle: make("battle", true), growl: make("growl", true) };
     this.target = { nasheed: 0, battle: 0, growl: 0 };
     this.silenced = false; // while the child recites
+    this.held = false; // while the tutorial is open
     setInterval(() => this.step(), 50);
+  }
+
+  /** The tutorial is open: no music until it closes. */
+  hold(on) {
+    this.held = on;
+    this.step();
   }
 
   unlock() {
     if (this.unlocked) return;
     this.unlocked = true;
-    for (const a of Object.values(this.music)) a.play().catch(() => {});
+    // started inside the click, which some browsers need before they allow
+    // music later; paused again straight away if music is not wanted yet
+    for (const a of Object.values(this.music)) {
+      a.play().then(() => this.held && a.pause()).catch(() => {});
+    }
   }
 
   setEnabled(on) {
@@ -52,6 +64,11 @@ export class Sound {
 
   step() {
     for (const [k, a] of Object.entries(this.music)) {
+      if (this.held) {
+        a.volume = 0;
+        if (!a.paused) a.pause();
+        continue;
+      }
       if (this.silenced) {
         a.volume = 0; // at once, so no music lands in the recording
         continue;

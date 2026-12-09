@@ -447,6 +447,7 @@ function endBattle(wonIt) {
 // ---------- tutorial ----------
 let page = 0;
 function openTutorial() {
+  sound.hold(true);
   page = 0;
   showPage();
   $("tutorial").hidden = false;
@@ -472,7 +473,9 @@ $("tut-next").onclick = () => {
     state.world.tutorialDone = true;
     persist();
   }
-  sound.city(0);
+  // the music starts only now, after the tutorial
+  if (state.mode === "city") sound.city(0);
+  sound.hold(false);
 };
 $("tut-back").onclick = () => {
   page = Math.max(0, page - 1);
