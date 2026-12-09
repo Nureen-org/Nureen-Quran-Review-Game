@@ -1,31 +1,32 @@
 // Every line of English the game shows, in one place.
 
+// How to play, in Bayan's words (Feedback doc, 9 December).
 export const TUTORIAL = [
   {
     img: "/assets/ui/lantern_icon.png",
-    title: "Welcome to Lantern City",
-    text: "The lanterns live in a little town in the desert. Help them build it up, and keep them safe from the darkness at the edge of the land.",
+    title: "Welcome to Nureen's world",
+    text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!",
     next: "Start",
   },
   {
     img: "/assets/props/house2.png",
     title: "Building",
-    text: "Pick something from the bar at the bottom. It follows your mouse or finger; move it where you want it, then click or tap to put it down. Each thing costs stars. Tap something you have put down to pick it up and move it. The shovel takes a thing away and gives you back half of what it cost. Start by digging up a few rocks.",
+    text: "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!",
   },
   {
     img: "/assets/fx/flame10_1.png",
     title: "The darkness",
-    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a whole surah in one go. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
+    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Start battle whenever you are ready.",
   },
   {
     img: "/assets/ui/star.png",
     title: "New surahs are strongest",
-    text: "A surah you have never finished in a battle has full power. A surah you have finished before has half the power, so you will need a second surah to win.",
+    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village.",
   },
   {
     img: "/assets/fx/smoke_5.png",
-    title: "The hint cloud",
-    text: "The words of the surah start hidden. Recite from memory: the words open as you reach them, and when you press Stop every word is coloured: green if you got it right, red if not, grey if you missed it. Stuck on a word? Press the cloud that says Hint. It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
+    title: "Recitation",
+    text: "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
     next: "Let's build",
   },
 ];
@@ -39,7 +40,7 @@ export const MSG = {
   dark: "The darkness covers that land. Win a battle to free it.",
   taken: "Something is already there.",
   nothingToDig: "Nothing to dig up there.",
-  refund: (n) => `Dug up. You got ${n} ${n === 1 ? "star" : "stars"} back.`,
+  refund: (n) => `You gained ${n} ${n === 1 ? "star" : "stars"}.`,
   shovelOn: "Shovel: tap a thing to take it away. Tap the shovel again, or press Esc, to stop.",
   placeOn: (name) => `Move the ${name.toLowerCase()} where you want it, then tap it to put it down. Tap it in the bar again, or press Esc, to stop.`,
   moveOn: (name) => `Move the ${name.toLowerCase()} to a new spot, then tap it to put it down. Undo or Esc leaves it where it was.`,

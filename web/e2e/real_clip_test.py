@@ -66,7 +66,7 @@ def main() -> int:
             page.wait_for_load_state("networkidle")
             for _ in range(5):
                 page.click("[data-testid=tutorial-next]")
-            page.click("[data-testid=initiate-battle]")
+            page.click("[data-testid=start-battle]")
             page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
             page.click("[data-testid=surah-112]")
             page.click("[data-testid=record]")

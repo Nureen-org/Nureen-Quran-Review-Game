@@ -69,6 +69,16 @@ def fake_check(route):
                   headers={"access-control-allow-origin": "*"})
 
 
+# Bayan's How to play, from her Feedback doc of 9 December, with "Start battle".
+HOW_TO_PLAY = [
+    ("Welcome to Nureen's world", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
+    ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
+    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Start battle whenever you are ready."),
+    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village."),
+    ("Recitation", "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it."),
+]
+
+
 def js_round(x):
     return int(x + 0.5)
 
@@ -89,7 +99,7 @@ BAR_CHECK = """() => {
   const box = s => document.querySelector(s).getBoundingClientRect();
   const bar = box('#bar');
   const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]', '[data-testid=stars]',
-    '[data-testid=initiate-battle]', '[data-testid=help]', '[data-testid=sound]'];
+    '[data-testid=start-battle]', '[data-testid=help]', '[data-testid=sound]'];
   return controls.map(s => { const b = box(s); return { s, inBar: b.top >= bar.top - 0.5 && b.bottom <= bar.bottom + 0.5 && b.left >= bar.left && b.right <= bar.right,
     big: b.width >= 40 && b.height >= 40 }; });
 }"""
@@ -254,7 +264,7 @@ def recite_surah(page, ms=1000, expect="Well done"):
 
 
 def start_battle(page):
-    page.click("[data-testid=initiate-battle]")
+    page.click("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
     page.wait_for_timeout(600)
 
@@ -338,8 +348,11 @@ def main() -> int:
         page.click("[data-testid=help]")
         page.wait_for_timeout(700)
         ok("no music while How to play is open again", all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+        pages = []
         for _ in range(5):
+            pages.append((page.inner_text("#tut-title"), page.inner_text("#tut-text")))
             page.click("[data-testid=tutorial-next]")
+        ok(f"M: How to play is Bayan's text, word for word ({[t for t, _ in pages]})", pages == HOW_TO_PLAY)
         page.wait_for_timeout(700)
         ok("the music comes back after How to play closes", not music(page)["nasheed"]["paused"] and music(page)["nasheed"]["volume"] > 0.1)
         # leaving the page stops every sound; coming back starts the music again
@@ -379,6 +392,8 @@ def main() -> int:
         ok(f"D: every price in the bar is even, the path costs 2 and all palms cost the same ({bar_prices})",
            all(p % 2 == 0 for p in bar_prices) and all(p % 2 == 0 for p in prices.values()) and prices["path"] == 2
            and prices["tree1"] == prices["tree2"] == prices["tree3"])
+        ok(f"M: the battle button says Start battle ({page.inner_text('[data-testid=start-battle]')})",
+           page.inner_text("[data-testid=start-battle]") == "Start battle" and "Initiate" not in page.content())
         ok("build bar shows both towers at 90 stars",
            "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
 
@@ -797,7 +812,7 @@ def finger_tap(cdp, page, a):
 
 PHONE_BAR = """() => {
   const ids = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]',
-    '[data-testid=stars]', '[data-testid=initiate-battle]', '[data-testid=help]', '[data-testid=sound]'];
+    '[data-testid=stars]', '[data-testid=start-battle]', '[data-testid=help]', '[data-testid=sound]'];
   const out = ids.map(s => { const b = document.querySelector(s).getBoundingClientRect();
     return { s, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 }; });
   const sizes = [...document.querySelectorAll('#bar button, #bar .item .name, #bar .price')].filter(e => e.offsetParent)
@@ -899,7 +914,7 @@ def phone_run(browser, ok):
     ok("phone: a tap with the shovel digs the pot up", page.evaluate("window.__game.state.world.items.filter(i => i.kind === 'jar1').length") == 0)
     page.tap("[data-testid=shovel]")
     # a battle on the phone: the panel fits, the words open while reciting, Stop checks
-    page.tap("[data-testid=initiate-battle]")
+    page.tap("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
     page.wait_for_timeout(600)
     fits = page.evaluate("""(() => { const p = document.getElementById('battle-panel').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect();
@@ -930,7 +945,7 @@ def phone_run(browser, ok):
     r = phone_bar_ok(page, "844x390", ok)
     ok(f"phone on its side: the town keeps a good part of the screen ({r['barTop']} px)", r["barTop"] >= 200)
     page.screenshot(path=SHOTS / "11_phone_side.png")
-    page.tap("[data-testid=initiate-battle]")
+    page.tap("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
     page.wait_for_timeout(600)
     side = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), p = document.getElementById('battle-panel').getBoundingClientRect();
