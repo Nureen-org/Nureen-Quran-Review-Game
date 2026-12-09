@@ -10,7 +10,7 @@ import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
-import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
+import { ayahRecited, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { Minimap } from "./minimap.js";
@@ -324,7 +324,7 @@ bus.on("captured", (tint) => {
 
 function startBattle() {
   state.mode = "battle";
-  battle = newBattle(state.world);
+  battle = newBattle();
   // the panel shows first: the battle scene lays out its stage round it
   document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;
@@ -372,14 +372,16 @@ function showSurahList() {
 function pickSurah(s) {
   const ayahs = quran.surahs[String(s)].ayahs;
   const before = battle.darkness;
-  startSurah(battle, state.world, s, ayahs.length);
+  const count = ayahs.reduce((n, a) => n + a.words.length, 0);
+  startSurah(battle, state.world, s, ayahs.length, count);
   // a surah left part way gives its push back
   if (battle.darkness !== before) bus.emit("battle-hit", battle.darkness, 0);
   showDarkness();
   // every word of the surah in reading order, numbered from its first word
   const words = [];
   for (const a of ayahs) for (const w of a.words) words.push({ ...w, ayah: a.ayah, i: words.length });
-  current = { surah: s, ayahs, from: 1, words };
+  // shotTo: the last ayah Nureen has thrown light for while the child recites
+  current = { surah: s, ayahs, from: 1, words, shotTo: 0 };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
   $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
@@ -467,6 +469,7 @@ function startFollowing() {
       if (recorder.recording && current === run && res.reached >= next) {
         next = res.reached + 1;
         openUpTo(res.reached);
+        shootSaid(res.reached);
       }
     } catch {
       // skipped; the next window tries again
@@ -474,6 +477,31 @@ function startFollowing() {
       busy = false;
     }
   }, TICK_MS);
+}
+
+// Nureen throws light at the darkness for each ayah the child has said, as the
+// follow-along reaches its last word. These throws are for the eye only: the
+// meter moves with them, but the ayahs count when the check after Stop passes
+// them. The last ayah is thrown at Stop, as it wins the battle.
+function lastWordOf(ayah) {
+  return current.words.findLast((w) => w.ayah === ayah)?.i ?? -1;
+}
+
+function shoot(ayah, delay = 0) {
+  const run = battle.run;
+  const darkness = Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
+  const balls = 1;
+  current.shotTo = Math.max(current.shotTo, ayah);
+  setTimeout(() => {
+    if (!battle || battle.run !== run) return;
+    bus.emit("battle-shot", { ayah, balls, darkness });
+    $("dark-bar").style.width = `${darkness}%`;
+  }, delay);
+}
+
+function shootSaid(reached) {
+  const n = current.ayahs.length;
+  for (let a = Math.max(current.shotTo, current.from - 1) + 1; a < n && lastWordOf(a) <= reached; a++) shoot(a);
 }
 
 function stopFollowing() {
@@ -518,6 +546,10 @@ async function onRecord() {
     result = await checkSurah(wav, run.surah, run.from);
   } catch {
     $("recite-status").textContent = BATTLE.noChecker;
+    // the light thrown while she recited does not count: the darkness comes back
+    current.shotTo = current.from - 1;
+    bus.emit("battle-hit", battle.darkness, 0);
+    showDarkness();
     showRecordButton();
     return;
   }
@@ -539,12 +571,21 @@ async function onRecord() {
     got += 1;
   }
   const failedAt = run.from + got;
-  if (got) {
-    bus.emit("battle-hit", battle.darkness, Math.min(8, 2 + got) + (res.surahDone ? 1 : 0));
-    showDarkness();
+  // the words checked up to the first ayah with a mistake count for the stars
+  const counted = result.words.filter((w) => w.ayah < failedAt || w.ayah === failedAt);
+  wordsChecked(battle, counted.filter((w) => w.status === "correct").length, counted.length);
+  // light for the ayahs passed that the follow-along had not reached
+  let k = 0;
+  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a < failedAt; a++) shoot(a, 450 * k++);
+  if (current.shotTo >= failedAt) {
+    // light was thrown for an ayah the check did not pass: the darkness goes back to where it is
+    current.shotTo = failedAt - 1;
+    bus.emit("battle-hit", battle.darkness, 0);
   }
+  setTimeout(() => {
+    if (battle && current === run) showDarkness();
+  }, 450 * k);
   if (!res.surahDone) {
-    battle.mistakes += 1;
     if (!got) bus.emit("battle-miss");
     run.from = failedAt;
     $("recite-status").textContent = got ? BATTLE.someRight(got, failedAt) : BATTLE.wrong(failedAt);
@@ -560,7 +601,7 @@ async function onRecord() {
     if (current !== run) return;
     $("pick-title").textContent = BATTLE.pickAgain;
     showSurahList();
-  }, 1800);
+  }, Math.max(1800, 450 * k + 900));
 }
 $("btn-record").onclick = onRecord;
 $("btn-other-surah").onclick = () => {
@@ -614,7 +655,8 @@ function winBattle() {
   persist();
   bus.emit("battle-won");
   sound.effect("cash", 0.8);
-  $("win-text").textContent = grew ? BATTLE.win(stars, battle.newSurahs.length) : BATTLE.winTop(stars);
+  const doubled = battle.earned.some((e) => e.fresh);
+  $("win-text").textContent = grew ? BATTLE.win(stars, doubled) : BATTLE.winTop(stars, doubled);
   setTimeout(() => ($("win").hidden = false), 1200);
 }
 

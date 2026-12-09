@@ -73,9 +73,10 @@ export const BATTLE = {
   noMic: "The microphone is not available. Check that the browser may use it.",
   noChecker: "The checker could not be reached. Try again in a moment.",
   leave: "Leave for now (the lantern stays caught)",
-  win: (stars, fresh) =>
-    `You earned ${stars} stars${fresh ? `, with a bonus for ${fresh === 1 ? "a new surah" : `${fresh} new surahs`}` : ""}. The darkness pulls back and there is new land to build on.`,
-  winTop: (stars) => `You earned ${stars} stars. The darkness is already as far back as it can go.`,
+  win: (stars, doubled) =>
+    `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness pulls back and there is new land to build on.`,
+  winTop: (stars, doubled) =>
+    `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness is already as far back as it can go.`,
 };
 
 export const SOUND = { on: "Sound on", off: "Sound off" };

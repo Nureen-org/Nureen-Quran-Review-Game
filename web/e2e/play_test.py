@@ -64,6 +64,10 @@ def fake_check(route):
                   headers={"access-control-allow-origin": "*"})
 
 
+def js_round(x):
+    return int(x + 0.5)
+
+
 def stars(page):
     return page.evaluate("window.__game.state.world.stars")
 
@@ -519,6 +523,12 @@ def main() -> int:
            FAKE["follows"] >= 2 and len(opened[-1]) >= 3 and opened[-1] == list(range(len(opened[-1])))
            and all(len(a) <= len(b) for a, b in zip(opened, opened[1:])) and len(opened[-1]) > len(opened[0]))
         ok("follow-along: an opened word is plain, before any verdict", "open" in page.evaluate(WORDS)[1]["cls"])
+        live = page.evaluate("(() => { const b = window.__game.game.scene.getScene('battle'); return { shots: b.shots, bar: parseFloat(document.getElementById('dark-bar').style.width) }; })()")
+        n1 = len(QURAN["surahs"]["112"]["ayahs"][0]["words"])
+        ok(f"H: while she recites, Nureen throws light at the darkness as the follow-along reaches the end of ayah 1, before Stop ({live}, ayah 1 has {n1} words)",
+           len(live["shots"]) >= 1 and [x["ayah"] for x in live["shots"]] == list(range(1, len(live["shots"]) + 1)) and live["bar"] < 100
+           and all(max(w["i"] for w in page.evaluate(WORDS) if w["color"] != TRANSPARENT) >= sum(len(a["words"]) for a in QURAN["surahs"]["112"]["ayahs"][:x["ayah"]]) - 1 for x in live["shots"]))
+        page.screenshot(path=SHOTS / "h_light_per_ayah.png")
         page.click("[data-testid=record]")
         page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Not quite')", timeout=10000)
         page.wait_for_timeout(1500)
@@ -542,7 +552,11 @@ def main() -> int:
         ok("a new try starts from blanks, the hinted word stays open",
            words[0]["color"] != TRANSPARENT and all(w["color"] == TRANSPARENT for w in words[1:]))
         page.click("[data-testid=record]")
-        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('2 ayahs hit')", timeout=10000)
+        try:
+            page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('2 ayahs hit')", timeout=10000)
+        except Exception:
+            print("DEBUG", page.inner_text("#recite-status"), errors)
+            raise
         page.wait_for_timeout(1500)
         ok(f"two ayahs of four take half off the meter ({darkness_bar(page)})", abs(darkness_bar(page) - 50) < 0.5)
         ok(f"the button now says to recite from ayah 3 ({page.inner_text('[data-testid=record]')})", page.inner_text("[data-testid=record]") == "Recite from ayah 3")
@@ -554,7 +568,7 @@ def main() -> int:
         balls = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
           return { lantern: b.lantern.x, balls: b.balls }; })()""")
         ok(f"the balls of light fly from Nureen into the fire ({balls})",
-           len(balls["balls"]) >= 3 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
+           len(balls["balls"]) >= 2 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
         ok("reciting from ayah 3 to the end finishes the surah: every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
         ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
@@ -583,7 +597,9 @@ def main() -> int:
         ok("a new surah recited whole in one go wins: darkness gone", darkness_bar(page) == 0)
         ok("freed: the ropes have fallen away and her face is happy again", page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
           return b.ropeGrip === 0 && b.ropeFront.commandBuffer.length === 0 && b.tongues.every(f => f.alpha === 0) && !b.lantern.scared; })()"""))
-        ok(f"winning gives 35 stars (25 + 10 for a new surah) ({stars(page) - stars_before})", stars(page) == stars_before + 35)
+        nas = sum(len(a["words"]) for a in QURAN["surahs"]["114"]["ayahs"])
+        ok(f"H: an-Nas, new and without a mistake, pays its length in stars, doubled ({stars(page) - stars_before}; {nas} words)",
+           stars(page) == stars_before + 2 * max(5, js_round(nas * 0.6)))
         ok("an-Nas now counts as recited", page.evaluate("window.__game.state.world.recited['114']") == 1)
         ok("land grew twice", page.evaluate("window.__game.state.world.landLevel") == 2)
         page.click("[data-testid=win-close]")
@@ -595,13 +611,14 @@ def main() -> int:
         start_battle(page)
         page.click("[data-testid=surah-112]")
         recite_surah(page, 1000, "Well done")
-        page.wait_for_timeout(2200)
+        page.wait_for_timeout(3600)
         ok("a half-power surah takes the darkness to half and asks for another", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
         won_stars = stars(page)
         page.click("[data-testid=surah-108]")
         recite_surah(page, 1000, "Well done")
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-        ok("the third win pays 35 stars", stars(page) == won_stars + 35)
+        expect = js_round(15 * 0.6) + 2 * max(5, js_round(10 * 0.6))
+        ok(f"H: al-Ikhlas recited before plus al-Kawthar new pay {expect} stars ({stars(page) - won_stars})", stars(page) == won_stars + expect)
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1200)
         won_stars = stars(page)
@@ -720,8 +737,9 @@ def main() -> int:
         ok("no page errors", not errors)
         if errors:
             print("\n".join(errors))
-        touch_run(browser, ok)
-        phone_run(browser, ok)
+        if only != "main":
+            touch_run(browser, ok)
+            phone_run(browser, ok)
         browser.close()
 
     failed = [n for n, c in checks if not c]

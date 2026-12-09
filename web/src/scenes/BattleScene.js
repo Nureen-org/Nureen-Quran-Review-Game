@@ -45,6 +45,8 @@ export class BattleScene extends Phaser.Scene {
     this.stageH = side ? this.scale.height : Math.max(160, panel.height ? panel.top : this.scale.height - PANEL_H);
     const H = this.stageH;
     this.darkness = 100;
+    this.shots = [];
+    this.balls = []; // every ball's flight, for the browser test
 
     // ash ground
     for (let x = 0; x < this.scale.width + 128; x += 128) {
@@ -79,11 +81,13 @@ export class BattleScene extends Phaser.Scene {
     this.placeDarkness(true);
 
     bus.on("battle-hit", this.onHit, this);
+    bus.on("battle-shot", this.onShot, this);
     bus.on("battle-miss", this.onMiss, this);
     bus.on("battle-recording", this.onRecording, this);
     bus.on("battle-won", this.onWon, this);
     this.events.once("shutdown", () => {
       bus.off("battle-hit", this.onHit, this);
+      bus.off("battle-shot", this.onShot, this);
       bus.off("battle-miss", this.onMiss, this);
       bus.off("battle-recording", this.onRecording, this);
       bus.off("battle-won", this.onWon, this);
@@ -185,9 +189,15 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // One ayah said: its balls of light fly and the darkness moves back. shots
+  // keeps every ayah thrown, for the browser test.
+  onShot({ ayah, balls, darkness }) {
+    this.shots.push({ ayah, balls });
+    this.onHit(darkness, balls);
+  }
+
   onHit(darkness, count = 3) {
     // the balls of light leave from Nureen and fly into the fire
-    this.balls = [];
     for (let i = 0; i < count; i++) {
       this.time.delayedCall(i * 160, () => {
         const h = this.lantern.list[0].height * this.lantern.scaleY;
