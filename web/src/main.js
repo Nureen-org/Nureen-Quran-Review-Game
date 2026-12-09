@@ -16,7 +16,7 @@ import { scatterNewLand } from "./logic/scatter.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
-import { TUTORIAL, TUTORIAL_NEXT, TABS, MSG, BATTLE, SOUND } from "./copy.js";
+import { TUTORIAL, TUTORIAL_NEXT, TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
@@ -362,9 +362,23 @@ bus.on("captured", (tint) => {
   }, 2600);
 });
 
+// A battle left before the end waits, darkness, mistakes and all, with its
+// lantern still held; the button says Resume battle and takes her back to it
+// (Bayan, 9 December). It lasts until the page is closed.
+let paused = null;
+let lastSurah = null;
+function showBattleButton() {
+  $("btn-battle").textContent = paused ? BATTLE_BUTTON.resume : BATTLE_BUTTON.start;
+}
+
 function startBattle() {
   state.mode = "battle";
-  battle = newBattle();
+  const back = paused;
+  paused = null;
+  battle = back ? back.battle : newBattle();
+  lastSurah = null;
+  // the battle scene starts from where the darkness and the cracked ground were
+  state.battleStart = { darkness: battle.darkness, mistakes: battle.mistakes };
   // the panel shows first: the battle scene lays out its stage round it
   document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;
@@ -372,16 +386,36 @@ function startBattle() {
   game.scene.sleep("city");
   game.scene.start("battle");
   sound.battle();
-  $("pick-title").textContent = BATTLE.pick;
+  $("pick-title").textContent = battle.earned.length ? BATTLE.pickAgain : BATTLE.pick;
   showDarkness();
-  showSurahList();
+  if (back?.current && battle.run && !battle.run.done && battle.run.surah === back.current.surah) resumeSurah(back.current);
+  else showSurahList();
 }
+
+// Back to the surah she was reciting, from the ayah she got to.
+function resumeSurah(c) {
+  current = { ...c, shotTo: c.from - 1 };
+  $("surah-pick").hidden = true;
+  $("recite").hidden = false;
+  $("recite-surah").textContent = `${c.surah}. ${quran.surahs[String(c.surah)].name_simple}`;
+  showSurah();
+}
+
+// The button in the bar: a held lantern from a battle left part way is taken
+// straight back to it, with no new capture.
+bus.on("resume-battle", () => {
+  sound.quiet();
+  $("btn-battle").hidden = true;
+  startBattle();
+});
 
 function showDarkness() {
   $("dark-bar").style.width = `${battle.darkness}%`;
 }
 
 function showSurahList() {
+  // the surah left part way, so a battle left from the list resumes it
+  if (current) lastSurah = current;
   current = null;
   $("surah-pick").hidden = false;
   $("recite").hidden = true;
@@ -704,6 +738,15 @@ $("btn-win-close").onclick = () => {
 };
 
 function endBattle(wonIt) {
+  if (recorder.recording) {
+    stopFollowing();
+    recorder.stop();
+    sound.silence(false);
+  }
+  const left = current ?? lastSurah;
+  paused = !wonIt && battle ? { battle, current: left && { ...left } } : null;
+  lastSurah = null;
+  showBattleButton();
   game.scene.stop("battle");
   game.scene.wake("city");
   $("battle-panel").hidden = true;
@@ -757,6 +800,7 @@ $("tut-back").onclick = () => {
 };
 
 // ---------- start ----------
+showBattleButton();
 renderInventory();
 showStars();
 if (!state.world.tutorialDone) openTutorial();

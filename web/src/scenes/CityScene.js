@@ -1087,11 +1087,11 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     if (this.captive) {
-      // a lantern is still held from a battle left unfinished
+      // a lantern is still held from a battle left unfinished: straight back to it
       state.mode = "capture";
       state.tool = null;
       bus.emit("tool-changed");
-      bus.emit("captured", this.captive.tint);
+      bus.emit("resume-battle");
       return;
     }
     const free = this.lanterns.filter((l) => !l.captured && !l.inside);

@@ -568,7 +568,44 @@ def dec9_5(browser, ok):
     ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5}
+
+def dec9_7(browser, ok):
+    # 7: leaving a battle part way: the button says Resume battle and takes her back to it as it was
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate(FX_SPY)
+    start_battle(page)
+    page.click("[data-testid=surah-113]")
+    FAKE["stop_after"] = 2
+    recite_surah(page, 1000, "Keep going")
+    page.wait_for_timeout(1500)
+    before = darkness_bar(page)
+    page.click("#btn-other-surah")
+    page.click("#surah-list .leave")
+    page.wait_for_timeout(800)
+    label = page.inner_text("[data-testid=start-battle]")
+    ok(f"7: after leaving a battle part way the button says Resume battle ({label})", label == "Resume battle")
+    page.screenshot(path=SHOTS / "dec9_07_resume_battle.png")
+    sirens = len([f for f in page.evaluate("window.__fxLog") if f[0] == "siren"])
+    page.click("[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=3000)
+    page.wait_for_timeout(600)
+    back = page.evaluate("({ bar: parseFloat(document.getElementById('dark-bar').style.width), scene: window.__game.game.scene.getScene('battle').darkness, title: document.getElementById('pick-title').textContent, sirens: window.__fxLog.filter(f => f[0] === 'siren').length })")
+    ok(f"7: Resume battle goes straight back, with no new capture or siren, the darkness where she left it ({before} then {back})",
+       abs(back["bar"] - before) < 0.5 and abs(back["scene"] - before) < 0.5 and back["sirens"] == sirens)
+    rec = page.inner_text("[data-testid=record]")
+    ok(f"7: she is back at al-Falaq, to go on from ayah 3 ({rec}, {page.inner_text('#recite-surah')})", rec == "Recite from ayah 3" and page.inner_text("#recite-surah").startswith("113."))
+    page.screenshot(path=SHOTS / "dec9_07_resumed.png")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(800)
+    ok(f"7: once the battle is won the button says Start battle again ({page.inner_text('[data-testid=start-battle]')})", page.inner_text("[data-testid=start-battle]") == "Start battle")
+    ok(f"7: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5, "7": dec9_7}
 
 
 def dec9_run(browser, ok):

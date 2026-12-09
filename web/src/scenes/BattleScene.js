@@ -52,7 +52,9 @@ export class BattleScene extends Phaser.Scene {
     this.stageW = width;
     this.stageH = side ? sh : Math.max(160, panel.height ? panel.top : sh - PANEL_H);
     const H = this.stageH;
-    this.darkness = 100;
+    // a battle resumed starts where it was left (main.js sets battleStart)
+    const start = state.battleStart || {};
+    this.darkness = start.darkness ?? 100;
     this.shots = [];
     this.balls = []; // every ball's flight, for the browser test
     if (!this.textures.exists("ball_glow")) {
@@ -79,7 +81,8 @@ export class BattleScene extends Phaser.Scene {
     this.lanternY = H * 0.72;
     this.buff = this.add.sprite(this.lanternX, this.lanternY + 30, "buff_1").setOrigin(0.5, 1).setScale(Math.min(1.1, H / 330)).setVisible(false).setDepth(2);
     this.crack = this.add.sprite(this.lanternX, this.lanternY + 10, "crack_1").setScale(0.9).setAlpha(0.95).setVisible(false).setDepth(1);
-    this.crackFrame = 0; // how much of the ground is broken, in frames of the crack animation
+    this.crackFrame = Math.min(CRACK_FRAMES, start.mistakes || 0); // how much of the ground is broken, in frames of the crack animation
+    if (this.crackFrame) this.crack.setTexture(`crack_${this.crackFrame}`).setVisible(true);
 
     this.lantern = makeLantern(this, this.lanternX, this.lanternY, { tint: state.captive ?? 0xffffff, height: Math.min(210, H * 0.55) });
     this.lantern.setDepth(5);

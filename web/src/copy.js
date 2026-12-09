@@ -83,3 +83,6 @@ export const BATTLE = {
 };
 
 export const SOUND = { on: "Sound on", off: "Sound off" };
+
+// The battle button in the bar: Resume battle while a battle left part way waits.
+export const BATTLE_BUTTON = { start: "Start battle", resume: "Resume battle" };
