@@ -95,12 +95,33 @@ function showStars() {
 let tab = "buildings";
 const CARRY_ON_STARS = 10;
 
+// A line that explains something shows only the first time (Bayan, 9
+// December), remembered in the browser apart from the saved world. Picking an
+// item says nothing: carrying it explains itself.
+const SEEN_KEY = "lantern-game-seen";
+const seen = (() => {
+  try {
+    return new Set(JSON.parse(window.localStorage.getItem(SEEN_KEY)) || []);
+  } catch {
+    return new Set();
+  }
+})();
+function firstTime(what) {
+  if (seen.has(what)) return false;
+  seen.add(what);
+  try {
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+  } catch {
+    // private browsing: shown again next time
+  }
+  return true;
+}
+
 function setTool(tool) {
   state.tool = tool;
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
-  if (tool?.type === "shovel") toast("shovelOn");
-  else if (tool?.type === "place") toast(MSG.placeOn(ITEMS[tool.kind].name));
-  else if (tool?.type === "move") toast(MSG.moveOn(ITEMS[tool.kind].name));
+  if (tool?.type === "shovel" && firstTime("shovel")) toast("shovelOn");
+  else if (tool?.type === "move" && firstTime("move")) toast(MSG.moveOn(ITEMS[tool.kind].name));
 }
 
 function itemImage(it) {
@@ -509,7 +530,7 @@ function showSurah() {
   }
   showRecordButton();
   showHint();
-  $("recite-status").textContent = BATTLE.popup;
+  $("recite-status").textContent = firstTime("popup") ? BATTLE.popup : "";
 }
 
 function showRecordButton() {
@@ -609,7 +630,7 @@ async function onRecord() {
     bus.emit("battle-recording", true);
     $("btn-record").textContent = BATTLE.stop;
     $("btn-record").classList.add("live");
-    $("recite-status").textContent = BATTLE.recording;
+    $("recite-status").textContent = firstTime("recording") ? BATTLE.recording : BATTLE.listening;
     // a new try starts from blanks again; words opened with Hint stay open
     blankWords();
     startFollowing();

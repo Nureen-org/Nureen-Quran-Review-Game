@@ -35,6 +35,7 @@ export const TUTORIAL_NEXT = "Next";
 
 export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };
 
+// shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
   noStars: "Not enough stars yet. Win a battle to earn more.",
   dark: "The darkness covers that land. Win a battle to free it.",
@@ -42,7 +43,6 @@ export const MSG = {
   nothingToDig: "Nothing to dig up there.",
   refund: (n) => `You gained ${n} ${n === 1 ? "star" : "stars"}.`,
   shovelOn: "Shovel: tap a thing to take it away. Tap the shovel again, or press Esc, to stop.",
-  placeOn: (name) => `Move the ${name.toLowerCase()} where you want it, then tap it to put it down. Tap it in the bar again, or press Esc, to stop.`,
   moveOn: (name) => `Move the ${name.toLowerCase()} to a new spot, then tap it to put it down. Undo or Esc leaves it where it was.`,
   undone: "Undone.",
   undoTaken: "That cannot be undone now: something is in the way.",
@@ -65,6 +65,7 @@ export const BATTLE = {
   recordFrom: (n) => `Recite from ayah ${n}`,
   stop: "Stop and check",
   recording: "Listening... recite the whole surah, then press Stop and check.",
+  listening: "Listening...",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
   rightWithMistakes: (n) =>
