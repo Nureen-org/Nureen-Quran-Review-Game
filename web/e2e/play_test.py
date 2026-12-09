@@ -828,7 +828,29 @@ def eve9_2(browser, ok):
         ctx.close()
 
 
-EVE9 = {"1": eve9_1, "2": eve9_2}
+
+# The shovel file before 9 December evening, as ffmpeg decodes it: peak and RMS level.
+OLD_SHOVEL = {"peak": 0.2074, "rms": 0.02738}
+
+
+def eve9_7(browser, ok):
+    # 7: the shovel 130% as loud, with no clipping: the gain is in the file, as an iPhone ignores a page's volume
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    level = page.evaluate("""(async () => { const buf = await (await fetch('/assets/sounds/shovel.mp3')).arrayBuffer();
+      const ac = new OfflineAudioContext(1, 24000, 24000); const a = (await ac.decodeAudioData(buf)).getChannelData(0);
+      let peak = 0, sum = 0; for (const v of a) { peak = Math.max(peak, Math.abs(v)); sum += v * v; } return { peak, rms: Math.sqrt(sum / a.length) }; })()""")
+    page.evaluate("""(() => { window.__vols = []; const s = window.__game.sound, e = s.effect.bind(s); s.effect = (n, v) => { window.__vols.push([n, v]); return e(n, v); }; })()""")
+    page.click("[data-testid=shovel]")
+    vols = page.evaluate("window.__vols")
+    ratio = level["rms"] / OLD_SHOVEL["rms"]
+    ok(f"7: the shovel sound is 1.3 times as loud as before, with no clipping (level {ratio:.2f} times, peak {level['peak']:.3f}, played at {vols})",
+       1.22 <= ratio <= 1.4 and level["peak"] < 0.9 and vols == [["shovel", 0.8]])
+    ok(f"7: no page errors {errors}", not errors)
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "2": eve9_2, "7": eve9_7}
 
 
 def eve9_run(browser, ok):
