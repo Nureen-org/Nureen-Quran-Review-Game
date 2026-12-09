@@ -10,7 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
-import { DARKNESS } from "../logic/darkness.js";
+import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
 
 const W = COLS * CELL;
@@ -72,6 +72,10 @@ const SIREN_LEAD_MS = 1500;
 const GRAB_MS = 1150;
 // An early siren for a lantern who then turned away stops after this long.
 const SIREN_GIVE_UP_MS = 6000;
+// After 7 minutes with no battle a tendril of darkness reaches over any wall
+// for the lantern nearest it (Bayan, 9 December late evening); it takes this
+// long to reach her.
+const TENDRIL_MS = 1200;
 // The campfire's flame (Bayan, 9 December evening): a little see-through, one
 // pixel to the right at the bar's size (a fiftieth of the campfire's height)
 // and lower by a fifth of the campfire's height than it was.
@@ -144,6 +148,8 @@ export class CityScene extends Phaser.Scene {
     // in a battle and runs faster when the browser test raises time.timeScale.
     this.playMs = 0;
     this.catchAfter = DARKNESS.QUIET_S * 1000;
+    // Play since the last battle, for the 7 minutes at most with no battle.
+    this.battleClock = newBattleClock();
     this.scheduleCapture();
 
     bus.on("world-changed", this.onWorldChanged, this);
@@ -1116,7 +1122,13 @@ export class CityScene extends Phaser.Scene {
   }
 
   update(time, delta) {
-    if (state.mode === "city") this.playMs += delta * this.time.timeScale;
+    // play time runs only in the town and while the page is in view (a hidden
+    // tab stops the frames anyway; this holds where a browser keeps them going)
+    if (state.mode === "city" && !document.hidden) {
+      this.playMs += delta * this.time.timeScale;
+      tickClock(this.battleClock, delta * this.time.timeScale);
+      this.forceIfDue();
+    }
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
@@ -1170,6 +1182,62 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     this.startCapture(l, true);
+  }
+
+  // Seven minutes of play with no battle (Bayan, 9 December late evening): the
+  // darkness reaches over any wall for the lantern nearest it. A battle left
+  // part way is taken up again instead. Checked every frame, so a moment when
+  // it cannot go (a warning running, every lantern inside) only puts it off.
+  forceIfDue() {
+    if (this.calm || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock)) return;
+    if (this.captive) return this.startCapture(null);
+    const l = nearestToDark(this.lanterns, (x) => this.darkDistance(x));
+    if (!l) return;
+    l.reached = true;
+    this.startCapture(l);
+  }
+
+  // The tendril: a strand of dark flame that grows from the nearest point of
+  // the darkness to her over TENDRIL_MS, with small flames along it, then
+  // `done`. It goes when she has gone.
+  reachTendril(l, done) {
+    const [dx, dy] = nearestDarkPoint(state.world.landLevel, l.x / CELL, l.y / CELL) ?? [l.x / CELL, l.y / CELL];
+    const sx = dx * CELL, sy = dy * CELL;
+    const g = this.add.graphics().setDepth(9400);
+    const tongues = [0.25, 0.5, 0.75].map((u, k) =>
+      this.add.sprite(sx, sy, "flame10_1").setOrigin(0.5, 0.9).setScale((CELL * 0.5) / FLAME_TEX).setDepth(9401).setVisible(false).play({ key: k % 2 ? "flame_idle_a" : "flame_idle_b", startFrame: k * 2 }),
+    );
+    const tendril = { g, tongues, grow: 0 };
+    this.tendril = tendril;
+    const draw = () => {
+      const ex = l.x, ey = l.y - CELL * 0.3;
+      const len = Math.hypot(ex - sx, ey - sy) || 1;
+      const nx = -(ey - sy) / len, ny = (ex - sx) / len;
+      const pts = [];
+      for (let j = 0; j <= 40; j++) {
+        const u = (j / 40) * tendril.grow;
+        const wave = Math.sin(u * Math.PI * 4 - this.time.now / 160) * CELL * 0.12 * Math.sin(Math.PI * Math.min(1, u));
+        pts.push({ x: sx + (ex - sx) * u + nx * wave, y: sy + (ey - sy) * u + ny * wave });
+      }
+      g.clear();
+      for (const [col, wd] of [[0x0d0714, CELL * 0.22], [0x2c1940, CELL * 0.12], [0x5b3a78, CELL * 0.04]]) {
+        g.lineStyle(wd, col, 1);
+        g.strokePoints(pts, false);
+      }
+      tongues.forEach((f, k) => {
+        const p = pts[Math.round([0.25, 0.5, 0.75][k] * 40)];
+        f.setPosition(p.x, p.y).setVisible([0.25, 0.5, 0.75][k] <= tendril.grow);
+      });
+    };
+    this.events.on("update", draw);
+    tendril.remove = () => {
+      this.events.off("update", draw);
+      g.destroy();
+      tongues.forEach((f) => f.destroy());
+      if (this.tendril === tendril) this.tendril = null;
+    };
+    this.tweens.add({ targets: tendril, grow: 1, duration: TENDRIL_MS, ease: "Sine.easeOut", onComplete: done });
+    return tendril;
   }
 
   // At a random time one lantern strays: she walks to the nearest edge cell she
@@ -1250,13 +1318,17 @@ export class CityScene extends Phaser.Scene {
     state.tool = null;
     bus.emit("tool-changed");
     bus.emit("capture-begun");
+    battleHappened(this.battleClock);
     this.siren = null;
     const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
+    const reached = Boolean(l.reached);
+    for (const x of this.lanterns) x.reached = false;
     l.captured = true;
     this.stopWalk(l);
-    // already at the fire she is grabbed where she stands; otherwise she walks
-    // round any water to the nearest dry cell on the edge she can reach
-    const route = this.darkDistance(l) < CATCH_DIST ? null : this.routeToEdge(l);
+    // already at the fire she is grabbed where she stands, and so is one the
+    // darkness reaches for after 7 minutes; otherwise she walks round any
+    // water to the nearest dry cell on the edge she can reach
+    const route = reached || this.darkDistance(l) < CATCH_DIST ? null : this.routeToEdge(l);
     const pts = route ? route.pts : [[l.x / CELL, l.y / CELL]];
     const [tx, ty] = pts.at(-1).map((v) => v * CELL);
     let length = 0;
@@ -1268,7 +1340,12 @@ export class CityScene extends Phaser.Scene {
     // or at once if she is already at the fire; one already ringing goes on
     const sirenMs = Math.max(0, (length / speed) * 1000 + GRAB_MS - SIREN_LEAD_MS);
     this.time.delayedCall(sirenMs, () => bus.emit("siren-early"));
-    this.walkRoute(l, pts, {
+    if (reached) {
+      bus.emit("toast", "reached");
+      this.forced = (this.forced ?? 0) + 1; // for the browser test
+    }
+    const walk = (opts) => (reached ? this.reachTendril(l, () => this.walkRoute(l, pts, opts)) : this.walkRoute(l, pts, opts));
+    walk({
       speed,
       done: () => {
         l.setScared(true);
@@ -1283,6 +1360,7 @@ export class CityScene extends Phaser.Scene {
             duration: 500,
             onComplete: () => {
               grab.destroy();
+              this.tendril?.remove();
               l.setVisible(false);
               bus.emit("captured", l.tint);
             },
@@ -1298,6 +1376,8 @@ export class CityScene extends Phaser.Scene {
   // if the battle were won, so the town plays on with no battle.
   countCapture(chosen) {
     (this.caught ??= []).push(Math.round(this.playMs));
+    battleHappened(this.battleClock);
+    for (const x of this.lanterns) x.reached = false;
     const l = chosen && !chosen.captured ? chosen : null;
     if (l) {
       this.stopWalk(l);
@@ -1331,6 +1411,7 @@ export class CityScene extends Phaser.Scene {
     // in a battle and runs faster when the browser test raises time.timeScale.
     this.playMs = 0;
     this.catchAfter = DARKNESS.QUIET_S * 1000;
+    battleHappened(this.battleClock);
     this.scheduleCapture();
   }
 }
