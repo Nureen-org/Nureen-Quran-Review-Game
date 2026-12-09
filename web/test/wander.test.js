@@ -175,6 +175,70 @@ test("buildings block walking; each has a door on its front row with a cell in f
     }
   }
   // a lantern can walk from the open sand to the front of the door, but not into the house
-  const path = findPath(w, [o.c0 + 5, o.r0 + 11], d.front, blockedCells(w));
+  const path = findPath(w, [o.c0 + 13, o.r0 + 10], d.front, blockedCells(w));
   assert.ok(path && path.every(([c, r]) => !cells.has(key(c, r))));
+});
+
+test("G: trees, rocks and props block walking on the row they stand on, pools and buildings on all their cells; paths not at all", async () => {
+  const { blockedCells } = await import("../src/logic/wander.js");
+  const w = newWorld();
+  const o = openRect(0);
+  w.items.push({ id: 900, kind: "path", col: o.c0 + 12, row: o.r0 + 9 }, { id: 901, kind: "jar1", col: o.c0 + 13, row: o.r0 + 9 });
+  const blocked = blockedCells(w);
+  for (const it of w.items) {
+    const def = ITEMS[it.kind];
+    for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) {
+      const base = def.water || def.door !== undefined || dr === def.h - 1;
+      assert.equal(blocked.has(key(it.col + dc, it.row + dr)), !def.flat && base, `${it.kind} at ${it.col + dc},${it.row + dr}`);
+    }
+  }
+});
+
+test("G: a smoothed route never leaves the cells of the route it rounds", async () => {
+  const { smoothRoute, blockedCells } = await import("../src/logic/wander.js");
+  const w = newWorld();
+  const blocked = blockedCells(w);
+  const rand = rng(7);
+  const free = openCells(0).filter(([c, r]) => !blocked.has(key(c, r)));
+  let routes = 0;
+  for (let n = 0; n < 300; n++) {
+    const a = free[Math.floor(rand() * free.length)], b = free[Math.floor(rand() * free.length)];
+    const path = findPath(w, a, b, blocked);
+    if (!path || path.length < 4) continue;
+    routes += 1;
+    const pts = smoothRoute(routePoints(path, [a[0] + 0.5, a[1] + 0.65], [b[0] + 0.5, b[1] + 0.65]));
+    for (let i = 1; i < pts.length; i++) {
+      // every few hundredths of a cell along each piece, the point is on a cell of the route or on its edge
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      for (let k = 0; k <= 10; k++) {
+        const x = x0 + ((x1 - x0) * k) / 10, y = y0 + ((y1 - y0) * k) / 10;
+        // on a cell of the route, or on one of the cells a diagonal step passes beside, which are free too
+        const cell = key(Math.floor(x), Math.floor(y));
+        assert.ok(!blocked.has(cell) && walkable(w, Math.floor(x), Math.floor(y), blocked), `route ${a} to ${b}: ${x.toFixed(3)},${y.toFixed(3)} is on a blocked cell`);
+        assert.ok(path.some(([c, r]) => Math.abs(c + 0.5 - x) <= 1 && Math.abs(r + 0.5 - y) <= 1), "close to the route");
+      }
+    }
+  }
+  assert.ok(routes > 100, `${routes} routes tried`);
+});
+
+test("G: in the starting town nearly every free cell can reach every other", async () => {
+  const { blockedCells } = await import("../src/logic/wander.js");
+  const w = newWorld();
+  const blocked = blockedCells(w);
+  const free = openCells(0).filter(([c, r]) => !blocked.has(key(c, r)));
+  const o = openRect(0);
+  const start = free.find(([c, r]) => c === o.c0 + 12 && r === o.r0 + 9) ?? free[0];
+  const reach = reachable(w, start, blocked);
+  assert.ok(reach.length >= free.length * 0.85, `${reach.length} of ${free.length} free cells reachable`);
+});
+
+test("G: a lantern stops clear of the sides of her cell that touch something standing", async () => {
+  const { stopSpot } = await import("../src/logic/wander.js");
+  const blocked = new Set([key(4, 5), key(6, 5), key(5, 6)]);
+  const rand = rng(3);
+  for (let n = 0; n < 200; n++) {
+    const [x, y] = stopSpot(5, 5, blocked, rand);
+    assert.ok(x >= 5.4 && x <= 5.6 && y >= 5.55 && y <= 5.7, `${x},${y}`);
+  }
 });

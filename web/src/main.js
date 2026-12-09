@@ -9,6 +9,7 @@ import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
+import { blockedCells, doorOf } from "./logic/wander.js";
 import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
@@ -691,6 +692,8 @@ window.__game = {
   camera: () => game.scene.getScene("city").cameras.main,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
+  blockedCells: () => [...blockedCells(state.world)],
+  doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
   // centre of a grid cell on screen, for clicking on the map
   cellToScreen(c, r) {

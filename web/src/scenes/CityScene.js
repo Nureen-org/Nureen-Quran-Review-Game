@@ -10,7 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
-import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot } from "../logic/wander.js";
 
 const W = COLS * CELL;
 
@@ -84,8 +84,20 @@ export class CityScene extends Phaser.Scene {
     this.ghostBox = this.add.graphics().setDepth(8999);
 
     const unsafe = unsafeCells(state.world.landLevel, WALK_GAP);
-    const safe = this.freeCells().filter(([c, r]) => !unsafe.has(`${c},${r}`));
-    const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : this.freeCells());
+    // start somewhere with room to walk, never shut in by trees and rocks
+    const blocked = new Set([...blockedCells(state.world), ...unsafe]);
+    const roomy = new Map();
+    const room = ([c, r]) => {
+      const k = `${c},${r}`;
+      if (!roomy.has(k)) {
+        const area = reachable(state.world, [c, r], blocked);
+        for (const [ac, ar] of area) roomy.set(`${ac},${ar}`, area.length);
+      }
+      return roomy.get(k) ?? 0;
+    };
+    const free = this.freeCells().filter(([c, r]) => !unsafe.has(`${c},${r}`) && !blocked.has(`${c},${r}`));
+    const safe = free.filter((cell) => room(cell) >= 10);
+    const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : free.length ? free : this.freeCells());
     this.lanterns = LANTERN_TINTS.map((tint, i) => {
       const [c, r] = spots[i % spots.length];
       const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H });
@@ -659,28 +671,44 @@ export class CityScene extends Phaser.Scene {
     l.waitTimer = null;
   }
 
-  // Walk through points given in cell units, one tween a leg, then call done.
-  // speed is world pixels a second; delay is a pause before the first leg.
+  // Glide through points given in cell units, then call done. The corners are
+  // rounded (smoothRoute) and the whole route is one tween, easing in at the
+  // start and out at the end. speed is world
+  // pixels a second; delay is a pause before she sets off.
   walkRoute(l, pts, { speed, delay = 0, done }) {
-    const legs = pts.slice(1).map(([x, y]) => [x * CELL, y * CELL]);
-    const step = (i) => {
-      if (!l.active) return;
-      if (i >= legs.length) return done();
-      const [tx, ty] = legs[i];
-      const dist = Phaser.Math.Distance.Between(l.x, l.y, tx, ty);
-      const ease = legs.length === 1 ? "Sine.easeInOut" : i === 0 ? "Sine.easeIn" : i === legs.length - 1 ? "Sine.easeOut" : "Linear";
-      l.walk = this.tweens.add({
-        targets: l,
-        x: tx,
-        y: ty,
-        duration: Math.max(1, (dist / speed) * 1000),
-        ease,
-        delay: i === 0 ? delay : 0,
-        onUpdate: () => l.setDepth(10 + l.y),
-        onComplete: () => step(i + 1),
-      });
-    };
-    step(0);
+    const route = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
+    // distance along the route, in world pixels
+    const at = [0];
+    for (let i = 1; i < route.length; i++) {
+      const [ax, ay] = route[i - 1], [bx, by] = route[i];
+      at.push(at[i - 1] + Math.hypot(bx - ax, by - ay) * CELL);
+    }
+    const total = at.at(-1);
+    const prog = { t: 0 };
+    let i = 1;
+    l.walk = this.tweens.add({
+      targets: prog,
+      t: total,
+      duration: Math.max(1, (total / speed) * 1000),
+      ease: total > 3 * CELL ? "Quad.easeInOut" : "Sine.easeInOut",
+      delay,
+      onUpdate: () => {
+        if (!l.active) return;
+        while (i < at.length - 1 && at[i] < prog.t) i += 1;
+        while (i > 1 && at[i - 1] > prog.t) i -= 1;
+        const span = at[i] - at[i - 1];
+        const k = span > 0 ? Phaser.Math.Clamp((prog.t - at[i - 1]) / span, 0, 1) : 1;
+        const [ax, ay] = route[i - 1], [bx, by] = route[i];
+        l.setPosition((ax + (bx - ax) * k) * CELL, (ay + (by - ay) * k) * CELL);
+        l.setDepth(10 + l.y);
+      },
+      onComplete: () => {
+        if (!l.active) return;
+        const [ex, ey] = route.at(-1);
+        l.setPosition(ex * CELL, ey * CELL).setDepth(10 + ey * CELL);
+        done();
+      },
+    });
   }
 
   // A lantern picks a free cell it can reach and walks there round any water
@@ -723,7 +751,7 @@ export class CityScene extends Phaser.Scene {
     }
     const [c, r] = pick[Math.floor(Math.random() * pick.length)];
     const path = findPath(world, here, [c, r], graph);
-    const end = [c + 0.2 + Math.random() * 0.6, r + 0.5 + Math.random() * 0.4];
+    const end = stopSpot(c, r, graph);
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
   }

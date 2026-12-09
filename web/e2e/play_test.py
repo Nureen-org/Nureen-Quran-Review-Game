@@ -154,6 +154,31 @@ WALL_WATCH = """() => {
   });
 }"""
 
+# G: every lantern on every frame, and the line it walked since the last frame,
+# against the cells something stands on (the whole of a pool or a building, the
+# bottom row of a tree, rock or prop). The one cell let through is a building's
+# door cell, where a lantern goes in.
+STAND_WATCH = """() => {
+  const scene = window.__game.city();
+  const w = window.__stand = { frames: 0, bad: [], on: true, last: new Map() };
+  scene.events.on('postupdate', () => {
+    if (!w.on || !scene.sys.isActive()) return;
+    const blocked = new Set(window.__game.blockedCells()), doors = new Set(window.__game.doors());
+    w.frames++;
+    scene.lanterns.forEach((l, i) => {
+      if (!l.visible || l.alpha === 0 || l.captured) { w.last.delete(l); return; }
+      const prev = w.last.get(l), pts = [[l.x, l.y]];
+      const step = prev ? Math.hypot(l.x - prev[0], l.y - prev[1]) : 0;
+      if (prev && step < 64) for (let k = 1; k * 4 < step; k++) pts.push([prev[0] + (l.x - prev[0]) * k * 4 / step, prev[1] + (l.y - prev[1]) * k * 4 / step]);
+      for (const [x, y] of pts) {
+        const c = Math.floor(x / 64) + ',' + Math.floor(y / 64);
+        if (blocked.has(c) && !doors.has(c) && w.bad.length < 20) w.bad.push(i + '@' + c);
+      }
+      w.last.set(l, [l.x, l.y]);
+    });
+  });
+}"""
+
 WATER_REPORT = "(() => { const w = window.__wet; return { frames: w.frames, wet: w.wet, cells: w.cells.size, maxStep: w.maxStep }; })()"
 
 
@@ -274,6 +299,7 @@ def main() -> int:
         zoom = page.evaluate("window.__game.camera().zoom")
         ok(f"the view is zoomed in about twice as far as before ({zoom:.2f})", zoom >= 1.8 * OLD_ZOOM)
         page.evaluate(WATER_WATCH)
+        page.evaluate(STAND_WATCH)
         ok("pools lie at ground level, under every lantern",
            page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
              const pools = [...s.itemSprites.entries()].filter(([id]) => window.__game.state.world.items.find(i => i.id === id).kind.startsWith('water'));
@@ -286,6 +312,10 @@ def main() -> int:
         ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 150 and not wet["wet"])
         ok(f"wandering fast: the lanterns walked through many cells, under a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
            wet["cells"] > 25 and wet["maxStep"] < 64)
+        stand = page.evaluate("({ frames: window.__stand.frames, bad: window.__stand.bad })")
+        ok(f"G: wandering fast, no lantern stood on or walked through a tree, rock, pool or building on any frame ({stand})",
+           stand["frames"] > 150 and not stand["bad"])
+        page.evaluate("window.__stand.on = false")
         rates = page.evaluate("""(() => { const s = window.__game.city();
           return { a: s.anims.get('flame_idle_a').frameRate, b: s.anims.get('flame_idle_b').frameRate, grab: s.anims.get('flame_grab').frameRate,
                    ms: s.flames[0].anims.msPerFrame }; })()""")
@@ -1125,6 +1155,27 @@ def touch_run(browser, ok):
     page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items = w.items.filter(i => i.id !== {house['id']}); window.__game.bus.emit('world-changed'); }})()""")
     page.wait_for_timeout(500)
     ok("a house taken away with a lantern inside lets her out", page.evaluate("window.__visitor.visible && !window.__visitor.inside"))
+    # G: a crowded town of props, palms and tents; the lanterns glide round every one of them
+    page.evaluate("""(() => { const g = window.__game, w = g.state.world, s = g.city();
+      const kinds = ['jar1', 'jar2', 'campfire', 'well', 'tree1', 'tree3', 'tent', 'cactus2', 'rock1', 'cliff5'];
+      const near = (c, r) => s.lanterns.some(l => Math.abs(l.x / 64 - c - 0.5) < 2.5 && Math.abs(l.y / 64 - r - 0.5) < 2.5);
+      let k = 0;
+      for (let r = 4; r < 24; r += 2) for (let c = 4; c < 36; c += 3) {
+        const kind = kinds[k % kinds.length];
+        if (g.placeProblem(kind, c, r) === null && w.stars >= 0 && !near(c, r) && (k++ % 2 === 0)) w.items.push({ id: w.nextId++, kind, col: c, row: r });
+      }
+      g.bus.emit('world-changed'); s.walkSpeed = 10; })()""")
+    page.wait_for_timeout(1500)
+    page.evaluate(STAND_WATCH)
+    page.wait_for_timeout(9000)
+    page.evaluate("window.__game.city().walkSpeed = 1")
+    page.evaluate("window.__game.city().fitView()")
+    page.wait_for_timeout(300)
+    page.screenshot(path=SHOTS / "g_crowded_town.png")
+    stand = page.evaluate("({ frames: window.__stand.frames, bad: window.__stand.bad, moved: window.__game.city().lanterns.length })")
+    ok(f"G: in a crowded town no lantern stood on or walked through a prop, palm, rock or tent on any frame ({stand})",
+       stand["frames"] > 150 and not stand["bad"])
+    page.evaluate("window.__stand.on = false")
     page.evaluate("window.__game.city().walkSpeed = 1")
     ok(f"touch: no page errors {errors}", not errors)
     ctx.close()

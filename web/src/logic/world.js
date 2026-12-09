@@ -17,12 +17,10 @@ export const START_TOWN = [
   ["tree1", 1, 3], ["tree2", 4, 2], ["tree3", 7, 3], ["tree1", 1, 6],
   ["tree3", 4, 7], ["tree2", 10, 5], ["tree3", 7, 8],
   ["cactus3", 6, 2], ["rock4", 3, 7], ["rock4", 7, 5], ["rock3", 10, 8],
-  // a palm on its own, further out where the palms thin
-  ["tree3", 12, 6],
   // the third pool, smaller, with two palms
-  ["water1", 11, 1], ["tree2", 9, 1], ["tree3", 14, 2], ["rock4", 12, 3],
+  ["water1", 11, 1], ["tree2", 9, 1], ["tree3", 14, 2],
   // rocks and a sand hill to the south west
-  ["cliff5", 2, 9], ["rock1", 4, 10], ["rock3", 5, 9], ["rock2", 1, 8], ["rock4", 6, 11],
+  ["cliff5", 2, 9], ["rock1", 4, 10], ["rock2", 1, 8], ["rock4", 6, 11],
   // cacti in loose groups away from the water
   ["cactus2", 3, 0], ["cactus1", 2, 1], ["cactus3", 6, 0],
   ["cactus1", 14, 5], ["cactus3", 15, 4], ["cactus2", 13, 4],

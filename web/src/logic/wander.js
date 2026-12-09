@@ -1,5 +1,6 @@
-// Where a lantern may walk, and the route it takes. Pools are blocked cells, so
-// a lantern goes round the water and never across it. Pure functions over the
+// Where a lantern may walk, and the route it takes. Everything standing is a
+// blocked cell, so a lantern goes round pools, trees, rocks and buildings and
+// never across them, and she prefers a path when there is one. Pure functions over the
 // world object; positions are cells [col, row], or world points in cell units.
 
 import { ITEMS } from "./catalogue.js";
@@ -60,11 +61,43 @@ export function reachable(world, from, water = waterCells(world)) {
   return [...search(world, water, from).keys()].map((k) => k.split(",").map(Number));
 }
 
-/** The shortest route from one cell to another as a list of cells, both ends included; null if there is none. */
-export function findPath(world, from, to, water = waterCells(world)) {
+// A step onto a path cell costs this much of a step onto sand, so a lantern
+// takes the path when there is one going her way (Bayan, 9 December).
+export const PATH_COST = 0.4;
+
+/**
+ * The cheapest route from one cell to another as a list of cells, both ends
+ * included; null if there is none. A diagonal step costs its length, and a
+ * step onto one of the `paths` cells (a Set of "col,row") costs less.
+ */
+export function findPath(world, from, to, water = waterCells(world), paths = null) {
   if (!walkable(world, ...from, water) || !walkable(world, ...to, water)) return null;
-  const came = search(world, water, from);
-  if (!came.has(key(...to))) return null;
+  const goal = key(...to);
+  const cost = new Map([[key(...from), 0]]);
+  const came = new Map([[key(...from), null]]);
+  const done = new Set();
+  // the maps are small (a few hundred cells), so a plain scan for the cheapest open cell is enough
+  const open = new Map([[key(...from), from]]);
+  while (open.size) {
+    let bestK = null, best = Infinity;
+    for (const k of open.keys()) if (cost.get(k) < best) { best = cost.get(k); bestK = k; }
+    const at = open.get(bestK);
+    open.delete(bestK);
+    done.add(bestK);
+    if (bestK === goal) break;
+    for (const n of neighbours(world, water, ...at)) {
+      const k = key(...n);
+      if (done.has(k)) continue;
+      const step = (n[0] !== at[0] && n[1] !== at[1] ? Math.SQRT2 : 1) * (paths && paths.has(k) ? PATH_COST : 1);
+      const c = best + step;
+      if (c < (cost.get(k) ?? Infinity)) {
+        cost.set(k, c);
+        came.set(k, at);
+        open.set(k, n);
+      }
+    }
+  }
+  if (!came.has(goal)) return null;
   const path = [];
   for (let at = to; at; at = came.get(key(...at))) path.push(at);
   return path.reverse();
@@ -96,7 +129,9 @@ export function edgeCells(world, water = waterCells(world)) {
  * Each leg stays inside the two cells it joins, or the four cells of a
  * diagonal step, so no point on the way is on water.
  */
-export function routePoints(path, start, end, inCell = [0.5, 0.7]) {
+export const IN_CELL = [0.5, 0.65];
+
+export function routePoints(path, start, end, inCell = IN_CELL) {
   const pts = [start];
   for (let i = 1; i < path.length - 1; i++) pts.push([path[i][0] + inCell[0], path[i][1] + inCell[1]]);
   pts.push(end);
@@ -135,6 +170,59 @@ export function unsafeCells(level, gap = 1) {
   return out;
 }
 
+/**
+ * The route made smooth: each corner between two cells of the route is rounded
+ * with a curve from the middle of the leg before it to the middle of the leg
+ * after it. Both middles lie on the edge of the corner's own cell (every point
+ * inside the route sits at the same spot in its cell), so the curve never leaves
+ * that cell and never touches anything the route goes round. Corners next to
+ * the first and last point are left sharp, as those points can be anywhere in
+ * their cells. Returns the points to walk through, in cell units.
+ */
+export function smoothRoute(pts, steps = 6) {
+  if (pts.length < 4) return pts.map((p) => [...p]);
+  const out = [[...pts[0]], [...pts[1]]];
+  for (let i = 2; i < pts.length - 2; i++) {
+    const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
+    const a = [(px + cx) / 2, (py + cy) / 2], b = [(cx + nx) / 2, (cy + ny) / 2];
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, u = 1 - t;
+      out.push([u * u * a[0] + 2 * u * t * cx + t * t * b[0], u * u * a[1] + 2 * u * t * cy + t * t * b[1]]);
+    }
+  }
+  out.push([...pts.at(-2)], [...pts.at(-1)]);
+  return out;
+}
+
+/**
+ * Where in a cell a lantern stops: somewhere in the lower middle, kept clear of
+ * the sides that touch something she may not walk on, so she never stands
+ * pressed against a tree or a wall. `rand` gives numbers from 0 to 1.
+ */
+export function stopSpot(c, r, blocked, rand = Math.random) {
+  const free = (dc, dr) => !blocked.has(key(c + dc, r + dr));
+  const x0 = free(-1, 0) ? 0.25 : 0.4, x1 = free(1, 0) ? 0.75 : 0.6;
+  const y1 = free(0, 1) ? 0.85 : 0.7;
+  return [c + x0 + rand() * (x1 - x0), r + 0.55 + rand() * (y1 - 0.55)];
+}
+
+/**
+ * The cells a standing thing stands on, as "col,row" keys. A pool or a
+ * building covers its whole footprint. A tree, a rock or a prop stands on the
+ * bottom row of its footprint, where its trunk or base is drawn; the row above
+ * holds only its top, which a lantern walks behind.
+ */
+export function standingCells(world) {
+  const out = new Set();
+  for (const it of world.items) {
+    const def = ITEMS[it.kind];
+    if (!def || def.flat) continue;
+    const top = def.water || def.door !== undefined ? 0 : def.h - 1;
+    for (let dc = 0; dc < def.w; dc++) for (let dr = top; dr < def.h; dr++) out.add(key(it.col + dc, it.row + dr));
+  }
+  return out;
+}
+
 /** Every cell under a building, as "col,row" keys: lanterns walk round buildings, never through a wall. */
 export function buildingCells(world) {
   const out = new Set();
@@ -146,9 +234,13 @@ export function buildingCells(world) {
   return out;
 }
 
-/** Cells a lantern may not stand on: water and buildings. */
+/**
+ * Cells a lantern may not stand on: everything standing (pools, buildings,
+ * trees, rocks, props). Only paths are walked on (Bayan, 9 December: lanterns
+ * go round things, never through them).
+ */
 export function blockedCells(world) {
-  return new Set([...waterCells(world), ...buildingCells(world)]);
+  return standingCells(world);
 }
 
 /**
