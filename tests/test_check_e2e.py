@@ -67,7 +67,7 @@ def test_other_surah_fails(client):
 
 
 def test_unknown_ayah_404(client):
-    assert post(client, clip(112, 1), "a.mp3", 2, 255).status_code == 404
+    assert post(client, clip(112, 1), "a.mp3", 2, 1).status_code == 404  # only 2:255, 285 and 286 of al-Baqarah are in the game
 
 
 def test_garbage_audio_422(client):
