@@ -55,6 +55,11 @@ export class BattleScene extends Phaser.Scene {
     // a battle resumed starts where it was left (main.js sets battleStart)
     const start = state.battleStart || {};
     this.darkness = start.darkness ?? 100;
+    // Phaser keeps the scene object from one battle to the next and runs only
+    // create() again, so the win of the last battle must be cleared here: it
+    // was left set, and every throw after the first battle was dropped
+    // (Bayan, 9 December evening: light flew in the first battle only).
+    this.won = false;
     this.shots = [];
     this.balls = []; // every ball's flight, for the browser test
     if (!this.textures.exists("ball_glow")) {

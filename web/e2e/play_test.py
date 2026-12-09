@@ -726,6 +726,73 @@ def dec9_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan's points of 9 December, 18:11 (E2E_ONLY=eve9, EVE9_ONLY=1,2 runs some) ----------
+
+BALLS_FLOWN = "(() => { const s = window.__game.game.scene.getScene('battle'); return { balls: s.balls.length, shots: s.shots.map(x => x.ayah), won: !!s.won }; })()"
+
+
+def win_new_surah(page, surah, shot=None):
+    """Pick a new surah, recite it whole and win; return the balls flown in the battle scene."""
+    page.click(f"[data-testid=surah-{surah}]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(700)
+    if shot:
+        page.screenshot(path=SHOTS / shot)
+    page.wait_for_timeout(1900)
+    flown = page.evaluate(BALLS_FLOWN)
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    return flown
+
+
+def eve9_1(browser, ok, shots_dir=None):
+    # 1: light flies in every battle of one page load, a resumed one too
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    flights = []
+    for k, surah in enumerate((112, 113)):
+        start_battle(page)
+        flights.append(win_new_surah(page, surah, "eve9_01_light_in_second_battle.png" if k == 1 else None))
+    ok(f"1: light flies in battle 1 and again in battle 2 of the same page load ({flights})", all(f["balls"] >= 2 for f in flights))
+    # battle 3: left part way, resumed, light flies after the resume
+    start_battle(page)
+    page.click("[data-testid=surah-114]")
+    FAKE["stop_after"] = 2
+    recite_surah(page, 1000, "Keep going")
+    page.wait_for_timeout(2000)
+    third = page.evaluate(BALLS_FLOWN)
+    page.click("#btn-other-surah")
+    page.click("#surah-list .leave")
+    page.wait_for_timeout(800)
+    page.click("[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=3000)
+    page.wait_for_timeout(600)
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    page.click("[data-testid=record]")
+    page.wait_for_timeout(5200)
+    resumed = page.evaluate(BALLS_FLOWN)
+    page.screenshot(path=SHOTS / "eve9_01_light_battle_after_resume.png")
+    page.click("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+    page.wait_for_timeout(2600)
+    end = page.evaluate(BALLS_FLOWN)
+    ok(f"1: light flies in battle 3 before it is left part way ({third})", third["balls"] >= 2)
+    ok(f"1: light flies again in battle 3 after Resume battle, while she recites and at the end ({resumed}, then {end})", resumed["balls"] >= 1 and end["balls"] > resumed["balls"])
+    ok(f"1: no page errors {errors}", not errors)
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1}
+
+
+def eve9_run(browser, ok):
+    only = os.environ.get("EVE9_ONLY")
+    for k, run in EVE9.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -738,8 +805,8 @@ def main() -> int:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
         only = os.environ.get("E2E_ONLY")
-        if only in ("touch", "phone", "dec9"):
-            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run}[only](browser, ok)
+        if only in ("touch", "phone", "dec9", "eve9"):
+            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
