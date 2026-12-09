@@ -66,9 +66,11 @@ export const BATTLE = {
   recording: "Listening... recite the whole surah, then press Stop and check.",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
-  wrong: (n) => `Not quite. Look at the words that are not green, then recite again from ayah ${n}.`,
-  someRight: (got, n) =>
-    `${got === 1 ? "One ayah" : `${got} ayahs`} hit the darkness. Look at the words that are not green, then recite again from ayah ${n}.`,
+  rightWithMistakes: (n) =>
+    `Well done, you finished the surah! ${n === 1 ? "One word was" : `${n} words were`} not right, so the ground cracked and you earn fewer stars.`,
+  goOn: (n, wrong) =>
+    `${wrong ? `${wrong === 1 ? "One word was" : `${wrong} words were`} not right, so the ground cracked. ` : ""}Keep going: recite from ayah ${n} to the end.`,
+  notHeard: "No words were heard. Press the button and recite the surah.",
   tooShort: "That was too short. Press the button, recite, then press Stop and check.",
   noMic: "The microphone is not available. Check that the browser may use it.",
   noChecker: "The checker could not be reached. Try again in a moment.",

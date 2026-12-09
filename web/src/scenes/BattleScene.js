@@ -11,7 +11,8 @@ import { preloadAll, createAnims, FLAME_TEX, FLAME_SPEED } from "./preload.js";
 // The flame frames were 160 pixels wide when these sizes were chosen.
 const FS = 160 / FLAME_TEX;
 
-const PANEL_H = 330; // the battle controls cover the bottom of the screen
+const PANEL_H = 330;
+const CRACK_FRAMES = 8; // frames of the breaking-ground animation // the battle controls cover the bottom of the screen
 
 // The rope loops round the lantern: height up the body (0 at the feet, 1 at the
 // ring), half width and tilt. None crosses her face, brows included, which sits
@@ -60,7 +61,8 @@ export class BattleScene extends Phaser.Scene {
     this.lanternX = width * 0.36;
     this.lanternY = H * 0.72;
     this.buff = this.add.sprite(this.lanternX, this.lanternY + 30, "buff_1").setOrigin(0.5, 1).setScale(Math.min(1.1, H / 330)).setVisible(false).setDepth(2);
-    this.crack = this.add.sprite(this.lanternX, this.lanternY + 10, "crack_1").setScale(0.7).setAlpha(0.9).setVisible(false).setDepth(1);
+    this.crack = this.add.sprite(this.lanternX, this.lanternY + 10, "crack_1").setScale(0.9).setAlpha(0.95).setVisible(false).setDepth(1);
+    this.crackFrame = 0; // how much of the ground is broken, in frames of the crack animation
 
     this.lantern = makeLantern(this, this.lanternX, this.lanternY, { tint: state.captive ?? 0xffffff, height: Math.min(210, H * 0.55) });
     this.lantern.setDepth(5);
@@ -82,13 +84,13 @@ export class BattleScene extends Phaser.Scene {
 
     bus.on("battle-hit", this.onHit, this);
     bus.on("battle-shot", this.onShot, this);
-    bus.on("battle-miss", this.onMiss, this);
+    bus.on("battle-mistakes", this.onMistakes, this);
     bus.on("battle-recording", this.onRecording, this);
     bus.on("battle-won", this.onWon, this);
     this.events.once("shutdown", () => {
       bus.off("battle-hit", this.onHit, this);
       bus.off("battle-shot", this.onShot, this);
-      bus.off("battle-miss", this.onMiss, this);
+      bus.off("battle-mistakes", this.onMistakes, this);
       bus.off("battle-recording", this.onRecording, this);
       bus.off("battle-won", this.onWon, this);
     });
@@ -229,8 +231,18 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  onMiss() {
-    this.crack.setVisible(true).play("crack");
+  // Each mistake breaks the ground under her a little more: the crack shows
+  // one more frame of the breaking-ground animation for each wrong or missed
+  // word, up to its last frame, and stays for the rest of the battle.
+  onMistakes(total) {
+    const target = Math.min(CRACK_FRAMES, total);
+    const step = () => {
+      if (this.crackFrame >= target) return;
+      this.crackFrame += 1;
+      this.crack.setTexture(`crack_${this.crackFrame}`).setVisible(true);
+      this.time.delayedCall(220, step);
+    };
+    step();
   }
 
   onRecording(on) {

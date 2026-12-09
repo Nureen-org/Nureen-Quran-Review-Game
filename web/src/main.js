@@ -562,37 +562,42 @@ async function onRecord() {
     span.className = `w pop ${status}`;
     span.style.animationDelay = `${Math.min(k, 30) * 50}ms`;
   });
-  // the ayahs passed in a row from where she started each push the darkness back
-  const passed = new Map(result.ayahs.map((a) => [a.ayah, a.passed]));
-  let got = 0;
+  // No reciting again after a mistake (Bayan, 9 December): every ayah up to the
+  // last one she was heard saying counts, mistakes and all. An ayah counts as
+  // heard when at least one of its words is right. Each wrong or missed word is
+  // a mistake: the ground cracks a little more and the surah pays fewer stars.
+  // Only when she stopped before the end does she go on, from the first ayah
+  // she did not reach.
+  const statusOf = (w) => verdict.get(w.i) ?? "missed";
+  const part = run.words.filter((w) => w.ayah >= run.from);
+  const lastHeard = part.filter((w) => statusOf(w) === "correct").at(-1)?.ayah ?? run.from - 1;
+  const counted = part.filter((w) => w.ayah <= lastHeard);
+  const right = counted.filter((w) => statusOf(w) === "correct").length;
+  wordsChecked(battle, right, counted.length);
+  if (counted.length > right) bus.emit("battle-mistakes", battle.mistakes);
   let res = { surahDone: false, won: false };
-  for (let a = run.from; a <= run.ayahs.length && passed.get(a); a++) {
-    res = ayahRecited(battle, state.world);
-    got += 1;
-  }
-  const failedAt = run.from + got;
-  // the words checked up to the first ayah with a mistake count for the stars
-  const counted = result.words.filter((w) => w.ayah < failedAt || w.ayah === failedAt);
-  wordsChecked(battle, counted.filter((w) => w.status === "correct").length, counted.length);
-  // light for the ayahs passed that the follow-along had not reached
+  for (let a = run.from; a <= lastHeard; a++) res = ayahRecited(battle, state.world);
+  // light for the ayahs she said that the follow-along had not reached
   let k = 0;
-  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a < failedAt; a++) shoot(a, 450 * k++);
-  if (current.shotTo >= failedAt) {
-    // light was thrown for an ayah the check did not pass: the darkness goes back to where it is
-    current.shotTo = failedAt - 1;
+  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) shoot(a, 450 * k++);
+  if (current.shotTo > lastHeard) {
+    // light was thrown for an ayah the check did not hear: the darkness goes back to where it is
+    current.shotTo = lastHeard;
     bus.emit("battle-hit", battle.darkness, 0);
   }
   setTimeout(() => {
     if (battle && current === run) showDarkness();
   }, 450 * k);
+  const wrong = counted.length - right;
   if (!res.surahDone) {
-    if (!got) bus.emit("battle-miss");
-    run.from = failedAt;
-    $("recite-status").textContent = got ? BATTLE.someRight(got, failedAt) : BATTLE.wrong(failedAt);
+    run.from = lastHeard + 1;
+    $("recite-status").textContent = counted.length ? BATTLE.goOn(run.from, wrong) : BATTLE.notHeard;
+    // the words she has not reached are hidden again for the next go
+    blankWords();
     showRecordButton();
     return;
   }
-  $("recite-status").textContent = BATTLE.right;
+  $("recite-status").textContent = wrong ? BATTLE.rightWithMistakes(wrong) : BATTLE.right;
   const thisBattle = battle;
   setTimeout(() => {
     // the child may have picked another surah or left in the meantime
@@ -732,6 +737,7 @@ window.__game = {
   minimap,
   city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
+  battle: () => battle,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
   blockedCells: () => [...blockedCells(state.world)],

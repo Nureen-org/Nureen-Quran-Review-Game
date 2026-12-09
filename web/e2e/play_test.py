@@ -26,8 +26,9 @@ OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 # each time. /check_surah passes every ayah from the one sent, unless
 # FAKE["fail_from"] names an ayah: that ayah's first word is then wrong, and the
 # surah's last word is left out of the result (so the page must still show it,
-# as missed). FAKE["follows"] counts the windows sent.
-FAKE = {"fail_from": None, "follows": 0}
+# as missed). FAKE["stop_after"] names the last ayah said: every word after it
+# is missed, as when she presses Stop part way. FAKE["follows"] counts the windows sent.
+FAKE = {"fail_from": None, "stop_after": None, "follows": 0}
 
 
 def field(text, name):
@@ -48,16 +49,20 @@ def fake_check(route):
         frm = field(text, "from_ayah")
         fail = FAKE["fail_from"]
         FAKE["fail_from"] = None
+        stop = FAKE.get("stop_after")
+        FAKE["stop_after"] = None
         words, first_of = [], {}
         for i, (a, w) in enumerate(flat):
             if a < frm:
                 continue
             status = "wrong" if a == fail and a not in first_of else "correct"
+            if stop and a > stop:
+                status = "missed"
             first_of.setdefault(a, i)
             words.append({"index": i, "ayah": a, "text": w["uthmani"], "status": status, "heard": w["imlaei"]})
         if fail:
             words = words[:-1]
-        verdict = [{"ayah": a["ayah"], "passed": not (fail and a["ayah"] >= fail)} for a in ayahs if a["ayah"] >= frm]
+        verdict = [{"ayah": a["ayah"], "passed": not (fail and a["ayah"] >= fail) and not (stop and a["ayah"] > stop)} for a in ayahs if a["ayah"] >= frm]
         result = {"surah": surah, "from_ayah": frm, "passed": not fail, "words": words, "ayahs": verdict,
                   "extras": [], "heard": "", "seconds": 0.1}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(result),
@@ -530,7 +535,7 @@ def main() -> int:
            and all(max(w["i"] for w in page.evaluate(WORDS) if w["color"] != TRANSPARENT) >= sum(len(a["words"]) for a in QURAN["surahs"]["112"]["ayahs"][:x["ayah"]]) - 1 for x in live["shots"]))
         page.screenshot(path=SHOTS / "h_light_per_ayah.png")
         page.click("[data-testid=record]")
-        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Not quite')", timeout=10000)
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
         page.wait_for_timeout(1500)
         words = page.evaluate(WORDS)
         ok(f"after Stop every word shows, coloured (wrong red, correct green, the missed last word grey and struck) {[(w['cls'], w['color']) for w in words][:3]}",
@@ -538,40 +543,27 @@ def main() -> int:
            and all(w["color"] == GREEN for w in words[1:-1])
            and words[-1]["color"] == GREY and words[-1]["line"] == "line-through"
            and [w["text"] for w in words] == ikhlas)
-        ok("no ayah passed, so the darkness stays full", abs(darkness_bar(page) - 100) < 0.5)
         ok("the words pop with an animation", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "word-pop")
         page.screenshot(path=SHOTS / "04b_word_popup_checked.png")
         page.emulate_media(reduced_motion="reduce")
         ok("no pop animation with reduced motion", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "none")
         page.emulate_media(reduced_motion="no-preference")
-        # a try where ayahs 1 and 2 pass and 3 does not: half the darkness goes, she goes on from ayah 3
-        FAKE["fail_from"] = 3
-        page.click("[data-testid=record]")
-        page.wait_for_timeout(500)
-        words = page.evaluate(WORDS)
-        ok("a new try starts from blanks, the hinted word stays open",
-           words[0]["color"] != TRANSPARENT and all(w["color"] == TRANSPARENT for w in words[1:]))
-        page.click("[data-testid=record]")
-        try:
-            page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('2 ayahs hit')", timeout=10000)
-        except Exception:
-            print("DEBUG", page.inner_text("#recite-status"), errors)
-            raise
-        page.wait_for_timeout(1500)
-        ok(f"two ayahs of four take half off the meter ({darkness_bar(page)})", abs(darkness_bar(page) - 50) < 0.5)
-        ok(f"the button now says to recite from ayah 3 ({page.inner_text('[data-testid=record]')})", page.inner_text("[data-testid=record]") == "Recite from ayah 3")
-        n12 = sum(len(a["words"]) for a in QURAN["surahs"]["112"]["ayahs"][:2])
-        recite_surah(page, 1000, "Well done")
-        page.wait_for_timeout(420)
-        page.screenshot(path=SHOTS / "07_light_balls.png")
-        page.wait_for_timeout(400)
+        crack = page.evaluate("(() => { const b = window.__game.game.scene.getScene('battle'); return { frame: b.crackFrame, key: b.crack.texture.key, shown: b.crack.visible, mistakes: window.__game.battle().mistakes }; })()")
+        ok(f"A: two mistakes (one wrong, one missed) break the ground two frames of the crack animation ({crack})",
+           crack == {"frame": 2, "key": "crack_2", "shown": True, "mistakes": 2})
+        ok(f"A: no reciting again: the surah is finished with its mistakes ({page.inner_text('#recite-status')})",
+           "not right" in page.inner_text("#recite-status") and page.is_disabled("[data-testid=record]"))
+        page.screenshot(path=SHOTS / "a_broken_ground.png")
         balls = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
           return { lantern: b.lantern.x, balls: b.balls }; })()""")
         ok(f"the balls of light fly from Nureen into the fire ({balls})",
-           len(balls["balls"]) >= 2 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
-        ok("reciting from ayah 3 to the end finishes the surah: every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
+           len(balls["balls"]) >= 4 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-        ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
+        ok("the last ayah wins, mistakes and all: darkness gone", darkness_bar(page) == 0)
+        perfect = 2 * max(5, js_round(15 * 0.6))
+        got = page.evaluate("window.__game.state.world.stars")
+        ok(f"A: an imperfect recitation earns fewer stars: 13 of 15 words right pays {got} of {perfect}",
+           got == js_round(perfect * (0.5 + 0.5 * 13 / 15)) and got < perfect)
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1500)
 
@@ -579,10 +571,11 @@ def main() -> int:
         start_battle(page)
         ok("al-Ikhlas now offered at half power", "half power" in page.inner_text("[data-testid=surah-112]"))
         page.click("[data-testid=surah-113]")
-        FAKE["fail_from"] = 3
-        recite_surah(page, 1000, "2 ayahs hit")
+        FAKE["stop_after"] = 2
+        recite_surah(page, 1000, "Keep going")
         page.wait_for_timeout(1500)
-        ok(f"al-Falaq: two of five ayahs push the darkness back ({darkness_bar(page)})", abs(darkness_bar(page) - 60) < 0.5)
+        ok(f"A: stopping after two of five ayahs pushes the darkness back that far and asks her to go on from ayah 3 ({darkness_bar(page)}, {page.inner_text('[data-testid=record]')})",
+           abs(darkness_bar(page) - 60) < 0.5 and page.inner_text("[data-testid=record]") == "Recite from ayah 3")
         page.click("#btn-other-surah")
         page.click("[data-testid=surah-114]")
         ok("picking another surah part way puts the darkness back", abs(darkness_bar(page) - 100) < 0.5)
