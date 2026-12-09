@@ -9,7 +9,7 @@ import { bus, state, visibleHeight } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
-import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints } from "../logic/wander.js";
+import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells } from "../logic/wander.js";
 
 const W = COLS * CELL;
 const H = ROWS * CELL;
@@ -21,6 +21,10 @@ const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
+// The darkness grabs a lantern whose feet come this close to it, in cells.
+const CATCH_DIST = 0.8;
+// After a battle, or on opening the game, the darkness waits this long first.
+const CATCH_GRACE_MS = 8000;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
@@ -51,7 +55,9 @@ export class CityScene extends Phaser.Scene {
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
 
-    const spots = Phaser.Utils.Array.Shuffle(this.freeCells());
+    const unsafe = unsafeCells(state.world.landLevel);
+    const safe = this.freeCells().filter(([c, r]) => !unsafe.has(`${c},${r}`));
+    const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : this.freeCells());
     this.lanterns = LANTERN_TINTS.map((tint, i) => {
       const [c, r] = spots[i % spots.length];
       const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H });
@@ -63,6 +69,7 @@ export class CityScene extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys("UP,DOWN,LEFT,RIGHT,W,A,S,D");
     this.fitView();
     this.setupInput();
+    this.catchAfter = this.time.now + CATCH_GRACE_MS;
     this.scheduleCapture();
 
     bus.on("world-changed", this.onWorldChanged, this);
@@ -489,8 +496,12 @@ export class CityScene extends Phaser.Scene {
       this.walkRoute(l, [[l.x / CELL, l.y / CELL], [out[0] + 0.5, out[1] + 0.7]], { speed, done: () => this.wander(l) });
       return;
     }
+    // Out for a walk she keeps clear of the cells beside the darkness. Standing
+    // in one already (the land changed round her), she walks out of it first.
+    const blocked = new Set([...water, ...unsafeCells(world.landLevel)]);
+    const graph = walkable(world, ...here, blocked) ? blocked : water;
     const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
-    const near = reachable(world, here, water);
+    const near = reachable(world, here, graph).filter(([c, r]) => !blocked.has(`${c},${r}`) || graph === blocked);
     const options = near.filter(([c, r]) => free.has(`${c},${r}`));
     const pick = options.length ? options : near;
     if (pick.length < 2) {
@@ -498,7 +509,7 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     const [c, r] = pick[Math.floor(Math.random() * pick.length)];
-    const path = findPath(world, here, [c, r], water);
+    const path = findPath(world, here, [c, r], graph);
     const end = [c + 0.2 + Math.random() * 0.6, r + 0.5 + Math.random() * 0.4];
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
@@ -509,6 +520,7 @@ export class CityScene extends Phaser.Scene {
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
+    this.catchNearDark(time);
     const cam = this.cameras.main;
     if (state.mode === "city") {
       const k = this.keys;
@@ -530,16 +542,55 @@ export class CityScene extends Phaser.Scene {
     if (state.mode === "city") bus.emit("dark-mix", this.darkMix);
   }
 
+  /** How near a lantern's feet are to the darkness, in cells. */
+  darkDistance(l) {
+    return distanceToDark(state.world.landLevel, l.x / CELL, l.y / CELL);
+  }
+
+  // A lantern that comes close to the fire is grabbed, wherever she was going.
+  catchNearDark(time) {
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || time < this.catchAfter) return;
+    const l = this.lanterns.find((x) => !x.captured && x.visible && this.darkDistance(x) < CATCH_DIST);
+    if (l) this.startCapture(l);
+  }
+
+  // At a random time one lantern strays: she walks to the nearest edge cell she
+  // can reach, and the darkness grabs her when she gets close.
   scheduleCapture() {
     if (this.captureTimer) this.captureTimer.remove();
     this.captureTimer = this.time.delayedCall(Phaser.Math.Between(CAPTURE_MIN_MS, CAPTURE_MAX_MS), () => {
-      if (state.mode === "city" && state.world.tutorialDone && !state.tool) this.startCapture();
+      if (state.mode === "city" && state.world.tutorialDone && !state.tool && !this.captive) this.stray();
       else this.scheduleCapture();
     });
   }
 
-  // A lantern glides to the nearest open cell on the edge and the darkness grabs it.
-  startCapture() {
+  stray() {
+    const free = this.lanterns.filter((l) => !l.captured && l.visible);
+    if (!free.length) return this.scheduleCapture();
+    const l = Phaser.Utils.Array.GetRandom(free);
+    const route = this.routeToEdge(l);
+    if (!route) return this.scheduleCapture();
+    this.stopWalk(l);
+    // she wanders off at her normal pace; catchNearDark takes over near the edge
+    this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
+    this.scheduleCapture();
+  }
+
+  /** The way round any water to the nearest dry edge cell she can reach. */
+  routeToEdge(l) {
+    const world = state.world;
+    const water = waterCells(world);
+    const here = this.cellOf(l);
+    const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
+    const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
+    const path = goal ? findPath(world, here, goal, water) : null;
+    if (!path) return null;
+    return { goal, pts: routePoints(path, [l.x / CELL, l.y / CELL], [goal[0] + 0.5, goal[1] + 0.7]) };
+  }
+
+  // The darkness grabs a lantern: the one given (she came too close), or a
+  // random one, who glides to the nearest open cell on the edge first.
+  startCapture(chosen) {
     if (state.mode !== "city") return;
     if (this.captive) {
       // a lantern is still held from a battle left unfinished
@@ -558,17 +609,13 @@ export class CityScene extends Phaser.Scene {
     state.tool = null;
     bus.emit("tool-changed");
     bus.emit("capture-begun");
-    const l = Phaser.Utils.Array.GetRandom(free);
+    const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
     l.captured = true;
     this.stopWalk(l);
-    // she walks round any water to the nearest dry cell on the edge she can reach
-    const world = state.world;
-    const water = waterCells(world);
-    const here = this.cellOf(l);
-    const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
-    const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
-    const path = goal ? findPath(world, here, goal, water) : null;
-    const pts = path ? routePoints(path, [l.x / CELL, l.y / CELL], [goal[0] + 0.5, goal[1] + 0.7]) : [[l.x / CELL, l.y / CELL]];
+    // already at the fire she is grabbed where she stands; otherwise she walks
+    // round any water to the nearest dry cell on the edge she can reach
+    const route = this.darkDistance(l) < CATCH_DIST ? null : this.routeToEdge(l);
+    const pts = route ? route.pts : [[l.x / CELL, l.y / CELL]];
     const [tx, ty] = pts.at(-1).map((v) => v * CELL);
     let length = 0;
     for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
@@ -614,6 +661,7 @@ export class CityScene extends Phaser.Scene {
       this.wander(l);
     }
     this.fitView();
+    this.catchAfter = this.time.now + CATCH_GRACE_MS;
     this.scheduleCapture();
   }
 }

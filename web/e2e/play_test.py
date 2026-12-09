@@ -113,6 +113,28 @@ WATER_WATCH = """() => {
 WATER_REPORT = "(() => { const w = window.__wet; return { frames: w.frames, wet: w.wet, cells: w.cells.size, maxStep: w.maxStep }; })()"
 
 
+# A spot whose feet are close to the fire (under half a cell) and one a little
+# further in (over a cell), both on open land in the middle of an edge, and a
+# helper that stops lantern 0 and stands her on a spot.
+NEAR_FIRE = """() => {
+  const s = window.__game.game.scene.getScene('city');
+  window.__putLantern = (x, y) => { const l = s.lanterns[0]; s.stopWalk(l); l.setPosition(x, y); l.setDepth(10 + y); };
+  let near = null, far = null;
+  for (let c = 0; c < 40 && !(near && far); c++) for (let r = 0; r < 28; r++) {
+    const x = (c + 0.5) * 64;
+    for (const fy of [0.15, 0.3, 0.5, 0.7, 0.85]) {
+      const y = (r + fy) * 64, d = s.darkDistance({ x, y });
+      if (!near && d > 0.2 && d < 0.45) near = [x, y, d];
+    }
+  }
+  for (let k = 1; k < 40 && !far; k++) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const x = near[0] + dx * k * 8, y = near[1] + dy * k * 8, d = s.darkDistance({ x, y });
+    if (d > 1.2 && d < 1.6) { far = [x, y, d]; break; }
+  }
+  return { near: near.slice(0, 2), nearDist: near[2], far: far.slice(0, 2), farDist: far[2] };
+}"""
+
+
 def bar_ok(page, size):
     res = page.evaluate(BAR_CHECK)
     return all(r["inBar"] for r in res), all(r["big"] for r in res), [r["s"] for r in res if not (r["inBar"] and r["big"])]
@@ -316,8 +338,22 @@ def main() -> int:
         page.screenshot(path=SHOTS / "03_darkness_edge.png")
         page.evaluate("window.__game.game.scene.getScene('city').fitView()")
 
-        # first battle: a new surah, recited to the end
-        start_battle(page)
+        # first battle: Nureen strays close to the fire and the darkness grabs her
+        ok("no lantern was grabbed while they wandered (they keep clear of the fire)", page.evaluate("window.__game.state.mode") == "city")
+        spots = page.evaluate(NEAR_FIRE)
+        page.evaluate(f"window.__game.centreOnCell({spots['near'][0] / 64}, {spots['near'][1] / 64})")
+        page.evaluate(f"window.__putLantern({spots['far'][0]}, {spots['far'][1]})")
+        page.wait_for_timeout(700)
+        ok(f"a lantern {spots['farDist']:.2f} cells from the fire is left alone", page.evaluate("window.__game.state.mode") == "city")
+        page.evaluate(f"window.__putLantern({spots['near'][0]}, {spots['near'][1]})")
+        page.wait_for_timeout(250)
+        grabbed = page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
+          return { mode: window.__game.state.mode, same: s.captive === s.lanterns[0] }; })()""")
+        ok(f"a lantern {spots['nearDist']:.2f} cells from the fire is grabbed at once ({grabbed})", grabbed["mode"] == "capture" and grabbed["same"])
+        page.wait_for_timeout(450)
+        page.screenshot(path=SHOTS / "05_capture_near_fire.png")
+        page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+        page.wait_for_timeout(600)
         ok("al-Ikhlas offered as new", "full power" in page.inner_text("[data-testid=surah-112]"))
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();

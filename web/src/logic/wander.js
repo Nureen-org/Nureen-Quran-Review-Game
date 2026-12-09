@@ -102,3 +102,35 @@ export function routePoints(path, start, end, inCell = [0.5, 0.7]) {
   pts.push(end);
   return pts;
 }
+
+/**
+ * How far a point (in cell units) is from the darkness, in cells: 0 on a dark
+ * cell, otherwise the distance to the nearest dark cell's square. Looks at
+ * most `reach` cells away and returns `reach` when nothing dark is that close.
+ */
+export function distanceToDark(level, x, y, reach = 3) {
+  const c0 = Math.floor(x), r0 = Math.floor(y);
+  if (!isOpen(level, c0, r0)) return 0;
+  let best = reach;
+  for (let c = c0 - reach; c <= c0 + reach; c++) {
+    for (let r = r0 - reach; r <= r0 + reach; r++) {
+      if (isOpen(level, c, r)) continue;
+      const dx = Math.max(c - x, 0, x - (c + 1));
+      const dy = Math.max(r - y, 0, y - (r + 1));
+      best = Math.min(best, Math.hypot(dx, dy));
+    }
+  }
+  return best;
+}
+
+/** Cells a wandering lantern may pick to walk to: at least `gap` cells clear of the darkness. */
+export function safeFromDark(level, c, r, gap = 1) {
+  return distanceToDark(level, c + 0.5, r + 0.5, gap + 1) >= gap + 0.5;
+}
+
+/** Open cells too near the darkness for a lantern out for a walk, as "col,row" keys. */
+export function unsafeCells(level, gap = 1) {
+  const out = new Set();
+  for (const [c, r] of openCells(level)) if (!safeFromDark(level, c, r, gap)) out.add(key(c, r));
+  return out;
+}

@@ -137,3 +137,18 @@ test("the straight line the old wander used does cross water, so the check above
   for (let t = 0; t <= 1; t += 0.02) wet ||= water.has(key(Math.floor(a[0] + (b[0] - a[0]) * t), Math.floor(a[1] + (b[1] - a[1]) * t)));
   assert.ok(wet);
 });
+
+test("distance to the darkness: zero on a dark cell, small beside the edge, capped far inside", async () => {
+  const { distanceToDark, safeFromDark } = await import("../src/logic/wander.js");
+  const { isOpen } = await import("../src/logic/land.js");
+  const o = openRect(0);
+  // the middle of the top edge row, so no bite or corner is in the way
+  let c = Math.floor((o.c0 + o.c1) / 2);
+  while (!isOpen(0, c, o.r0) || !isOpen(0, c, o.r0 + 1) || isOpen(0, c, o.r0 - 1)) c += 1;
+  assert.equal(distanceToDark(0, c + 0.5, o.r0 - 0.5), 0);
+  assert.ok(Math.abs(distanceToDark(0, c + 0.5, o.r0 + 0.3) - 0.3) < 1e-9);
+  assert.ok(distanceToDark(0, c + 0.5, o.r0 + 1.6) > 0.6);
+  assert.equal(distanceToDark(0, (o.c0 + o.c1) / 2, (o.r0 + o.r1) / 2), 3);
+  assert.equal(safeFromDark(0, c, o.r0), false);
+  assert.equal(safeFromDark(0, Math.floor((o.c0 + o.c1) / 2), Math.floor((o.r0 + o.r1) / 2)), true);
+});
