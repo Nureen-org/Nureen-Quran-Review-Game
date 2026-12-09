@@ -45,6 +45,10 @@ def fake_check(route):
     text = body.decode("latin-1")
     surah = field(text, "surah")
     ayahs = QURAN["surahs"][str(surah)]["ayahs"]
+    if 'name="first"' in text:
+        # a part of a surah (Ayat al-Kursi, 2:255): its words count from its own first word
+        first, last = field(text, "first"), field(text, "last")
+        ayahs = [a for a in ayahs if first <= a["ayah"] <= last]
     flat = [(a["ayah"], w) for a in ayahs for w in a["words"]]
     if route.request.url.endswith("/follow"):
         FAKE["follows"] += 1
@@ -990,7 +994,7 @@ def eve9_3(browser, ok):
     rows = {i["kind"]: i["row"] + page.evaluate(f"window.__game.items['{i['kind']}'].h") for i in w["items"]}
     want = {"house1": 11, "tent": 11, "house2": 15, "house3": 18, "castle_round": 9}
     ok(f"3: a town saved before the buildings grew loads with every item, each building on its old bottom row ({rows})",
-       w["version"] == 5 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
+       w["version"] == 6 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
     page.evaluate("(() => { const s = window.__game.city(); s.centreInView(12 * 64, 11 * 64); })()")
     page.wait_for_timeout(2500)
     page.screenshot(path=SHOTS / "eve9_03_old_save_grown.png")
@@ -1332,8 +1336,8 @@ def power_2(browser, ok):
     ok(f"A: on a new day the tired and spent surahs are back at normal power, not double ({pick['1']}, {pick['105']})",
        pick["1"]["power"] == "normal" and pick["105"]["power"] == "normal" and not pick["105"]["disabled"]
        and "normal power" in pick["105"]["text"])
-    ok(f"A: the save is version 5 and remembers the new day ({saved['version']}, {saved['power']})",
-       saved["version"] == 5 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
+    ok(f"A: the save is version 6 and remembers the new day ({saved['version']}, {saved['power']})",
+       saved["version"] == 6 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
     # an old save (version 4, no power) loads with every surah at normal power
     w = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
     w["version"] = 4
@@ -1343,7 +1347,7 @@ def power_2(browser, ok):
     load_world(page, w)
     back = page.evaluate("window.__game.state.world")
     ok(f"A: a version 4 save loads, every surah at normal power ({back['version']}, {back['power']}, {back['recited']})",
-       back["version"] == 5 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
+       back["version"] == 6 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
     ok(f"A: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1464,6 +1468,266 @@ def power_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan's points of 9 December, late evening (E2E_ONLY=late9, LATE9_ONLY=1,3 runs some) ----------
+
+FX_ONLY = """(() => { window.__fxLog = []; const s = window.__game.sound, e = s.effect.bind(s);
+  s.effect = (n, v) => { window.__fxLog.push(n); return e(n, v); }; })()"""
+
+
+def late9_1(browser, ok):
+    # 1: moving a placed item plays the shovel only, never the coin; buying and selling keep their sounds
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("window.__game.state.world.stars = 200")
+    page.evaluate(FX_ONLY)
+    page.click("[data-testid=item-tent]")
+    page.wait_for_timeout(200)
+    click_cell(page, 22, 16)
+    page.wait_for_timeout(400)
+    placed = page.evaluate("window.__fxLog.slice()")
+    tent = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tent')")
+    ok(f"1: buying a tent rings the coin ({placed})", placed == ["coin"] and tent is not None)
+    page.evaluate("window.__fxLog = []")
+    click_cell(page, tent["col"], tent["row"] + 1)
+    page.wait_for_timeout(300)
+    tool = page.evaluate("window.__game.state.tool")
+    click_cell(page, tent["col"] + 3, tent["row"] + 1)
+    page.wait_for_timeout(400)
+    moved = page.evaluate("window.__fxLog.slice()")
+    after = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+    ok(f"1: moving the tent plays the shovel and no money sound ({tool}, {moved}, {tent['col']} -> {after['col']})",
+       tool and tool["type"] == "move" and moved == ["shovel"] and after["col"] == tent["col"] + 3)
+    page.evaluate("window.__fxLog = []")
+    page.click("[data-testid=undo]")
+    page.wait_for_timeout(300)
+    undone = page.evaluate("window.__fxLog.slice()")
+    back = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+    ok(f"1: undoing the move plays the shovel too, and the tent is back ({undone})", undone == ["shovel"] and back["col"] == tent["col"])
+    page.evaluate("window.__fxLog = []")
+    page.click("[data-testid=shovel]")
+    click_cell(page, tent["col"], tent["row"] + 1)
+    page.wait_for_timeout(900)
+    dug = page.evaluate("window.__fxLog.slice()")
+    ok(f"1: selling with the shovel keeps the shovel then the stars sound ({dug})", dug == ["shovel", "shovel", "cash"])
+    ok(f"1: no page errors {errors}", not errors)
+    ctx.close()
+
+
+MANAGE_LIST = """(() => Object.fromEntries([...document.querySelectorAll('#manage-list input')].map(i => [i.dataset.testid.slice(7), { on: i.checked, disabled: i.disabled }])))()"""
+LIST_IDS = "[...document.querySelectorAll('#surah-list .surah')].map(b => b.dataset.testid.slice(6))"
+
+
+def late9_2(browser, ok):
+    # 2: Manage surahs: tick to add and remove, at least one stays, the battle list shows only the ticked
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.evaluate("window.__game.city().calm = true")
+        start_battle(page)
+        ids = page.evaluate(LIST_IDS)
+        ok(f"2 {tag}: the list starts with the eleven surahs it had ({ids})", ids == ["1", "105", "106", "107", "108", "109", "110", "111", "112", "113", "114"])
+        btn = page.evaluate("(() => { const b = document.querySelector('[data-testid=manage-surahs]').getBoundingClientRect(); return { h: b.height, w: b.width, right: b.right }; })()")
+        ok(f"2 {tag}: a Manage surahs button sits under the list, at least 44 pixels tall ({btn})", btn["h"] >= 44 and btn["right"] <= size["width"])
+        page.click("[data-testid=manage-surahs]")
+        page.wait_for_selector("[data-testid=manage]:not([hidden])")
+        m = page.evaluate(MANAGE_LIST)
+        ok(f"2 {tag}: Manage lists al-Fatihah, Ayat al-Kursi, the end of al-Baqarah and all of juz 30 ({len(m)} ticks)",
+           len(m) == 41 and m["1"]["on"] and not m["2:255"]["on"] and not m["2:285-286"]["on"] and not m["78"]["on"] and m["114"]["on"])
+        page.screenshot(path=SHOTS / f"late9_manage_{tag}.png")
+        if phone:
+            fits = page.evaluate("(() => { const c = document.querySelector('#manage .card').getBoundingClientRect(), r = document.querySelector('#manage-list .mrow').getBoundingClientRect(); return c.bottom <= innerHeight && c.top >= 0 && r.height >= 44 && c.right <= innerWidth; })()")
+            ok("2 phone: the Manage card fits the screen, each row at least 44 pixels tall", fits)
+        page.click("[data-testid='manage-2:255']")
+        page.click("[data-testid=manage-78]")
+        page.click("[data-testid=manage-108]")
+        page.click("[data-testid=manage-done]")
+        page.wait_for_timeout(300)
+        ids = page.evaluate(LIST_IDS)
+        saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
+        ok(f"2 {tag}: the battle list shows only the ticked ones, in mushaf order ({ids})",
+           ids == ["1", "2:255", "78", "105", "106", "107", "109", "110", "111", "112", "113", "114"])
+        ok(f"2 {tag}: the choice is in the save, version 6 ({saved['version']}, {saved['surahs']})",
+           saved["version"] == 6 and saved["surahs"] == [1, "2:255", 78, 105, 106, 107, 109, 110, 111, 112, 113, 114])
+        kursi = page.evaluate("(() => { const b = document.querySelector(\"[data-testid='surah-2:255']\"); return { name: b.querySelector('.sname').textContent, ar: b.querySelector('.sar').textContent, power: b.dataset.power }; })()")
+        ok(f"2 {tag}: Ayat al-Kursi shows with its number and as new, double power ({kursi})",
+           kursi["name"] == "2:255 Ayat al-Kursi" and kursi["ar"] == "البقرة ٢٥٥" and kursi["power"] == "new")
+        page.screenshot(path=SHOTS / f"late9_battle_list_{tag}.png")
+        # untick everything: the last one left cannot be unticked
+        page.click("[data-testid=manage-surahs]")
+        page.click("[data-testid=manage-all-juz30]")  # some ticked: ticks them all
+        page.click("[data-testid=manage-all-juz30]")  # now all ticked: unticks them all
+        page.click("[data-testid='manage-2:255']")
+        m = page.evaluate(MANAGE_LIST)
+        ok(f"2 {tag}: with only al-Fatihah left, its tick cannot be taken off ({m['1']})", m["1"]["on"] and m["1"]["disabled"]
+           and sum(v["on"] for v in m.values()) == 1)
+        page.click("[data-testid=manage-done]")
+        page.wait_for_timeout(300)
+        ids = page.evaluate(LIST_IDS)
+        ok(f"2 {tag}: the list then shows al-Fatihah alone ({ids})", ids == ["1"])
+        page.click("#surah-list .leave")
+        page.wait_for_timeout(500)
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1200)
+        ok(f"2 {tag}: the choice survives a reload", page.evaluate("JSON.stringify(window.__game.state.world.surahs)") == "[1]")
+        ok(f"2 {tag}: no page errors {errors}", not errors)
+        ctx.close()
+    # a version 5 save loads with the eleven ticked
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    w = page.evaluate("JSON.parse(JSON.stringify(window.__game.state.world))")
+    w["version"] = 5
+    del w["surahs"]
+    w["recited"] = {"112": 1}
+    load_world(page, w)
+    back = page.evaluate("window.__game.state.world")
+    ok(f"2: a version 5 save loads with the eleven surahs ticked ({back['version']}, {back['surahs']}, {back['recited']})",
+       back["version"] == 6 and back["surahs"] == [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114] and back["recited"] == {"112": 1})
+    ok(f"2: no page errors {errors}", not errors)
+    ctx.close()
+
+
+SENT = []
+
+
+def late9_2b(browser, ok):
+    # 2: an ayah range is recited like a short surah: its own words, mushaf numbers, no basmala, double power when new
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.on("request", lambda r: SENT.append(r.post_data_buffer.decode("latin-1")) if CHECKER_ROUTE.match(r.url) and r.post_data_buffer else None)
+    w = page.evaluate("JSON.parse(JSON.stringify(window.__game.state.world))")
+    w.update(surahs=[1, "2:255", "2:285-286", 78, 112], tutorialDone=True)
+    load_world(page, w)
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page)
+    page.click("[data-testid='surah-2:285-286']")
+    page.wait_for_timeout(300)
+    view = page.evaluate("(() => ({ head: document.getElementById('recite-surah').textContent, progress: document.getElementById('recite-progress').textContent, words: document.querySelectorAll('#ayah-words .w').length, rings: [...document.querySelectorAll('#ayah-words .ayah-end')].map(e => e.textContent) }))()")
+    want = sum(len(a["words"]) for a in QURAN["surahs"]["2"]["ayahs"] if a["ayah"] in (285, 286))
+    ok(f"2: the end of al-Baqarah shows its own words with the rings 285 and 286, no basmala ({view}, {want} words)",
+       view["head"] == "2:285-286 End of al-Baqarah" and view["progress"] == "2 ayahs" and view["words"] == want and view["rings"] == ["٢٨٥", "٢٨٦"])
+    page.screenshot(path=SHOTS / "late9_range_recite.png")
+    FAKE["stop_after"] = 285
+    SENT.clear()
+    recite_surah(page, 1500, "Keep going")
+    status = page.inner_text("#recite-status")
+    check = [t for t in SENT if 'name="from_ayah"' in t][-1]
+    ok(f"2: stopped after 285 she goes on from ayah 286, and the check asked for 2:285-286 ({status})",
+       "recite from ayah 286 to the end" in status and field(check, "surah") == 2 and field(check, "first") == 285 and field(check, "last") == 286 and field(check, "from_ayah") == 285)
+    ok("2: the button says Recite from ayah 286 and the progress From ayah 286 of 286",
+       page.inner_text("[data-testid=record]") == "Recite from ayah 286" and page.inner_text("#recite-progress") == "From ayah 286 of 286")
+    SENT.clear()
+    recite_surah(page, 1500, "Well done")
+    check = [t for t in SENT if 'name="from_ayah"' in t][-1]
+    ok("2: going on, the check starts from ayah 286", field(check, "from_ayah") == 286)
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    w = page.evaluate("window.__game.state.world")
+    ok(f"2: the new entry, double power, beat the darkness alone and is counted under its own name ({w['recited']}, {w['power']['surahs']})",
+       w["recited"].get("2:285-286") == 1 and "2:255" not in w["recited"] and w["power"]["surahs"]["2:285-286"]["level"] == "half")
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    start_battle(page)
+    pick = page.evaluate(PICKER)
+    ok(f"2: next battle the end of al-Baqarah is at half power and Ayat al-Kursi still new ({pick['2:285-286']['power']}, {pick['2:255']['power']})",
+       pick["2:285-286"]["power"] == "half" and pick["2:255"]["power"] == "new")
+    page.click("[data-testid='surah-2:255']")
+    rings = page.evaluate("[...document.querySelectorAll('#ayah-words .ayah-end')].map(e => e.textContent)")
+    ok(f"2: Ayat al-Kursi is one ayah, ring 255 ({rings})", rings == ["٢٥٥"] and page.inner_text("#recite-progress") == "1 ayah")
+    ok(f"2: no page errors {errors}", not errors)
+    ctx.close()
+
+
+WALLED = """(() => { const g = window.__game, s = g.city(), r = g.land.openRect(5);
+  // a column on the top edge where the row above the land is dark and the next three cells down are open
+  for (let c = r.c0 + 8; c < r.c1 - 8; c++) {
+    if (!g.land.isOpen(5, c, r.r0 - 1) && [0, 1, 2].every(d => [-1, 0, 1].every(e => g.land.isOpen(5, c + e, r.r0 + d)))) return [c, r.r0 + 1];
+  }
+  return null; })()"""
+
+
+def late9_3(browser, ok):
+    # 3: 7 minutes of play with no battle: the darkness reaches over a wall for the lantern nearest it
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    load_world(page, big_land([]))
+    spot = page.evaluate(WALLED)
+    c, r = spot
+    ring = [["rock3", c + dc, r + dr] for dc in (-1, 0, 1) for dr in (-1, 0, 1) if dc or dr]
+    world = big_land(ring, version=6)
+    world["surahs"] = [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]
+    load_world(page, world)
+    page.evaluate(f"""(() => {{ const s = window.__game.city(); s.calm = true;
+      if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {{}}; s.retryStray = () => {{}}; s.catchAfter = Infinity;
+      const r = window.__game.land.openRect(5);
+      s.lanterns.forEach((l, i) => {{ s.stopWalk(l); l.setPosition((r.c0 + 20 + i) * 64 + 32, (r.r0 + 14) * 64 + 45); }});
+      const w = s.lanterns[0]; w.setPosition({c} * 64 + 32, {r} * 64 + 45); s.stopWalk(w); w.wander = () => {{}};
+      s.wander = (l) => {{}};
+      s.centreOnCell({c}, {r} + 2); s.calm = false; }})()""")
+    # barriers still stop a random stray: she has no way to the edge
+    went = page.evaluate("(() => { const s = window.__game.city(); return s.goToDark(s.lanterns[0]); })()")
+    ok(f"3: the walled-in lantern cannot be sent to the edge by a random stray ({went})", not went)
+    # the clock stops while the tab is hidden
+    page.evaluate("window.__game.city().battleClock.playMs = 100000; window.__game.city().battleClock.lastBattleMs = 0")
+    page.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'))")
+    a = page.evaluate("window.__game.city().battleClock.playMs")
+    page.wait_for_timeout(1500)
+    b = page.evaluate("window.__game.city().battleClock.playMs")
+    page.evaluate("delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(600)
+    c2 = page.evaluate("window.__game.city().battleClock.playMs")
+    ok(f"3: the 7-minute clock stops while the tab is hidden and runs again on return ({a}, {b}, {c2})", b - a < 50 and c2 > b)
+    ok(f"3: the 7 minutes is a named number, 420 seconds ({page.evaluate('window.__game.darkness.BATTLE_AT_MOST_S')})", page.evaluate("window.__game.darkness.BATTLE_AT_MOST_S") == 420)
+    page.evaluate("window.__game.city().battleClock.playMs = 418500; window.__game.city().battleClock.lastBattleMs = 0")
+    page.wait_for_timeout(700)
+    early = page.evaluate("window.__game.state.mode")
+    ok(f"3: nothing happens before 420 seconds ({early})", early == "city")
+    page.wait_for_function("window.__game.city().forced === 1", timeout=5000)
+    page.wait_for_timeout(700)
+    page.screenshot(path=SHOTS / "late9_forced_capture_tendril.png")
+    who = page.evaluate("(() => { const s = window.__game.city(); return { held: s.captive === s.lanterns[0], x: s.lanterns[0].x, y: s.lanterns[0].y, tendril: !!s.tendril, toast: document.getElementById('toast').textContent }; })()")
+    ok(f"3: at 420 s a tendril reaches over the rocks for the walled-in lantern, nearest the darkness, where she stands ({who})",
+       who["held"] and who["tendril"] and abs(who["x"] - (c * 64 + 32)) < 2 and abs(who["y"] - (r * 64 + 45)) < 2 and "reaches out" in who["toast"])
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+    ok("3: and a battle starts", page.evaluate("window.__game.state.mode") == "battle")
+    page.click("[data-testid=surah-112]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    since = page.evaluate("(() => { const k = window.__game.city().battleClock; return k.playMs - k.lastBattleMs; })()")
+    ok(f"3: after a battle the darkness started, the 7 minutes start again ({since} ms)", since < 3000)
+    # a battle she starts herself also puts the clock back
+    page.evaluate("window.__game.city().battleClock.lastBattleMs = window.__game.city().battleClock.playMs - 400000")
+    start_battle(page)
+    page.click("[data-testid=surah-113]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    since = page.evaluate("(() => { const k = window.__game.city().battleClock; return k.playMs - k.lastBattleMs; })()")
+    ok(f"3: after Start battle at 400 s the 7 minutes start again ({since} ms)", since < 3000 and page.evaluate("window.__game.city().forced") == 1)
+    # a battle left part way is taken up again at 420 s
+    start_battle(page)
+    page.click("[data-testid=surah-114]")
+    page.click("#btn-other-surah")
+    page.click("#surah-list .leave")
+    page.wait_for_timeout(900)
+    page.evaluate("window.__game.city().battleClock.lastBattleMs = window.__game.city().battleClock.playMs - 419500")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=8000)
+    ok("3: with a battle left part way, the 7 minutes take her back to it", page.evaluate("window.__game.state.mode") == "battle" and page.evaluate("window.__game.city().forced") == 1)
+    ok(f"3: no page errors {errors}", not errors)
+    ctx.close()
+
+
+LATE9 = {"1": late9_1, "2": late9_2, "2b": late9_2b, "3": late9_3}
+
+
+def late9_run(browser, ok):
+    only = os.environ.get("LATE9_ONLY")
+    for k, run in LATE9.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -1476,8 +1740,8 @@ def main() -> int:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
         only = os.environ.get("E2E_ONLY")
-        if only in ("touch", "phone", "dec9", "eve9", "power"):
-            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run}[only](browser, ok)
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9"):
+            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
