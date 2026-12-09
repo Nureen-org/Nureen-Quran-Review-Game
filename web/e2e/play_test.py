@@ -406,15 +406,30 @@ def dec9_4(browser, ok):
     ok("4: the lantern caught is the one on the path", page.evaluate("window.__game.city().captive === window.__game.city().lanterns[0]"))
     ctx.close()
 
+    # a path that stops two cells short of the edge draws nobody in (the stray turned off here)
+    ctx, page, errors3 = fresh_page(browser, {"width": 1280, "height": 800})
+    short = page.evaluate("""(() => { const g = window.__game, s = g.city(), w = g.state.world;
+      const open = (c, r) => s.darkDistance({ x: (c + 0.5) * 64, y: (r + 0.5) * 64 }) > 0;
+      for (let c = 14; c < 26; c++) for (let r = 4; r < 24; r++) {
+        if (!open(c, r) || open(c, r + 1)) continue;
+        const cells = [0, 1, 2, 3, 4, 5, 6].map(k => [c, r - 2 - k]);
+        if (cells.every(([a, b]) => open(a, b) && !g.itemAt(a, b))) { for (const [a, b] of cells) w.items.push({ id: w.nextId++, kind: 'path', col: a, row: b }); g.bus.emit('world-changed'); return cells; } }
+      return null; })()""")
+    page.evaluate("(() => { const s = window.__game.city(); s.catchAfter = 0; s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {}; })()")
+    page.wait_for_timeout(30000)
+    ok(f"4: a path that stops two cells short of the edge draws nobody into the darkness in 30 s ({short and short[0]})",
+       short and page.evaluate("window.__game.state.mode") == "city")
+    ctx.close()
+
     ctx, page, errors2 = fresh_page(browser, {"width": 1280, "height": 800})
     page.click("[data-testid=tab-buildings]")
     page.click("[data-testid=item-tent]")
     timer = page.evaluate("(() => { const t = window.__game.city().captureTimer; return { delay: t.delay, live: !t.hasDispatched }; })()")
-    ok(f"4: the random stray is due within 50 to 100 s, set even while she holds something ({timer})", timer["live"] and 50000 <= timer["delay"] <= 100000)
+    ok(f"4: the random stray is due within 80 to 150 s, set even while she holds something ({timer})", timer["live"] and 80000 <= timer["delay"] <= 150000)
     gone = page.evaluate("""(() => { const s = window.__game.city(); s.catchAfter = 0; const l = s.lanterns.find(x => s.routeToEdge(x));
       s.captureTimer.remove(); s.captureTimer = null; s.stray(l); return { toDark: l.toDark, next: s.captureTimer && s.captureTimer.delay }; })()""")
-    ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 50000)
-    ok(f"4: no page errors {errors + errors2}", not errors and not errors2)
+    ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 80000)
+    ok(f"4: no page errors {errors + errors2 + errors3}", not errors and not errors2 and not errors3)
     ctx.close()
 
 

@@ -33,17 +33,20 @@ const MARGIN = 6;
 const LANTERN_H = 78;
 // A lantern strays to the edge at a random time in this range after the last
 // battle (or the last stray), whatever the child is holding, so a catch comes
-// every minute or two of play (Bayan, 9 December). When no lantern can go, it
+// every two minutes or so of play (Bayan, 9 December). When no lantern can go, it
 // tries again after STRAY_RETRY_MS.
-const CAPTURE_MIN_MS = 50000;
-const CAPTURE_MAX_MS = 100000;
+const CAPTURE_MIN_MS = 80000;
+const CAPTURE_MAX_MS = 150000;
 const STRAY_RETRY_MS = 15000;
 // The fire draws lanterns in: one on a path that leads into the darkness heads
 // along it to the fire this often when she sets off, and one already close to
 // the darkness this often (Bayan, 9 December).
 const PATH_PULL = 0.8;
 const NEAR_PULL = 0.6;
-const NEAR_DIST = 1.8; // cells from the darkness that count as close to it
+const NEAR_DIST = 1.3; // cells from the darkness that count as close to it
+// A path draws lanterns in only when it reaches the cells that touch the
+// darkness, so an ordinary path near the edge does not.
+const PULL_GAP = 1;
 const MIN_ZOOM = 1.1; // CSS pixels for each world pixel at most for the furthest view; the camera's own zoom is RES times this
 const ZOOM_OUT_PAD = 1; // cells of darkness shown round the land at the furthest view
 const MAX_ZOOM = 3;
@@ -836,7 +839,7 @@ export class CityScene extends Phaser.Scene {
     const paths = pathCells(world);
     const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
     if (this.mayPull()) {
-      const end = pathToDark(world, here, paths, WALK_GAP);
+      const end = pathToDark(world, here, paths, PULL_GAP);
       if ((end && Math.random() < PATH_PULL) || (this.darkDistance(l) < NEAR_DIST && Math.random() < NEAR_PULL)) {
         if (this.goToDark(l, end, delay)) return;
       }
