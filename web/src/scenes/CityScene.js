@@ -10,6 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
+import { DARKNESS } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
 
 const W = COLS * CELL;
@@ -31,19 +32,6 @@ const H = ROWS * CELL;
 // How far past the map the ground is drawn, in cells.
 const MARGIN = 6;
 const LANTERN_H = 78;
-// A lantern strays to the edge at a random time in this range after the last
-// battle (or the last stray), whatever the child is holding, so a catch comes
-// every two minutes or so of play (Bayan, 9 December). When no lantern can go, it
-// tries again after STRAY_RETRY_MS.
-const CAPTURE_MIN_MS = 80000;
-const CAPTURE_MAX_MS = 150000;
-const STRAY_RETRY_MS = 15000;
-// The fire draws lanterns in: one on a path that leads into the darkness heads
-// along it to the fire this often when she sets off, and one already close to
-// the darkness this often (Bayan, 9 December).
-const PATH_PULL = 0.8;
-const NEAR_PULL = 0.6;
-const NEAR_DIST = 1.3; // cells from the darkness that count as close to it
 // A path draws lanterns in only when it reaches the cells that touch the
 // darkness, so an ordinary path near the edge does not.
 const PULL_GAP = 1;
@@ -66,8 +54,6 @@ const INSIDE_MAX_MS = 9000;
 // of the darkness, and her route goes round them where it can; a path into
 // them is walked like any other, and nothing stops her reaching the fire.
 const WALK_GAP = 2;
-// After a battle, or on opening the game, the darkness waits this long first.
-const CATCH_GRACE_MS = 8000;
 // With something in hand when the darkness strikes, the siren rings and she has this long to finish.
 const CAPTURE_WARN_MS = 2000;
 // The siren rings this long before the darkness grabs a lantern it can see
@@ -144,7 +130,10 @@ export class CityScene extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys("UP,DOWN,LEFT,RIGHT,W,A,S,D");
     this.fitView();
     this.setupInput();
-    this.catchAfter = this.time.now + CATCH_GRACE_MS;
+    // Minutes of play in the town, the clock every catch is timed by: it stops
+    // in a battle and runs faster when the browser test raises time.timeScale.
+    this.playMs = 0;
+    this.catchAfter = DARKNESS.QUIET_S * 1000;
     this.scheduleCapture();
 
     bus.on("world-changed", this.onWorldChanged, this);
@@ -847,17 +836,18 @@ export class CityScene extends Phaser.Scene {
     const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
     if (this.mayPull()) {
       const end = pathToDark(world, here, paths, PULL_GAP);
-      if ((end && Math.random() < PATH_PULL) || (this.darkDistance(l) < NEAR_DIST && Math.random() < NEAR_PULL)) {
+      if ((end && Math.random() < DARKNESS.PATH_PULL) || (this.darkDistance(l) < DARKNESS.NEAR_DIST && Math.random() < DARKNESS.NEAR_PULL)) {
         if (this.goToDark(l, end, delay)) return;
       }
     }
     // Out for a walk she picks a spot clear of the sand beside the darkness
     // (a path there is fine) and goes round that sand where she can.
-    // The sand cells that touch the darkness are left out of a walk altogether,
-    // so only a lantern the fire draws in (or one on a path) goes there.
+    // The cells that touch the darkness, path or sand, are left out of a walk
+    // altogether, so only a lantern the fire draws in goes there.
     const unsafe = unsafeCells(world.landLevel, WALK_GAP);
     const avoid = new Set([...unsafe].filter((k) => !paths.has(k)));
-    const rim = new Set([...unsafeCells(world.landLevel, 1)].filter((k) => !paths.has(k)));
+    // the cells beside the darkness, path or sand: only a lantern the fire draws in goes there
+    const rim = unsafeCells(world.landLevel, 1);
     const walls = new Set([...water, ...rim]);
     const graph = walkable(world, ...here, walls) ? walls : water;
     const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
@@ -888,7 +878,7 @@ export class CityScene extends Phaser.Scene {
 
   /** Whether the fire may draw a lantern in now: in the town, after the tutorial and the quiet time, with no lantern held. */
   mayPull() {
-    return !this.calm && state.mode === "city" && state.world.tutorialDone && !this.captive && this.time.now >= this.catchAfter;
+    return !this.calm && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= this.catchAfter;
   }
 
   // She walks to the edge cell nearest `near` (or nearest her) and the darkness
@@ -976,12 +966,13 @@ export class CityScene extends Phaser.Scene {
   ringEarly(l) {
     l.sirenTimer = null;
     if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.siren || l.captured || l.inside) return;
-    if (this.time.now + SIREN_LEAD_MS < this.catchAfter) return; // still in the quiet time after a battle
+    if (this.playMs + SIREN_LEAD_MS * this.time.timeScale < this.catchAfter) return; // still in the quiet time after a battle
     this.siren = { at: performance.now(), l };
     bus.emit(state.tool ? "capture-warning" : "siren-early");
   }
 
   update(time, delta) {
+    if (state.mode === "city") this.playMs += delta * this.time.timeScale;
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
@@ -1019,7 +1010,7 @@ export class CityScene extends Phaser.Scene {
 
   // A lantern that comes close to the fire is grabbed, wherever she was going.
   catchNearDark(time) {
-    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || time < this.catchAfter) return;
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.playMs < this.catchAfter) return;
     const l = this.lanterns.find((x) => !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (!l) return;
     const rang = this.siren && this.siren.l === l ? performance.now() - this.siren.at : null;
@@ -1041,13 +1032,14 @@ export class CityScene extends Phaser.Scene {
   // can reach, and the darkness grabs her when she gets close.
   scheduleCapture() {
     if (this.captureTimer) this.captureTimer.remove();
-    this.captureTimer = this.time.delayedCall(Phaser.Math.Between(CAPTURE_MIN_MS, CAPTURE_MAX_MS), () => this.stray());
+    // the scene's clock stops in a battle, so this counts minutes of play
+    this.captureTimer = this.time.delayedCall(Phaser.Math.Between(DARKNESS.STRAY_MIN_S * 1000, DARKNESS.STRAY_MAX_S * 1000), () => this.stray());
   }
 
   /** Try a stray again soon, when none could go just now. */
   retryStray() {
     if (this.captureTimer) this.captureTimer.remove();
-    this.captureTimer = this.time.delayedCall(STRAY_RETRY_MS, () => this.stray());
+    this.captureTimer = this.time.delayedCall(DARKNESS.RETRY_S * 1000, () => this.stray());
   }
 
   stray(chosen) {
@@ -1082,6 +1074,7 @@ export class CityScene extends Phaser.Scene {
   // random one, who glides to the nearest open cell on the edge first.
   startCapture(chosen, now = false) {
     if (state.mode !== "city" || this.warning) return;
+    if (this.dryRun) return this.countCapture(chosen);
     // With an item or the shovel in hand, the siren rings first and she has
     // CAPTURE_WARN_MS to finish (Bayan, 9 December); a lantern already at the
     // fire waits there.
@@ -1156,6 +1149,25 @@ export class CityScene extends Phaser.Scene {
     this.captive = l;
   }
 
+  // For the browser test of how often the darkness strikes (dryRun): the catch
+  // is only counted, at its time of play, and the lantern goes home at once as
+  // if the battle were won, so the town plays on with no battle.
+  countCapture(chosen) {
+    (this.caught ??= []).push(Math.round(this.playMs));
+    const l = chosen && !chosen.captured ? chosen : null;
+    if (l) {
+      this.stopWalk(l);
+      l.toDark = false;
+      const r = openRect(state.world.landLevel);
+      const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];
+      l.setPosition((home[0] + 0.5) * CELL, (home[1] + 0.7) * CELL);
+      this.wander(l);
+    }
+    this.siren = null;
+    this.catchAfter = this.playMs + DARKNESS.QUIET_S * 1000;
+    this.scheduleCapture();
+  }
+
   // Back from a battle: the lantern comes home if it was freed.
   onBattleOver(wonIt) {
     const l = this.captive;
@@ -1171,7 +1183,10 @@ export class CityScene extends Phaser.Scene {
       this.wander(l);
     }
     this.fitView();
-    this.catchAfter = this.time.now + CATCH_GRACE_MS;
+    // Minutes of play in the town, the clock every catch is timed by: it stops
+    // in a battle and runs faster when the browser test raises time.timeScale.
+    this.playMs = 0;
+    this.catchAfter = DARKNESS.QUIET_S * 1000;
     this.scheduleCapture();
   }
 }

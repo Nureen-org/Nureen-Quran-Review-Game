@@ -13,6 +13,7 @@ import { blockedCells, doorOf } from "./logic/wander.js";
 import { ayahRecited, ballsPerAyah, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
+import { DARKNESS } from "./logic/darkness.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
@@ -856,6 +857,7 @@ window.__game = {
   // the zoom as the child sees it, in CSS pixels for each world pixel
   zoom: () => game.scene.getScene("city").cameras.main.zoom / RES,
   battle: () => battle,
+  darkness: DARKNESS,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
   blockedCells: () => [...blockedCells(state.world)],
