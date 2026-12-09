@@ -188,6 +188,32 @@ bus.on("cell-clicked", (c, r) => {
   }
 });
 
+// One finger drags a line of path on a touch screen: each cell it passes gets a
+// path block where one fits, and the whole stroke is one Undo step.
+let stroke = null;
+bus.on("paint-start", () => {
+  stroke = { ids: [], broke: false };
+});
+bus.on("paint-cell", (c, r) => {
+  if (!stroke || state.tool?.kind !== "path") return;
+  const res = place(state.world, "path", c, r);
+  if (!res.ok) {
+    if (res.problem === "stars" && !stroke.broke) {
+      stroke.broke = true;
+      toast("noStars");
+    }
+    return;
+  }
+  if (stroke.ids.length % 3 === 0) sound.effect("coin", 0.5);
+  stroke.ids.push(res.item.id);
+  persist();
+});
+bus.on("paint-end", () => {
+  if (stroke?.ids.length) remember(history, { type: "stroke", ids: stroke.ids });
+  stroke = null;
+  showUndo();
+});
+
 // Undo takes back the last place, move or dig, up to UNDO_DEPTH steps. The
 // steps live in memory only; each undo saves the world like any other change.
 const history = newHistory();

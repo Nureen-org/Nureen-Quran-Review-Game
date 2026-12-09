@@ -2,6 +2,9 @@
 import Phaser from "phaser";
 import { load, save } from "./logic/world.js";
 
+// Canvas pixels for each CSS pixel (set properly by the sharpness change).
+export const RES = 1;
+
 export const bus = new Phaser.Events.EventEmitter();
 
 export const state = {

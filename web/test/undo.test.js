@@ -62,3 +62,15 @@ test("history keeps the last steps only", () => {
   assert.equal(h.length, UNDO_DEPTH);
   assert.equal(h[0].id, 5);
 });
+
+test("a line of path drawn with one finger is one undo step", () => {
+  const w = empty(20);
+  const h = newHistory();
+  const ids = [0, 1, 2, 3].map((k) => place(w, "path", c0 + k, r0).item.id);
+  remember(h, { type: "stroke", ids });
+  assert.equal(w.stars, 12);
+  assert.ok(undo(h, w).ok);
+  assert.equal(w.stars, 20);
+  assert.equal(w.items.length, 0);
+  assert.equal(undo(h, w).problem, "empty");
+});

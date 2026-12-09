@@ -1,4 +1,4 @@
-// Undo for building: each place, move or dig is kept as a step that knows how
+// Undo for building: each place, move, dig or line of path is kept as a step that knows how
 // to take itself back, so undo never touches what a battle gave (stars, new
 // land, scattered nature). Pure functions over the world object.
 
@@ -36,6 +36,14 @@ function takeBack(world, step) {
     if (!item) return "gone";
     world.items = world.items.filter((it) => it.id !== step.id);
     world.stars += ITEMS[item.kind].price;
+    return null;
+  }
+  if (step.type === "stroke") {
+    // a line of path drawn with one finger: every block of it goes, each at full price
+    const items = world.items.filter((it) => step.ids.includes(it.id));
+    if (!items.length) return "gone";
+    world.items = world.items.filter((it) => !step.ids.includes(it.id));
+    for (const it of items) world.stars += ITEMS[it.kind].price;
     return null;
   }
   if (step.type === "move") {

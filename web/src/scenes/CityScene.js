@@ -5,7 +5,7 @@ import Phaser from "phaser";
 import { ITEMS } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
-import { bus, state, visibleHeight } from "../state.js";
+import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
@@ -13,6 +13,18 @@ import { pathCells, pathLook } from "../logic/paths.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf } from "../logic/wander.js";
 
 const W = COLS * CELL;
+
+// The cells from one cell to the next, joined side to side (never corner to
+// corner, so a painted path always joins up), the first cell left out.
+function stepCells([c, r], [tc, tr]) {
+  const out = [];
+  while (c !== tc || r !== tr) {
+    if (Math.abs(tc - c) >= Math.abs(tr - r)) c += Math.sign(tc - c);
+    else r += Math.sign(tr - r);
+    out.push([c, r]);
+  }
+  return out;
+}
 // Holding an item: a new one from the bar, or one already placed being moved.
 const carrying = (tool) => Boolean(tool && (tool.type === "place" || tool.type === "move"));
 const H = ROWS * CELL;
@@ -426,11 +438,17 @@ export class CityScene extends Phaser.Scene {
         const [a, b] = two;
         const mid = cam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
         pinch = { dist: Math.max(1, Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y)), zoom: cam.zoom, mid: [mid.x, mid.y] };
+        if (down?.painting) bus.emit("paint-end");
         down = null;
         return;
       }
       if (pinch) return;
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p), onItem: this.onGhost(p, true) };
+      // with the path in hand on a touch screen, a drag paints path instead of panning
+      if (down.touch && state.tool?.type === "place" && state.tool.kind === "path" && state.mode === "city") {
+        down.paint = true;
+        down.startCell = this.plainCell(p);
+      }
     });
     this.input.on("pointermove", (p) => {
       if (pinch) {
@@ -444,8 +462,20 @@ export class CityScene extends Phaser.Scene {
       }
       if (down && p.isDown) {
         const dx = p.x - down.x, dy = p.y - down.y;
-        if (Math.abs(dx) + Math.abs(dy) > 8) down.dragged = true;
-        if (down.dragged && down.touch && down.onGhost) {
+        if (Math.abs(dx) + Math.abs(dy) > 8 * RES) down.dragged = true;
+        if (down.dragged && down.paint) {
+          // one finger draws a line of path: every cell from where it went down to where it is now
+          if (!down.painting) {
+            down.painting = true;
+            down.last = down.startCell;
+            bus.emit("paint-start");
+            bus.emit("paint-cell", ...down.last);
+          }
+          const to = this.plainCell(p);
+          for (const cell of stepCells(down.last, to)) bus.emit("paint-cell", ...cell);
+          down.last = to;
+          this.pointerCell = to;
+        } else if (down.dragged && down.touch && down.onGhost) {
           // a finger carries the item it started on
           this.pointerCell = this.cellAt(p);
         } else if (down.dragged) cam.setScroll(down.sx - dx / cam.zoom, down.sy - dy / cam.zoom);
@@ -459,7 +489,8 @@ export class CityScene extends Phaser.Scene {
         down = null;
         return;
       }
-      if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
+      if (down?.painting) bus.emit("paint-end");
+      else if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
       down = null;
     });
     this.input.on("wheel", (p, objs, dx, dy) => {
@@ -551,6 +582,12 @@ export class CityScene extends Phaser.Scene {
       this.pointerCell = [Math.round(mid.x / CELL - def.w / 2), Math.round(mid.y / CELL - def.h / 2)];
     }
     this.updateGhost();
+  }
+
+  /** The cell under a pointer, with no footprint centring. */
+  plainCell(p) {
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    return [Math.floor(wp.x / CELL), Math.floor(wp.y / CELL)];
   }
 
   cellAt(p) {

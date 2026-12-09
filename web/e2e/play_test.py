@@ -1040,6 +1040,41 @@ def touch_run(browser, ok):
     got = shapes()
     ok(f"touch: digging up the bottom block turns the corner into a straight end ({got})", got[1] == "path_0001" and got[2] == "none")
     page.tap("[data-testid=shovel]")
+    # C: with the path in hand, one finger drags a line of path; one Undo takes the whole line back
+    line = page.evaluate("""(() => { for (let r = 5; r < 24; r++) for (let c = 4; c < 32; c++) {
+        const cells = [0, 1, 2].flatMap(k => [[c + k, r], [c + 2, r + k]]);
+        if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.placeProblem('rock1', x, y) === null
+            && window.__game.city().darkDistance({ x: x * 64 + 32, y: y * 64 + 32 }) > 1.0)) return [c, r]; } })()""")
+    lc, lr = line
+    page.evaluate(f"window.__game.centreOnCell({lc + 1}, {lr + 1})")
+    page.wait_for_timeout(200)
+    page.tap("[data-testid=item-path]")
+    page.wait_for_timeout(200)
+    paths_now = "window.__game.state.world.items.filter(i => i.kind === 'path').map(i => i.col + ',' + i.row).sort()"
+    before_paths, before_stars = page.evaluate(paths_now), page.evaluate("window.__game.state.world.stars")
+    s0 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    # along the row, then down: an L drawn in one stroke, with fewer move events than cells
+    a0, a1, a2 = scr(lc, lr), scr(lc + 2, lr), scr(lc + 2, lr + 2)
+    touch(cdp, "touchStart", [a0])
+    for k in range(1, 3):
+        touch(cdp, "touchMove", [(a0[0] + (a1[0] - a0[0]) * k / 2, a0[1])])
+        page.wait_for_timeout(30)
+    for k in range(1, 3):
+        touch(cdp, "touchMove", [(a1[0], a1[1] + (a2[1] - a1[1]) * k / 2)])
+        page.wait_for_timeout(30)
+    page.screenshot(path=SHOTS / "c_path_stroke_desktop_touch.png")
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(250)
+    drawn = sorted(set(page.evaluate(paths_now)) - set(before_paths))
+    want = sorted({f"{lc + k},{lr}" for k in range(3)} | {f"{lc + 2},{lr + k}" for k in range(3)})
+    s1 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
+    ok(f"C: one finger draws an unbroken L of path cell by cell, 2 stars a block, and the view stays put ({drawn}, {before_stars} to {page.evaluate('window.__game.state.world.stars')}, {s0} {s1})",
+       drawn == want and page.evaluate("window.__game.state.world.stars") == before_stars - 2 * len(want) and s0 == s1)
+    page.tap("[data-testid=item-path]")
+    page.tap("[data-testid=undo]")
+    page.wait_for_timeout(200)
+    ok("C: one Undo takes the whole line back, with every star", page.evaluate(paths_now) == before_paths
+       and page.evaluate("window.__game.state.world.stars") == before_stars)
     # item 9: a lantern walks into a house through its door, stays inside a while and comes out the same door
     house = page.evaluate("""(() => { const g = window.__game, w = g.state.world;
       for (const kind of ['house1', 'house3', 'castle_square'])
