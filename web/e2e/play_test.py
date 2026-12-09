@@ -463,7 +463,35 @@ def dec9_1(browser, ok):
     ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1}
+
+def dec9_2(browser, ok):
+    # 2: she can zoom out much further: the whole open land fits above the bar, phone too; the minimap box follows
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.evaluate("window.__game.city().calm = true")
+        page.evaluate("window.__game.city().zoomAt(0.01, 100, 100)")
+        page.wait_for_timeout(300)
+        z = page.evaluate("""(() => { const s = window.__game.city(), cam = s.cameras.main, v = cam.worldView;
+          const top = document.getElementById('bar').getBoundingClientRect().top;
+          return { zoom: cam.zoom / window.__game.res, min: s.minZoom() / window.__game.res, view: [v.x / 64, v.y / 64, v.right / 64, v.y / 64 + top * window.__game.res / cam.zoom / 64] }; })()""")
+        land = page.evaluate("(() => { const w = window.__game.state.world; let c0 = 99, r0 = 99, c1 = 0, r1 = 0; for (let c = 0; c < 40; c++) for (let r = 0; r < 28; r++) if (window.__game.city().darkDistance({ x: (c + 0.5) * 64, y: (r + 0.5) * 64 }) > 0) { c0 = Math.min(c0, c); r0 = Math.min(r0, r); c1 = Math.max(c1, c + 1); r1 = Math.max(r1, r + 1); } return [c0, r0, c1, r1]; })()")
+        page.evaluate("window.__game.city().centreOnTown()")
+        page.evaluate(f"window.__game.city().centreInView({(land[0] + land[2]) / 2 * 64}, {(land[1] + land[3]) / 2 * 64})")
+        page.wait_for_timeout(300)
+        v = page.evaluate(VIEW_CHECK)
+        span = page.evaluate("""(() => { const cam = window.__game.camera(), v = cam.worldView, top = document.getElementById('bar').getBoundingClientRect().top;
+          return [v.x / 64, v.y / 64, v.right / 64, v.y / 64 + top * window.__game.res / cam.zoom / 64]; })()""")
+        tag = "phone 390x844" if phone else "1280x800"
+        ok(f"2 ({tag}): zoomed out as far as it goes, the zoom is well below the old 1.1 ({z['zoom']:.2f}, limit {z['min']:.2f})", z["zoom"] <= (0.6 if phone else 0.8) and abs(z["zoom"] - z["min"]) < 0.01)
+        ok(f"2 ({tag}): the whole open land fits above the bar ({[round(x, 1) for x in span]} holds {land})",
+           span[0] <= land[0] + 0.01 and span[1] <= land[1] + 0.01 and span[2] >= land[2] - 0.01 and span[3] >= land[3] - 0.01)
+        ok(f"2 ({tag}): the minimap box still matches the view ({v})", view_matches(v))
+        page.screenshot(path=SHOTS / f"dec9_02_zoomed_out_{'phone' if phone else 'desktop'}.png")
+        ok(f"2 ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2}
 
 
 def dec9_run(browser, ok):
@@ -1300,7 +1328,8 @@ def touch_run(browser, ok):
     touch(cdp, "touchEnd", [])
     page.wait_for_timeout(250)
     z2 = page.evaluate("window.__game.zoom()")
-    ok(f"touch: pinching in zooms out, never past the limit ({z2:.2f})", z2 < z1 and abs(z2 - 1.1) < 0.01)
+    zmin = page.evaluate("window.__game.city().minZoom() / window.__game.res")
+    ok(f"touch: pinching in zooms out, never past the limit ({z2:.2f}, limit {zmin:.2f})", z2 < z1 and z2 >= zmin - 0.01)
     page.mouse.move(640, 320)
     page.keyboard.down("Control")
     for _ in range(5):

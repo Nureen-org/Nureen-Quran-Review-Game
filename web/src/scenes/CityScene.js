@@ -44,7 +44,8 @@ const STRAY_RETRY_MS = 15000;
 const PATH_PULL = 0.8;
 const NEAR_PULL = 0.6;
 const NEAR_DIST = 1.8; // cells from the darkness that count as close to it
-const MIN_ZOOM = 1.1; // CSS pixels for each world pixel; the camera's own zoom is RES times this
+const MIN_ZOOM = 1.1; // CSS pixels for each world pixel at most for the furthest view; the camera's own zoom is RES times this
+const ZOOM_OUT_PAD = 1; // cells of darkness shown round the land at the furthest view
 const MAX_ZOOM = 3;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
@@ -167,9 +168,20 @@ export class CityScene extends Phaser.Scene {
     return cam.width / RES <= 700 || cam.height / RES <= 500;
   }
 
-  /** The closest the child may zoom out: 1.1, or less on a phone so the town fits. */
+  /**
+   * The furthest the child may zoom out (Bayan, 9 December: further than
+   * before): far enough that the whole open land and a cell round it fits
+   * above the bar, on a phone too, but never so far that the view is bigger
+   * than the camera's bounds.
+   */
   minZoom() {
-    return Math.min(MIN_ZOOM * RES, this.defaultZoom());
+    const cam = this.cameras.main;
+    const r = openRect(state.world.landLevel);
+    const pad = 2 * ZOOM_OUT_PAD;
+    const land = Math.min(cam.width / ((r.c1 - r.c0 + pad) * CELL), visibleHeight(cam.height) / ((r.r1 - r.r0 + pad) * CELL));
+    const b = 3 * CELL;
+    const bounds = Math.max(cam.width / (W + 2 * b), visibleHeight(cam.height) / (H + 2 * b));
+    return Math.min(MIN_ZOOM * RES, this.defaultZoom(), Math.max(land, bounds));
   }
 
   setBounds() {
