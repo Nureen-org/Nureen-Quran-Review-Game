@@ -77,6 +77,7 @@ def main() -> int:
                 waited += 1000
                 opened.append(page.eval_on_selector_all("#ayah-words .w.open", "els => els.length"))
             page.screenshot(path=SHOTS / "12_real_follow_along.png")
+            shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
             page.click("[data-testid=record]")
             page.wait_for_function("document.getElementById('recite-status').textContent.length > 12 && !document.getElementById('recite-status').textContent.startsWith('Checking')", timeout=60000)
             status = page.inner_text("#recite-status")
@@ -91,9 +92,11 @@ def main() -> int:
     print("open words each second while recording:", opened)
     followed = max(opened) >= 8 and opened == sorted(opened)
     print(("PASS" if followed else "FAIL") + f" the words opened while she recited (up to {max(opened)} of 15 before Stop)")
+    thrown = shots == [1, 2, 3, 4]
+    print(("PASS" if thrown else "FAIL") + f" light flew for every ayah while she recited, before Stop ({shots})")
     passed = status.startswith("Well done") and len(words) == 15 and all("correct" in w for w in words)
     print("PASS the whole of al-Ikhlas accepted" if passed else "FAIL the whole of al-Ikhlas")
-    return 0 if passed and followed else 1
+    return 0 if passed and followed and thrown else 1
 
 
 if __name__ == "__main__":

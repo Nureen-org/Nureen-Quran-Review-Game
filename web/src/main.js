@@ -310,19 +310,30 @@ bus.on("capture-begun", () => {
   $("btn-battle").hidden = true;
 });
 
-// The darkness is coming while she holds an item or the shovel: the siren
-// rings now, and the capture follows two seconds later.
+// The siren. It rings SIREN_LEAD_MS before the grab when the darkness sees a
+// lantern coming (siren-early), and with something in hand that is also the
+// warning: the capture follows two seconds after it. One siren at a time.
 let warningSiren = null;
+const ringing = () => warningSiren && !warningSiren.paused && !warningSiren.ended;
+function ringSiren() {
+  if (!ringing()) warningSiren = sound.effect("siren", 0.55) ?? null;
+}
+bus.on("siren-early", ringSiren);
 bus.on("capture-warning", () => {
   toast("warning");
-  warningSiren = sound.effect("siren", 0.55) ?? null;
+  ringSiren();
+});
+bus.on("siren-stop", () => {
+  if (warningSiren) warningSiren.pause();
+  warningSiren = null;
 });
 
 bus.on("captured", (tint) => {
   state.captive = tint;
   toast("captured");
   // the siren that warned her keeps ringing; otherwise it starts now
-  const siren = warningSiren && !warningSiren.paused && !warningSiren.ended ? warningSiren : sound.effect("siren", 0.55);
+  ringSiren();
+  const siren = warningSiren;
   warningSiren = null;
   setTimeout(() => {
     if (siren) siren.pause();
@@ -490,18 +501,21 @@ function startFollowing() {
   }, TICK_MS);
 }
 
-// Nureen throws light at the darkness for each ayah the child has said, as the
-// follow-along reaches its last word. These throws are for the eye only: the
+// Nureen throws light at the darkness for each ayah the child is saying, as
+// soon as the follow-along has heard half its words (Bayan, 9 December: with a
+// real voice the follow-along may never hear an ayah's last word before Stop,
+// so waiting for it threw nothing). These throws are for the eye only: the
 // meter moves with them, but the ayahs count when the check after Stop passes
-// them. The last ayah is thrown at Stop, as it wins the battle.
-function lastWordOf(ayah) {
-  return current.words.findLast((w) => w.ayah === ayah)?.i ?? -1;
+// them, and the darkness reaches zero only at Stop, when the last ayah wins.
+function halfWordOf(ayah) {
+  const ws = current.words.filter((w) => w.ayah === ayah);
+  return ws.length ? ws[Math.ceil(ws.length / 2) - 1].i : -1;
 }
 
-function shoot(ayah, delay = 0) {
+function shoot(ayah, delay = 0, final = false) {
   const run = battle.run;
   const last = ayah >= run.ayahCount;
-  const darkness = last && run.ends ? 0 : Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
+  const darkness = last && run.ends && final ? 0 : Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
   const balls = ballsPerAyah(run.fresh);
   current.shotTo = Math.max(current.shotTo, ayah);
   setTimeout(() => {
@@ -513,7 +527,8 @@ function shoot(ayah, delay = 0) {
 
 function shootSaid(reached) {
   const n = current.ayahs.length;
-  for (let a = Math.max(current.shotTo, current.from - 1) + 1; a < n && lastWordOf(a) <= reached; a++) shoot(a);
+  let k = 0;
+  for (let a = Math.max(current.shotTo, current.from - 1) + 1; a <= n && halfWordOf(a) <= reached; a++) shoot(a, 450 * k++);
 }
 
 function stopFollowing() {
@@ -592,7 +607,7 @@ async function onRecord() {
   for (let a = run.from; a <= lastHeard; a++) res = ayahRecited(battle, state.world);
   // light for the ayahs she said that the follow-along had not reached
   let k = 0;
-  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) shoot(a, 450 * k++);
+  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) shoot(a, 450 * k++, true);
   if (current.shotTo > lastHeard) {
     // light was thrown for an ayah the check did not hear: the darkness goes back to where it is
     current.shotTo = lastHeard;

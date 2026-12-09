@@ -55,6 +55,16 @@ export class BattleScene extends Phaser.Scene {
     this.darkness = 100;
     this.shots = [];
     this.balls = []; // every ball's flight, for the browser test
+    if (!this.textures.exists("ball_glow")) {
+      const g = this.textures.createCanvas("ball_glow", 128, 128), ctx = g.getContext();
+      const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, "rgba(255,250,215,0.95)");
+      grad.addColorStop(0.35, "rgba(255,226,140,0.55)");
+      grad.addColorStop(1, "rgba(255,200,90,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+      g.refresh();
+    }
 
     // ash ground
     for (let x = 0; x < sw + 128; x += 128) {
@@ -213,18 +223,22 @@ export class BattleScene extends Phaser.Scene {
         const h = this.lantern.bodyH * this.lantern.scaleY;
         const x0 = this.lantern.x + 20, y0 = this.lantern.y - h * (0.35 + Math.random() * 0.3);
         const y = this.stageH * (0.35 + Math.random() * 0.4);
-        const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.25).setDepth(8).play("bolt");
+        const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.3).setDepth(8).play("bolt");
+        // a warm glow round each ball, so it reads against the dark flames on a small screen
+        const halo = this.add.image(x0, y0, "ball_glow").setScale(0.5).setDepth(7.9).setBlendMode(Phaser.BlendModes.ADD);
         const front = this.frontX();
-        const flight = { fromX: x0, toX: front + Math.max(Math.min(140, this.stageW * 0.2), 0.3 * (this.stageW - front)), ms: 520 / BALL_SPEED };
+        const flight = { fromX: x0, fromY: y0, toY: y, toX: Math.min(this.stageW - 64, front + Math.max(Math.min(140, this.stageW * 0.2), 0.3 * (this.stageW - front))), ms: 520 / BALL_SPEED };
         this.balls.push(flight);
         this.tweens.add({
           targets: ball,
           x: flight.toX,
           y,
-          scale: 0.55,
+          scale: 0.6,
           duration: 520 / BALL_SPEED,
           ease: "Quad.easeIn",
+          onUpdate: () => halo.setPosition(ball.x, ball.y).setScale(ball.scale * 1.6),
           onComplete: () => {
+            halo.destroy();
             const puff = this.add.sprite(ball.x, ball.y, "smoke_1").setScale(0.5).setTint(0xbfe8ff).setDepth(8).play("smoke");
             puff.once("animationcomplete", () => puff.destroy());
             ball.destroy();

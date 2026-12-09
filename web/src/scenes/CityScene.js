@@ -54,6 +54,13 @@ const WALK_GAP = 2;
 const CATCH_GRACE_MS = 8000;
 // With something in hand when the darkness strikes, the siren rings and she has this long to finish.
 const CAPTURE_WARN_MS = 2000;
+// The siren rings this long before the darkness grabs a lantern it can see
+// coming (Bayan, 9 December: it started a little late). From the grab to the
+// lantern vanishing takes GRAB_MS.
+const SIREN_LEAD_MS = 1500;
+const GRAB_MS = 1150;
+// An early siren for a lantern who then turned away stops after this long.
+const SIREN_GIVE_UP_MS = 6000;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
@@ -676,6 +683,8 @@ export class CityScene extends Phaser.Scene {
   stopWalk(l) {
     if (l.walk) l.walk.stop();
     l.walk = null;
+    if (l.sirenTimer) l.sirenTimer.remove();
+    l.sirenTimer = null;
     if (l.waitTimer) l.waitTimer.remove();
     l.waitTimer = null;
   }
@@ -684,7 +693,7 @@ export class CityScene extends Phaser.Scene {
   // rounded (smoothRoute) and the whole route is one tween, easing in at the
   // start and out at the end, gliding faster along a path. speed is world
   // pixels a second; delay is a pause before she sets off.
-  walkRoute(l, pts, { speed, delay = 0, done }) {
+  walkRoute(l, pts, { speed, delay = 0, done, toDark = false }) {
     const route = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
     if (route.length < 2) route.push([...route[0]]); // already there: a walk of no length
     const paths = pathCells(state.world);
@@ -698,11 +707,30 @@ export class CityScene extends Phaser.Scene {
     const total = at.at(-1);
     const prog = { t: 0 };
     let i = 1;
+    const duration = Math.max(1, (total / speed) * 1000);
+    const ease = total > 3 * CELL ? "Quad.easeInOut" : "Sine.easeInOut";
+    // A walk into the darkness: the siren rings SIREN_LEAD_MS before she
+    // reaches the flames, so it is heard before the grab, not after it.
+    if (toDark) {
+      const reach = this.catchAlong(route, at);
+      if (reach != null) {
+        const f = ease === "Quad.easeInOut" ? Phaser.Math.Easing.Quadratic.InOut : Phaser.Math.Easing.Sine.InOut;
+        let lo = 0, hi = 1;
+        for (let k = 0; k < 30; k++) {
+          const mid = (lo + hi) / 2;
+          if (f(mid) * total < reach) lo = mid;
+          else hi = mid;
+        }
+        const catchMs = delay + hi * duration;
+        l.catchAt = this.time.now + catchMs; // read by the browser test
+        l.sirenTimer = this.time.delayedCall(Math.max(0, catchMs - SIREN_LEAD_MS), () => this.ringEarly(l));
+      }
+    }
     l.walk = this.tweens.add({
       targets: prog,
       t: total,
-      duration: Math.max(1, (total / speed) * 1000),
-      ease: total > 3 * CELL ? "Quad.easeInOut" : "Sine.easeInOut",
+      duration,
+      ease,
       delay,
       onUpdate: () => {
         if (!l.active) return;
@@ -826,11 +854,41 @@ export class CityScene extends Phaser.Scene {
     } else this.wander(l);
   }
 
+  // How far along a route (in world pixels at walking pace, as `at` counts) her
+  // feet first come within CATCH_DIST of the darkness, or null if they never do.
+  catchAlong(route, at) {
+    const level = state.world.landLevel;
+    for (let i = 1; i < route.length; i++) {
+      const [ax, ay] = route[i - 1], [bx, by] = route[i];
+      for (let k = 0; k <= 8; k++) {
+        const u = k / 8;
+        if (distanceToDark(level, ax + (bx - ax) * u, ay + (by - ay) * u) < CATCH_DIST) return at[i - 1] + (at[i] - at[i - 1]) * u;
+      }
+    }
+    return null;
+  }
+
+  // The darkness is about to reach a lantern walking into it: the siren rings
+  // now. With something in hand, this is also the warning, and her 2 seconds
+  // to finish run from here.
+  ringEarly(l) {
+    l.sirenTimer = null;
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.siren || l.captured || l.inside) return;
+    if (this.time.now + SIREN_LEAD_MS < this.catchAfter) return; // still in the quiet time after a battle
+    this.siren = { at: performance.now(), l };
+    bus.emit(state.tool ? "capture-warning" : "siren-early");
+  }
+
   update(time, delta) {
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
     this.catchNearDark(time);
+    if (this.siren && !this.warning && !this.captive && performance.now() - this.siren.at > SIREN_GIVE_UP_MS) {
+      // she turned away after all: the siren stops
+      this.siren = null;
+      bus.emit("siren-stop");
+    }
     const cam = this.cameras.main;
     if (state.mode === "city") {
       const k = this.keys;
@@ -861,7 +919,20 @@ export class CityScene extends Phaser.Scene {
   catchNearDark(time) {
     if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || time < this.catchAfter) return;
     const l = this.lanterns.find((x) => !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
-    if (l) this.startCapture(l);
+    if (!l) return;
+    const rang = this.siren && this.siren.l === l ? performance.now() - this.siren.at : null;
+    if (rang == null) return this.startCapture(l);
+    // the siren rang as she came: the 2 seconds to finish count from it
+    if (state.tool && rang < CAPTURE_WARN_MS) {
+      this.warning = true;
+      this.stopWalk(l);
+      setTimeout(() => {
+        this.warning = false;
+        if (this.sys.isActive() || this.sys.isSleeping()) this.startCapture(l, true);
+      }, CAPTURE_WARN_MS - rang);
+      return;
+    }
+    this.startCapture(l, true);
   }
 
   // At a random time one lantern strays: she walks to the nearest edge cell she
@@ -874,15 +945,15 @@ export class CityScene extends Phaser.Scene {
     });
   }
 
-  stray() {
+  stray(chosen) {
     const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible);
     if (!free.length) return this.scheduleCapture();
-    const l = Phaser.Utils.Array.GetRandom(free);
+    const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
     const route = this.routeToEdge(l);
     if (!route) return this.scheduleCapture();
     this.stopWalk(l);
     // she wanders off at her normal pace; catchNearDark takes over near the edge
-    this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
+    this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l), toDark: true });
     this.scheduleCapture();
   }
 
@@ -933,6 +1004,7 @@ export class CityScene extends Phaser.Scene {
     state.tool = null;
     bus.emit("tool-changed");
     bus.emit("capture-begun");
+    this.siren = null;
     const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
     l.captured = true;
     this.stopWalk(l);
@@ -945,8 +1017,13 @@ export class CityScene extends Phaser.Scene {
     for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
     // about two seconds for the glide, faster on a long way round
+    const speed = Math.max(length / 2, 60);
+    // the siren rings SIREN_LEAD_MS before it used to (when she vanished),
+    // or at once if she is already at the fire; one already ringing goes on
+    const sirenMs = Math.max(0, (length / speed) * 1000 + GRAB_MS - SIREN_LEAD_MS);
+    this.time.delayedCall(sirenMs, () => bus.emit("siren-early"));
     this.walkRoute(l, pts, {
-      speed: Math.max(length / 2, 60),
+      speed,
       done: () => {
         l.setScared(true);
         const grab = this.add.sprite(tx, ty + 10, "flame9_1").setOrigin(0.5, 1).setScale(230 / FLAME_TEX).setDepth(9500);

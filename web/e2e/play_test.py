@@ -28,7 +28,8 @@ OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 # surah's last word is left out of the result (so the page must still show it,
 # as missed). FAKE["stop_after"] names the last ayah said: every word after it
 # is missed, as when she presses Stop part way. FAKE["follows"] counts the windows sent.
-FAKE = {"fail_from": None, "stop_after": None, "follows": 0}
+# FAKE["cap"] holds the follow-along at that word, so it never reaches an ayah's last word.
+FAKE = {"fail_from": None, "stop_after": None, "follows": 0, "cap": None}
 
 
 def field(text, name):
@@ -44,7 +45,11 @@ def fake_check(route):
     if route.request.url.endswith("/follow"):
         FAKE["follows"] += 1
         start = field(text, "start")
-        result = {"surah": surah, "start": start, "reached": min(start + 1, len(flat) - 1), "heard": ""}
+        reached = min(start + 1, len(flat) - 1)
+        if FAKE["cap"] is not None:
+            # a follow-along that never gets past word FAKE["cap"], as a real voice may not
+            reached = min(reached, FAKE["cap"])
+        result = {"surah": surah, "start": start, "reached": reached, "heard": ""}
     else:
         frm = field(text, "from_ayah")
         fail = FAKE["fail_from"]
@@ -269,6 +274,100 @@ def start_battle(page):
     page.wait_for_timeout(600)
 
 
+FX_SPY = """(() => { window.__fxLog = []; const s = window.__game.sound, e = s.effect.bind(s);
+  s.effect = (n, v) => { window.__fxLog.push([n, performance.now()]); return e(n, v); };
+  window.__ev = {}; for (const k of ['capture-begun', 'captured', 'capture-warning']) window.__game.bus.on(k, () => { window.__ev[k] = window.__ev[k] || performance.now(); }); })()"""
+
+
+def fresh_page(browser, size, phone=False, tutorial=True):
+    """A new world in a new browser context, the tutorial clicked through."""
+    if phone:
+        ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport=size)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    if tutorial:
+        for _ in range(5):
+            page.click("[data-testid=tutorial-next]")
+        page.wait_for_timeout(300)
+    return ctx, page, errors
+
+
+BALL_WATCH = """(() => { const s = window.__game.game.scene.getScene('battle'); window.__bp = [];
+  s.events.on('postupdate', () => { for (const o of s.children.list) if (o.texture && o.texture.key.startsWith('bolt') && o.active) {
+    const b = o.getBounds(); window.__bp.push([b.left, b.top, b.right, b.bottom]); } }); })()"""
+
+BALL_REPORT = """(() => { const s = window.__game.game.scene.getScene('battle'), bp = window.__bp;
+  const p = document.getElementById('battle-panel').getBoundingClientRect(), bar = document.getElementById('bar').getBoundingClientRect();
+  const free = q => q[3] <= p.top && q[0] >= 0 && q[2] <= innerWidth && !(q[1] < bar.bottom && q[2] > bar.left);
+  return { frames: bp.length, clear: bp.filter(free).length, shots: s.shots.map(x => x.ayah), panelTop: p.top, barBottom: bar.bottom }; })()"""
+
+
+def dec9_run(browser, ok):
+    """Bayan's points of 9 December, 13:50, one check or more for each."""
+    # 6: light for each ayah while she recites, seen on a phone above the panel,
+    # even when the follow-along never hears an ayah's last word
+    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
+    page.evaluate(FX_SPY)
+    page.evaluate("window.__game.bus.on('captured', () => { window.__capAt = performance.now(); })")
+    page.tap("[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+    siren = [t for n, t in page.evaluate("window.__fxLog") if n == "siren"]
+    lead = page.evaluate("window.__capAt") - siren[0] if siren else None
+    ok(f"6: Start battle: the siren starts well before the lantern vanishes into the darkness, not with it ({lead} ms ahead)",
+       len(siren) == 1 and lead is not None and lead >= 1000)
+    page.wait_for_timeout(700)
+    page.tap("[data-testid=surah-112]")
+    page.evaluate(BALL_WATCH)
+    ayahs = QURAN["surahs"]["112"]["ayahs"]
+    FAKE["cap"] = len(ayahs[0]["words"]) - 2  # one short of ayah 1's last word
+    page.tap("[data-testid=record]")
+    page.wait_for_timeout(6500)
+    held = page.evaluate("({ shots: window.__game.game.scene.getScene('battle').shots.map(x => x.ayah), open: document.querySelectorAll('#ayah-words .w.open').length })")
+    FAKE["cap"] = None
+    ok(f"6: with a follow-along that never reaches ayah 1's last word, light still flies for ayah 1 before Stop ({held})",
+       held["shots"] == [1] and held["open"] == len(ayahs[0]["words"]) - 1)
+    page.wait_for_timeout(6000)
+    page.screenshot(path=SHOTS / "dec9_06_phone_balls.png")
+    page.tap("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+    page.wait_for_timeout(2500)
+    balls = page.evaluate(BALL_REPORT)
+    ok(f"6: on a 390 x 844 phone a light flies for every ayah and the balls stay on screen, above the panel and clear of the bar ({balls})",
+       balls["shots"] == [1, 2, 3, 4] and balls["frames"] > 40 and balls["clear"] >= balls["frames"] * 0.97)
+    ok(f"6: phone part, no page errors {errors}", not errors)
+    ctx.close()
+
+    # 6: siren timing when the darkness sees her coming with a tent in hand:
+    # the siren rings about 1.5 s before she reaches the flames, and the capture
+    # comes 2 s after the siren
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate(FX_SPY)
+    page.evaluate("window.__game.city().catchAfter = 0")
+    page.click("[data-testid=tab-buildings]")
+    page.click("[data-testid=item-tent]")
+    page.evaluate("""(() => { const s = window.__game.city(), l = s.lanterns[0];
+      window.__reach = null; const tick = () => { if (window.__reach == null && s.darkDistance(l) < 1.1) window.__reach = performance.now(); requestAnimationFrame(tick); }; tick();
+      s.stray(l); window.__strayed = !!l.sirenTimer; })()""")
+    page.wait_for_function("window.__game.state.mode !== 'city'", timeout=40000)
+    t = page.evaluate("({ siren: (window.__fxLog.find(f => f[0] === 'siren') || [0, null])[1], sirens: window.__fxLog.filter(f => f[0] === 'siren').length, reach: window.__reach, begun: window.__ev['capture-begun'], strayed: window.__strayed, same: window.__game.city().captive === window.__game.city().lanterns[0] })")
+    ok(f"6: holding a tent, a lantern straying to the edge sets the siren off about 1.5 s before she reaches the flames ({t})",
+       t["strayed"] and t["sirens"] == 1 and t["siren"] and t["reach"] and 1000 <= t["reach"] - t["siren"] <= 2300)
+    ok(f"6: the capture still comes 2 s after the siren, the lantern who strayed the one taken",
+       t["same"] and t["begun"] and 1900 <= t["begun"] - t["siren"] <= 2700)
+    ok(f"6: siren part, no page errors {errors}", not errors)
+    ctx.close()
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -281,8 +380,8 @@ def main() -> int:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
         only = os.environ.get("E2E_ONLY")
-        if only in ("touch", "phone"):
-            (touch_run if only == "touch" else phone_run)(browser, ok)
+        if only in ("touch", "phone", "dec9"):
+            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -567,9 +666,11 @@ def main() -> int:
         ok("follow-along: an opened word is plain, before any verdict", "open" in page.evaluate(WORDS)[1]["cls"])
         live = page.evaluate("(() => { const b = window.__game.game.scene.getScene('battle'); return { shots: b.shots, bar: parseFloat(document.getElementById('dark-bar').style.width) }; })()")
         n1 = len(QURAN["surahs"]["112"]["ayahs"][0]["words"])
-        ok(f"H: while she recites, Nureen throws light at the darkness as the follow-along reaches the end of ayah 1, before Stop ({live}, ayah 1 has {n1} words)",
+        ayahs112 = QURAN["surahs"]["112"]["ayahs"]
+        half = lambda x: sum(len(a["words"]) for a in ayahs112[:x - 1]) + (len(ayahs112[x - 1]["words"]) + 1) // 2 - 1
+        ok(f"H: while she recites, Nureen throws light at the darkness as soon as the follow-along has half of an ayah, before Stop ({live}, ayah 1 has {n1} words)",
            len(live["shots"]) >= 1 and [x["ayah"] for x in live["shots"]] == list(range(1, len(live["shots"]) + 1)) and live["bar"] < 100
-           and all(max(w["i"] for w in page.evaluate(WORDS) if w["color"] != TRANSPARENT) >= sum(len(a["words"]) for a in QURAN["surahs"]["112"]["ayahs"][:x["ayah"]]) - 1 for x in live["shots"]))
+           and all(max(w["i"] for w in page.evaluate(WORDS) if w["color"] != TRANSPARENT) >= half(x["ayah"]) for x in live["shots"]))
         page.screenshot(path=SHOTS / "h_light_per_ayah.png")
         page.click("[data-testid=record]")
         page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
@@ -783,6 +884,7 @@ def main() -> int:
         if only != "main":
             touch_run(browser, ok)
             phone_run(browser, ok)
+            dec9_run(browser, ok)
         browser.close()
 
     failed = [n for n, c in checks if not c]

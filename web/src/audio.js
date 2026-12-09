@@ -24,6 +24,9 @@ export class Sound {
     this.held = false; // while the tutorial is open
     this.suspended = false; // while the child is away from the page
     this.effects = new Set(); // effects still playing, so they can be stopped
+    // the siren is loaded at the start, so it rings the moment it is wanted
+    // (a phone fetching it only then started it late)
+    this.ready = { siren: make("siren", false) };
     setInterval(() => this.step(), 50);
   }
 
@@ -101,11 +104,16 @@ export class Sound {
 
   effect(name, volume = 0.8) {
     if (!this.enabled || !this.unlocked || this.suspended) return;
-    const a = new Audio(BASE + name + ".mp3");
+    const kept = this.ready[name];
+    const a = kept && (kept.paused || kept.ended) ? kept : new Audio(BASE + name + ".mp3");
+    if (a === kept) a.currentTime = 0;
     a.volume = volume;
     this.effects.add(a);
-    a.addEventListener("ended", () => this.effects.delete(a));
-    a.addEventListener("pause", () => this.effects.delete(a));
+    if (!a.hooked) {
+      a.hooked = true;
+      a.addEventListener("ended", () => this.effects.delete(a));
+      a.addEventListener("pause", () => this.effects.delete(a));
+    }
     a.play().catch(() => {});
     return a;
   }
