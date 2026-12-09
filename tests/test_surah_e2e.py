@@ -103,3 +103,18 @@ def test_a_long_fatiha_is_heard_in_pieces_with_its_last_word(client):
     r = client.post("/check_surah", files={"audio": ("s.wav", to_wav(wav))}, data={"surah": 1})
     body = r.json()
     assert body["passed"], body["heard"]
+
+
+@pytest.mark.parametrize("n", [112, 114, 1])
+def test_room_noise_and_short_pauses(client, n):
+    # a room's hiss at a tenth of the voice's level and pauses of 0.15 s: the
+    # pauses must still be found, so the model hears one ayah at a time
+    rng = np.random.default_rng(n)
+    gap = np.zeros(int(RATE * 0.15), dtype=np.float32)
+    clips = [decode(clip(n, a["ayah"], 10)) for a in surah(n)]
+    wav = np.concatenate([x for c in clips for x in (c, gap)])
+    level = float(np.sqrt((np.concatenate(clips) ** 2).mean()))
+    wav = wav + rng.normal(0, 0.1 * level, wav.size).astype(np.float32)
+    r = client.post("/check_surah", files={"audio": ("s.wav", to_wav(wav))}, data={"surah": n})
+    body = r.json()
+    assert body["passed"], body["heard"]

@@ -168,6 +168,14 @@ def cut_points(wav: np.ndarray, rate: int = 16000, most: float = 25.0) -> list[i
     return cuts
 
 
+def quiet_level(rms: np.ndarray) -> float:
+    """Below this a 20 ms frame counts as quiet: a share of the loud frames, or
+    just above the room's own noise (the quietest frames) when that is higher."""
+    loud = float(np.percentile(rms, 90))
+    floor = float(np.percentile(rms, 10))
+    return max(0.08 * loud, min(1.8 * floor, 0.4 * loud), 1e-3)
+
+
 def pause_cuts(wav: np.ndarray, rate: int = 16000, gap: float = 0.25) -> list[int]:
     """The middle of every pause of at least `gap` seconds between stretches of voice.
 
@@ -179,7 +187,7 @@ def pause_cuts(wav: np.ndarray, rate: int = 16000, gap: float = 0.25) -> list[in
     if not len(frames):
         return []
     rms = np.sqrt((frames**2).mean(axis=1) + 1e-12)
-    quiet = rms < max(0.08 * np.percentile(rms, 90), 1e-3)
+    quiet = rms < quiet_level(rms)
     cuts, run = [], 0
     need = int(gap / 0.02)
     voice_seen = False
@@ -203,7 +211,7 @@ def trim(part: np.ndarray, rate: int = 16000, keep: float = 0.08) -> np.ndarray:
     if not len(frames):
         return part
     rms = np.sqrt((frames**2).mean(axis=1) + 1e-12)
-    voiced = np.flatnonzero(rms >= max(0.08 * np.percentile(rms, 90), 1e-3))
+    voiced = np.flatnonzero(rms >= quiet_level(rms))
     if not len(voiced):
         return part
     a = max(0, voiced[0] * win - int(rate * keep))

@@ -119,6 +119,18 @@ def test_pause_at_the_end_of_a_window():
     assert not ends_in_pause(np.concatenate([quiet, loud]))
 
 
+def test_pauses_are_found_over_room_noise():
+    from checker.follow import pause_cuts
+
+    rate = 16000
+    rng = np.random.default_rng(3)
+    voice = (0.3 * np.sin(np.arange(rate * 2) / 5)).astype(np.float32)
+    gap = np.zeros(int(rate * 0.3), dtype=np.float32)
+    wav = np.concatenate([voice, gap, voice, gap, voice])
+    wav = wav + rng.normal(0, 0.04, wav.size).astype(np.float32)  # hiss at about a fifth of the voice
+    assert len(pause_cuts(wav, rate)) == 2
+
+
 def test_a_long_recording_is_cut_at_its_quiet_spots():
     rate = 16000
     voice = (0.3 * np.sin(np.arange(rate * 9) / 5)).astype(np.float32)

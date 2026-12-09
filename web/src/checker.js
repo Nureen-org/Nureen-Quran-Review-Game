@@ -35,12 +35,10 @@ export class Recorder {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     this.ctx = new Ctx();
     const resumed = this.ctx.resume?.();
-    // the voice as it is: the browser's noise filters and level control smear
-    // the pauses between ayahs that the checker cuts the recording at
+    // the browser's own noise filter and level control stay on, as they were
+    // for the one-ayah checks: they help in a noisy room and with a quiet voice
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
     } catch (e) {
       this.ctx.close();
       throw e;
