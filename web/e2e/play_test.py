@@ -420,11 +420,32 @@ def main() -> int:
         # dig up a rock with the shovel
         rock = page.evaluate("window.__game.state.world.items.find(i => i.kind.startsWith('rock'))")
         before = stars(page)
+        btn = page.evaluate("""(() => { const b = document.querySelector('[data-testid=shovel]'), img = b.querySelector('img');
+          return { text: b.textContent.trim(), label: b.getAttribute('aria-label'), icon: img && img.complete && img.naturalWidth > 0 && img.getAttribute('src') }; })()""")
+        ok(f"the shovel button is a plain icon with no text, named for screen readers ({btn})",
+           btn["text"] == "" and btn["label"] == "Shovel" and btn["icon"] == "/cursors/shovel.svg")
+        size = page.evaluate("""new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.onerror = () => r(null); i.src = '/cursors/shovel.svg'; })""")
+        ok(f"the shovel cursor image loads at 32 x 32, small enough for a cursor ({size})", size == [32, 32])
+        cursor = "getComputedStyle(document.querySelector('#game canvas')).cursor"
+        ok("no shovel pointer before the shovel is picked", "shovel" not in page.evaluate(cursor))
         page.click("[data-testid=shovel]")
+        on = page.evaluate(cursor)
+        ok(f"shovel on: the pointer over the world is the shovel, tip as hotspot, with a fallback ({on})",
+           "/cursors/shovel.svg" in on and " 3 29" in on and on.rstrip().endswith("crosshair"))
         click_cell(page, rock["col"], rock["row"])
         page.wait_for_timeout(300)
         ok("shovel refunds half", stars(page) > before)
+        ok("the pointer stays a shovel while digging", "shovel" in page.evaluate(cursor))
         page.keyboard.press("Escape")
+        ok(f"Esc puts the shovel away and the pointer back ({page.evaluate(cursor)})", "shovel" not in page.evaluate(cursor))
+        # a capture takes the shovel away, and its pointer with it
+        page.click("[data-testid=shovel]")
+        ok("shovel picked again", "shovel" in page.evaluate(cursor))
+        start_battle(page)
+        ok("a capture clears the shovel pointer", "shovel" not in page.evaluate(cursor) and not page.evaluate("document.body.classList.contains('shovel-mode')"))
+        page.click("#surah-list .leave")
+        page.wait_for_timeout(800)
+        ok("back in the town after leaving, the pointer is still normal", "shovel" not in page.evaluate(cursor))
         page.wait_for_timeout(500)
         page.evaluate("window.__game.game.scene.getScene('city').fitView()")
         page.wait_for_timeout(300)

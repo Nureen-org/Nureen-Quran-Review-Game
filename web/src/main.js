@@ -80,8 +80,7 @@ let tab = "buildings";
 
 function setTool(tool) {
   state.tool = tool;
-  bus.emit("tool-changed");
-  renderInventory();
+  bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel") toast("shovelOn");
   else if (tool?.type === "place") toast(MSG.placeOn(ITEMS[tool.kind].name));
 }
@@ -126,7 +125,16 @@ function renderInventory() {
     items.append(b);
   }
   $("btn-shovel").classList.toggle("selected", state.tool?.type === "shovel");
+  $("btn-shovel").setAttribute("aria-pressed", String(state.tool?.type === "shovel"));
 }
+
+// The shovel pointer follows the tool, however it was cleared (Esc, a right
+// click, the shovel button, or a capture taking the tool away).
+function showShovelCursor() {
+  document.body.classList.toggle("shovel-mode", state.tool?.type === "shovel");
+}
+bus.on("tool-changed", showShovelCursor);
+bus.on("tool-changed", renderInventory);
 
 $("btn-shovel").onclick = () => setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
 window.addEventListener("keydown", (e) => {
