@@ -50,6 +50,13 @@ const CATCH_DIST = 1.1;
 const VISIT_CHANCE = 0.3;
 const INSIDE_MIN_MS = 4000;
 const INSIDE_MAX_MS = 9000;
+// A door swings from one frame to the next in this long.
+const DOOR_STEP_MS = 110;
+const DOOR_INSIDE = 0x24160c;
+const DOOR_WOOD = 0x9a6a3c;
+const DOOR_WOOD_DARK = 0x7d5430;
+const DOOR_EDGE = 0x3a2414;
+const FLAP = 0x8c8858;
 // She climbs stairs at this share of her walking pace.
 const CLIMB_PACE = 0.6;
 // Out for a walk a lantern does not pick a spot of sand within this many cells
@@ -89,6 +96,7 @@ export class CityScene extends Phaser.Scene {
     createAnims(this);
     makeGlow(this, "fire_glow", "255,170,70");
     this.itemExtras = new Map(); // a campfire's flame and glow, by item id
+    this.doorGfx = new Map(); // a building's door drawn open, by item id
     this.groundLayer = this.add.layer().setDepth(0);
     this.pathLayer = this.add.layer().setDepth(1);
     this.veilLayer = this.add.layer().setDepth(2);
@@ -456,6 +464,7 @@ export class CityScene extends Phaser.Scene {
       if (!live.has(id)) {
         if (spr) spr.destroy();
         this.putOut(id);
+        this.dropDoor(id);
         this.itemSprites.delete(id);
         this.itemAtSpot.delete(id);
       }
@@ -467,6 +476,7 @@ export class CityScene extends Phaser.Scene {
       if (spr !== undefined && this.itemAtSpot.get(it.id) === at) continue;
       if (spr) spr.destroy();
       this.putOut(it.id);
+      this.dropDoor(it.id);
       this.itemSprites.set(it.id, this.spriteFor(it));
       this.itemAtSpot.set(it.id, at);
     }
@@ -897,6 +907,65 @@ export class CityScene extends Phaser.Scene {
     return true;
   }
 
+  // Doors open and shut (Bayan, 9 December evening). The pack has no door
+  // frames, so each is drawn over the picture's own shut door: frame 1 half
+  // open, frame 2 open, the dark inside showing and the door swung back on its
+  // hinge; frame 0 is the picture alone. A tent's flap opens the same way.
+  drawDoor(item, frame) {
+    const def = ITEMS[item.kind];
+    const spr = this.itemSprites.get(item.id);
+    if (!def.doorBox || !spr) return;
+    let door = this.doorGfx.get(item.id);
+    if (!door) {
+      door = { g: this.add.graphics(), frame: 0 };
+      this.doorGfx.set(item.id, door);
+    }
+    door.frame = frame;
+    (this.doorLog ??= []).push([item.id, frame]); // read by the browser test
+    const g = door.g.clear().setDepth(spr.depth + 0.1);
+    if (!frame) return;
+    const [x0, y0] = this.picturePoint(item, [def.doorBox[0], def.doorBox[1]]).map((v) => v * CELL);
+    const [x1, y1] = this.picturePoint(item, [def.doorBox[2], def.doorBox[3]]).map((v) => v * CELL);
+    const w = x1 - x0, h = y1 - y0, line = Math.max(1.5, w * 0.06);
+    const open = frame === 2 ? 0.24 : 0.6; // how much of the doorway the swung door still covers
+    if (def.doorStyle === "flap") {
+      const cx = (x0 + x1) / 2, half = (w / 2) * (frame === 2 ? 1.25 : 0.7);
+      g.fillStyle(DOOR_INSIDE, 1).fillTriangle(cx, y0, cx - half, y1, cx + half, y1);
+      g.fillStyle(FLAP, 1).lineStyle(line, DOOR_EDGE, 1);
+      g.fillTriangle(cx, y0, cx - half, y1, cx - half - w * (frame === 2 ? 0.35 : 0.1), y1);
+      g.strokeTriangle(cx, y0, cx - half, y1, cx - half - w * (frame === 2 ? 0.35 : 0.1), y1);
+      return;
+    }
+    const top = def.doorStyle === "arch" ? w / 2 : 0;
+    g.fillStyle(DOOR_INSIDE, 1).fillRoundedRect(x0, y0, w, h, { tl: top, tr: top, bl: 0, br: 0 });
+    // the door swung inwards on its left hinge: narrower, as it is seen edge-on
+    const pw = w * open, ph = h * (frame === 2 ? 1.03 : 1.01);
+    g.fillStyle(frame === 2 ? DOOR_WOOD_DARK : DOOR_WOOD, 1).lineStyle(line, DOOR_EDGE, 1);
+    g.fillRoundedRect(x0, y1 - ph, pw, ph, { tl: top ? pw / 2 : 0, tr: 0, bl: 0, br: 0 });
+    g.strokeRoundedRect(x0, y1 - ph, pw, ph, { tl: top ? pw / 2 : 0, tr: 0, bl: 0, br: 0 });
+    g.lineStyle(line * 0.6, DOOR_EDGE, 0.7);
+    for (let k = 1; k < 3; k++) g.lineBetween(x0 + (pw * k) / 3, y1 - ph + top * 0.6, x0 + (pw * k) / 3, y1);
+  }
+
+  /** The door's frame now (0 shut, 1 half open, 2 open), for the browser test. */
+  doorFrame(id) {
+    return this.doorGfx.get(id)?.frame ?? 0;
+  }
+
+  /** Swing a building's door open (or shut), a frame at a time. */
+  swingDoor(item, open) {
+    const steps = open ? [1, 2] : [1, 0];
+    this.drawDoor(item, steps[0]);
+    this.time.delayedCall(DOOR_STEP_MS / this.walkSpeed, () => {
+      if (this.itemSprites.get(item.id)) this.drawDoor(item, steps[1]);
+    });
+  }
+
+  dropDoor(id) {
+    this.doorGfx.get(id)?.g.destroy();
+    this.doorGfx.delete(id);
+  }
+
   /** A point of a placed item's picture, given as shares of its width and height, in cell units. */
   picturePoint(item, [fx, fy]) {
     const spr = this.itemSprites.get(item.id);
@@ -932,17 +1001,21 @@ export class CityScene extends Phaser.Scene {
     };
     const goIn = (at) => {
       l.visiting = null;
-      l.depthOver = null;
       const it = still();
       if (!it) return this.wander(l);
       l.inside = { id: it.id, col: it.col, row: it.row, door: at, front: d.front, stairs };
       l.lastDoor = d.door; // read by the browser test
+      // the door opens, she goes in, and it shuts behind her
+      this.swingDoor(it, true);
       this.tweens.add({
         targets: l,
         alpha: 0,
+        delay: (2 * DOOR_STEP_MS) / this.walkSpeed,
         duration: 300,
         onComplete: () => {
+          if (still()) this.swingDoor(it, false);
           if (!l.inside) return;
+          l.depthOver = null;
           l.setVisible(false);
           const stay = (INSIDE_MIN_MS + Math.random() * (INSIDE_MAX_MS - INSIDE_MIN_MS)) / this.walkSpeed;
           l.waitTimer = this.time.delayedCall(stay, () => this.comeOut(l));
@@ -981,7 +1054,15 @@ export class CityScene extends Phaser.Scene {
     const stairs = there && inside.stairs ? [...inside.stairs].reverse() : null;
     const [x, y] = stairs ? stairs[0] : inside.stairs ? inside.stairs[0] : inside.door;
     l.setPosition(x * CELL, y * CELL).setDepth(10 + y * CELL).setVisible(true).setAlpha(0);
-    this.tweens.add({ targets: l, alpha: 1, duration: 300 });
+    // the door opens, she steps out, and it shuts after her
+    const wait = there ? (2 * DOOR_STEP_MS) / this.walkSpeed : 0;
+    if (there) {
+      this.swingDoor(it, true);
+      this.time.delayedCall(wait + 700 / this.walkSpeed, () => {
+        if (this.itemSprites.get(it.id)) this.swingDoor(it, false);
+      });
+    }
+    this.tweens.add({ targets: l, alpha: 1, delay: wait, duration: 300 });
     const front = inside.front;
     const out = () => {
       l.depthOver = null;

@@ -1078,7 +1078,56 @@ def eve9_4(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+def eve9_5(browser, ok):
+    # 5: doors open as a lantern goes in or out, and shut after
+    for kind in ["house3", "castle_round", "tent"]:
+        ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+        page.evaluate("window.__game.city().calm = true; window.__game.city().walkSpeed = 2")
+        house = put_building(page, kind)
+        page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({house['col']} + 1.5, {house['row']} + 2); s.cameras.main.setZoom(s.cameras.main.zoom * 1.4); }})()")
+        page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
+          for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
+          window.__doorSeen = {{ shot: false }};
+          s.events.on('postupdate', () => {{ if (s.doorFrame(it.id) === 2 && l.visible && l.alpha > 0.5 && !window.__doorSeen.at) window.__doorSeen.at = performance.now(); }});
+          s.stopWalk(l); l.setPosition(({house['col']} + 0.5) * 64, ({house['row']} + window.__game.items['{kind}'].h + 2.6) * 64); s.visit(l, it, undefined, 0); }})()""")
+        page.wait_for_function("window.__doorSeen.at", timeout=20000)
+        if kind == "house3":
+            page.screenshot(path=SHOTS / "eve9_05_door_open_going_in.png")
+        page.wait_for_function("window.__game.city().lanterns[0].inside && !window.__game.city().lanterns[0].visible", timeout=20000)
+        page.wait_for_timeout(400)
+        mid = page.evaluate(f"({{ log: window.__game.city().doorLog.filter(d => d[0] === {house['id']}).map(d => d[1]), now: window.__game.city().doorFrame({house['id']}) }})")
+        page.wait_for_function("!window.__game.city().lanterns[0].inside", timeout=30000)
+        page.wait_for_timeout(1200)
+        end = page.evaluate(f"({{ log: window.__game.city().doorLog.filter(d => d[0] === {house['id']}).map(d => d[1]), now: window.__game.city().doorFrame({house['id']}) }})")
+        ok(f"5 ({kind}): the door opens (half, then open) as she goes in and shuts behind her ({mid})", mid["log"] == [1, 2, 1, 0] and mid["now"] == 0)
+        ok(f"5 ({kind}): it opens again as she comes out and shuts after her ({end})", end["log"] == [1, 2, 1, 0, 1, 2, 1, 0] and end["now"] == 0)
+        ok(f"5 ({kind}): no page errors {errors}", not errors)
+        ctx.close()
+    # pictures: every building's door shut, half open and open
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    row, col, items = 19, 6, []
+    for k in ROW_OF_BUILDINGS:
+        d = page.evaluate(f"[window.__game.items['{k}'].w, window.__game.items['{k}'].h]")
+        items.append([k, col, row - d[1]])
+        col += d[0] + 1
+    load_world(page, big_land(items))
+    page.evaluate("(() => { const s = window.__game.city(); s.calm = true; s.lanterns.forEach(l => { s.stopWalk(l); l.setVisible(false); }); s.zoomAt(0.01, 0, 0); s.setZoom(s.cameras.main.zoom * 1.25); s.centreInView(21 * 64, 16 * 64); })()")
+    for frame, name in ((0, "shut"), (1, "half_open"), (2, "open")):
+        page.evaluate(f"(() => {{ const s = window.__game.city(); for (const it of window.__game.state.world.items) s.drawDoor(it, {frame}); }})()")
+        page.wait_for_timeout(200)
+        page.screenshot(path=SHOTS / f"eve9_05_doors_{name}.png")
+    # close up, the big house and the low house
+    page.evaluate("(() => { const s = window.__game.city(), cam = s.cameras.main; cam.setZoom(3 * window.__game.res); s.setBounds(); s.centreInView(26 * 64, 18 * 64); })()")
+    for frame, name in ((0, "shut"), (1, "half_open"), (2, "open")):
+        page.evaluate(f"(() => {{ const s = window.__game.city(); for (const it of window.__game.state.world.items) s.drawDoor(it, {frame}); }})()")
+        page.wait_for_timeout(200)
+        page.screenshot(path=SHOTS / f"eve9_05_door_closeup_{name}.png")
+    ok(f"5: door pictures part, no page errors {errors}", not errors)
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):
