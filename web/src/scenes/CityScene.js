@@ -454,7 +454,10 @@ export class CityScene extends Phaser.Scene {
         const [a, b] = two;
         const mid = cam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
         pinch = { dist: Math.max(1, Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y)), zoom: cam.zoom, mid: [mid.x, mid.y] };
-        if (down?.painting) bus.emit("paint-end");
+        if (down?.painting) {
+        this.painting = false;
+        bus.emit("paint-end");
+      }
         down = null;
         return;
       }
@@ -483,6 +486,7 @@ export class CityScene extends Phaser.Scene {
           // one finger draws a line of path: every cell from where it went down to where it is now
           if (!down.painting) {
             down.painting = true;
+            this.painting = true; // no block to carry while painting: the line itself shows where it goes
             down.last = down.startCell;
             bus.emit("paint-start");
             bus.emit("paint-cell", ...down.last);
@@ -505,7 +509,10 @@ export class CityScene extends Phaser.Scene {
         down = null;
         return;
       }
-      if (down?.painting) bus.emit("paint-end");
+      if (down?.painting) {
+        this.painting = false;
+        bus.emit("paint-end");
+      }
       else if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
       down = null;
     });
@@ -637,7 +644,7 @@ export class CityScene extends Phaser.Scene {
   updateGhost() {
     const tool = state.tool;
     this.ghostBox.clear();
-    if (!tool || !this.pointerCell || state.mode !== "city") {
+    if (!tool || !this.pointerCell || state.mode !== "city" || this.painting) {
       this.ghost.setVisible(false);
       return;
     }
