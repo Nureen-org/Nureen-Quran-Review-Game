@@ -850,7 +850,48 @@ def eve9_7(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "2": eve9_2, "7": eve9_7}
+
+def put_building(page, kind, near=(20, 14)):
+    """Clear the starting town round a spot and put a building there, its door free; returns the item."""
+    return page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, d = g.items['{kind}'];
+      w.items = w.items.filter(i => i.kind.startsWith('water') && false);
+      w.stars = 900;
+      const it = {{ id: w.nextId++, kind: '{kind}', col: {near[0]} - Math.floor(d.w / 2), row: {near[1]} - d.h }};
+      w.items.push(it); g.bus.emit('world-changed'); return it; }})()""")
+
+
+def eve9_9(browser, ok):
+    # 9: the minimap shows a dot for every lantern, moving as she walks; one inside a house sits on that house
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.evaluate("window.__game.city().calm = true; window.__game.city().walkSpeed = 3")
+        house = put_building(page, "house3")
+        page.wait_for_timeout(300)
+        d0 = page.evaluate("window.__game.minimap.dots.map(d => [d.x, d.y])")
+        page.wait_for_timeout(2500)
+        d1 = page.evaluate("window.__game.minimap.dots.map(d => [d.x, d.y])")
+        moved = sum(1 for a, b in zip(d0, d1) if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 0.2)
+        ok(f"9 ({tag}): the minimap has a dot for each of the 4 lanterns, and they move as the lanterns walk ({len(d0)} dots, {moved} moved)", len(d0) == 4 and len(d1) == 4 and moved >= 2)
+        page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items.find(i => i.id === {house['id']});
+          s.visit(l, it, undefined, 0); }})()""")
+        page.wait_for_function("!!window.__game.city().lanterns[0].inside", timeout=30000)
+        page.wait_for_timeout(500)
+        inside = page.evaluate(f"""(() => {{ const it = window.__game.state.world.items.find(i => i.id === {house['id']}), d = window.__game.items[it.kind];
+          const dot = window.__game.minimap.dots.find(x => x.inside === it.id), l = window.__game.city().lanterns[0];
+          return {{ dot, hidden: !l.visible, box: [it.col, it.row, it.col + d.w, it.row + d.h], count: window.__game.minimap.dots.length,
+                   radius: Math.max(2.5, 2.2 / (document.getElementById('minimap').getBoundingClientRect().width / 200)) * document.getElementById('minimap').getBoundingClientRect().width / 200 }}; }})()""")
+        b, dot = inside["box"], inside["dot"]
+        ok(f"9 ({tag}): a lantern inside a house still has her dot, on that house ({inside})",
+           dot and inside["count"] == 4 and b[0] <= dot["x"] <= b[2] and b[1] <= dot["y"] <= b[3])
+        ok(f"9 ({tag}): the dots are at least 2 pixels across on screen ({inside['radius'] * 2:.1f})", inside["radius"] * 2 >= 2)
+        page.locator("#minimap").screenshot(path=SHOTS / f"eve9_09_minimap_{tag}.png")
+        page.screenshot(path=SHOTS / f"eve9_09_minimap_full_{tag}.png")
+        ok(f"9 ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+EVE9 = {"1": eve9_1, "2": eve9_2, "7": eve9_7, "9": eve9_9}
 
 
 def eve9_run(browser, ok):

@@ -20,6 +20,7 @@ const COLOURS = {
   building: "#8a6a4a",
   prop: "#b5703a",
   lantern: "#fff3b0",
+  lanternRing: "#5a2d0c",
   view: "#ffffff",
 };
 
@@ -108,12 +109,28 @@ export class Minimap {
     ctx.drawImage(this.base, 0, 0);
     const city = this.game.scene.getScene("city");
     if (!city || !city.cameras) return;
-    ctx.fillStyle = COLOURS.lantern;
+    // A dot for every lantern, moving with her (Bayan, 9 December evening); one
+    // inside a house shows on that house. Each dot has a dark ring so it reads on
+    // the sand, and stays at least two pixels across where the map is shown small.
+    const shown = this.canvas.getBoundingClientRect().width / (COLS * PX) || 1;
+    const radius = Math.max(2.5, 2.2 / shown);
+    this.dots = []; // read by the browser test, in cells
     for (const l of city.lanterns || []) {
-      if (!l.visible) continue;
+      let at = null;
+      if (l.inside) {
+        const it = state.world.items.find((x) => x.id === l.inside.id);
+        const def = it && ITEMS[it.kind];
+        if (def) at = { x: it.col + def.w / 2, y: it.row + def.h - 0.5, inside: it.id };
+      } else if (l.visible && !l.captured) at = { x: l.x / CELL, y: l.y / CELL, inside: null };
+      if (!at) continue;
+      this.dots.push(at);
       ctx.beginPath();
-      ctx.arc((l.x / CELL) * PX, (l.y / CELL) * PX, 2, 0, Math.PI * 2);
+      ctx.arc(at.x * PX, at.y * PX, radius, 0, Math.PI * 2);
+      ctx.fillStyle = COLOURS.lantern;
       ctx.fill();
+      ctx.lineWidth = Math.max(1, radius * 0.45);
+      ctx.strokeStyle = COLOURS.lanternRing;
+      ctx.stroke();
     }
     // the camera's world view, less the strip hidden under the bar
     const cam = city.cameras.main;
