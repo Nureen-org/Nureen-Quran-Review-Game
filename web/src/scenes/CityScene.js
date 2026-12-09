@@ -131,7 +131,7 @@ export class CityScene extends Phaser.Scene {
     const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : free.length ? free : this.freeCells());
     this.lanterns = LANTERN_TINTS.map((tint, i) => {
       const [c, r] = spots[i % spots.length];
-      const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H });
+      const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H, turns: true });
       l.phase = i * 1.7;
       this.wander(l);
       return l;
@@ -816,6 +816,8 @@ export class CityScene extends Phaser.Scene {
         const span = at[i] - at[i - 1];
         const k = span > 0 ? Phaser.Math.Clamp((prog.t - at[i - 1]) / span, 0, 1) : 1;
         const [ax, ay] = route[i - 1], [bx, by] = route[i];
+        // with the ?facing switch she turns to the way she is going
+        if (l.face && (bx !== ax || by !== ay)) l.face(Math.abs(bx - ax) > Math.abs(by - ay) ? (bx > ax ? "right" : "left") : by > ay ? "down" : "up");
         l.setPosition((ax + (bx - ax) * k) * CELL, (ay + (by - ay) * k) * CELL);
         l.setDepth(l.depthOver ?? 10 + l.y);
       },

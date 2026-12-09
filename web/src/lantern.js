@@ -36,13 +36,24 @@ function addFrames(scene) {
   }
 }
 
+// Mock pictures of Nureen facing the way she walks, for Bayan to look at
+// (9 December evening; scripts/make_facing_mock.py): ?facing=1 shows them
+// flat, ?facing=top leant back as if seen a little more from above. Without
+// the switch nothing changes.
+export const FACING = (() => {
+  const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("facing") : null;
+  return v === "1" ? "" : v === "top" ? "top_" : null;
+})();
+const POSES = ["down", "up", "left", "right"];
+
 export function preloadLantern(scene) {
+  if (FACING !== null) for (const pose of POSES) scene.load.image(`facing_${pose}`, `/assets/lantern/facing/${FACING}${pose}.png`);
   scene.load.image("lantern_body", "/assets/lantern/body.png");
   scene.load.image("eye_left", "/assets/lantern/eye_left.png");
   scene.load.image("eye_right", "/assets/lantern/eye_right.png");
 }
 
-export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) {
+export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns = false } = {}) {
   addFrames(scene);
   // the body is drawn at its old size of 336 x 484, so every position below stays in those pixels
   const body = scene.add.image(0, 0, "lantern_body", "body").setOrigin(0.5, 1).setTint(tint).setScale(BODY.w / FRAMES.lantern_body[0]);
@@ -141,6 +152,17 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     cover.setVisible(on);
     fear.setVisible(on);
   };
+  // With ?facing, she turns to the way she walks: the whole picture, face and
+  // eyes in it, swaps for the mock of that side (the eyes do not blink then).
+  c.facing = null;
+  c.face = (pose) => {
+    if (FACING === null || !turns || c.scared || pose === c.facing) return;
+    c.facing = pose;
+    body.setTexture(`facing_${pose}`);
+    body.setScale(BODY.w / body.width);
+    for (const e of c.eyes) e.setVisible(false);
+  };
+  if (FACING !== null && turns) c.face("down");
   c.once("destroy", () => {
     c.blinkTimer.remove();
     c.sweatTimer.remove();

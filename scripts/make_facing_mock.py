@@ -8,7 +8,7 @@ The top-down set leans each pose back, wider at the top and shorter, as if
 seen a little more from above. Only for the ?facing switch and the pictures;
 the game does not use them by default.
 
-Run: python3 -I scripts/make_facing_mock.py [out_dir]   (needs Pillow and NumPy)
+Run: python3 -I scripts/make_facing_mock.py [out_dir] [full_size_dir]   (needs Pillow and NumPy)
 """
 
 import sys
@@ -129,8 +129,14 @@ def main() -> None:
     }
     for name, im in poses.items():
         flat = im.crop(crop)
-        flat.save(OUT / f"{name}.png", optimize=True)
-        lean_back(flat).save(OUT / f"top_{name}.png", optimize=True)
+        # half size is plenty for the town, and keeps the mock small
+        half = lambda x: x.resize((x.width // 2, x.height // 2), Image.LANCZOS)
+        half(flat).save(OUT / f"{name}.png", optimize=True)
+        half(lean_back(flat)).save(OUT / f"top_{name}.png", optimize=True)
+        if len(sys.argv) > 2:
+            # full size too, for the pictures
+            flat.save(Path(sys.argv[2]) / f"{name}.png")
+            lean_back(flat).save(Path(sys.argv[2]) / f"top_{name}.png")
 
 
 if __name__ == "__main__":

@@ -24,6 +24,8 @@ While the game is open and in view it asks the browser to keep the screen on (th
 
 The canvas has as many pixels as the screen (up to two for each CSS pixel, `RES` in `web/src/state.js`), so the town is sharp on a phone or a Retina screen; inside Phaser every size is in those canvas pixels, and the battle scene's camera zooms by `RES` so it can be laid out in CSS pixels. Textures whose sides are a power of two get mipmaps. Nureen and her eyes come from the biggest drawings there are, 1016 and 120 pixels tall, each 4 pixels in from the corner of a 1024 or 128 pixel square (so the wrapped edges stay clear) that `web/src/lantern.js` reads back as a frame, so she stays sharp when drawn small.
 
+Mock pictures of Nureen facing the way she walks (down as now, up with her back to us, left and right with her face on that side pane, and each a little more from above) are made from her own pictures by `scripts/make_facing_mock.py` into `web/public/assets/lantern/facing/`, for Bayan to look at; only `?facing=1` (flat) or `?facing=top` (from above) shows them in the town, where a lantern turns to the way she walks (9 December evening).
+
 The rules live in `web/src/logic/` as plain modules with no Phaser in them. All the English the game shows is in `web/src/copy.js`.
 
 ## Following along

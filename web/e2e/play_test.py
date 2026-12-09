@@ -1213,7 +1213,45 @@ def eve9_11(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "11": eve9_11, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+def eve9_13(browser, ok):
+    # 13: mock pictures of Nureen facing the way she walks, behind ?facing=1 (flat) and ?facing=top; nothing changes without it
+    for switch, name in (("1", "nureen_facing_in_town.png"), ("top", "nureen_facing_from_above_in_town.png")):
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(URL + f"?facing={switch}")
+        page.wait_for_load_state("networkidle")
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1200)
+        for _ in range(5):
+            page.click("[data-testid=tutorial-next]")
+        page.evaluate("""(() => { const s = window.__game.city(); s.calm = true; window.__poses = new Set();
+          s.events.on('postupdate', () => { for (const l of s.lanterns) window.__poses.add(l.list[0].texture.key); }); })()""")
+        # one lantern walked a square, so she faces each way in turn
+        page.evaluate("""(() => { const s = window.__game.city(), l = s.lanterns[0]; s.stopWalk(l); l.setPosition(18.5 * 64, 14.6 * 64);
+          s.walkRoute(l, [[18.5, 14.6], [21.5, 14.6], [21.5, 16.6], [18.5, 16.6], [18.5, 14.6]], { speed: 120, done: () => {} }); })()""")
+        page.wait_for_timeout(6000)
+        poses = sorted(page.evaluate("[...window.__poses]"))
+        page.evaluate("""(() => { const s = window.__game.city(); s.centreOnCell(20, 15); s.cameras.main.setZoom(s.cameras.main.zoom * 1.3);
+          s.lanterns.forEach((l, i) => { s.stopWalk(l); l.setPosition((18 + i * 1.2) * 64, 15.6 * 64); l.setDepth(10 + l.y); l.face(['down', 'up', 'left', 'right'][i]); }); })()""")
+        page.wait_for_timeout(300)
+        page.screenshot(path=SHOTS / name)
+        ok(f"13 (?facing={switch}): a lantern walking a square turns to face down, up, left and right in turn ({poses})",
+           {"facing_down", "facing_up", "facing_left", "facing_right"} <= set(poses))
+        ok(f"13 (?facing={switch}): no page errors {errors}", not errors)
+        ctx.close()
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.wait_for_timeout(3000)
+    keys = page.evaluate("[...new Set(window.__game.city().lanterns.map(l => l.list[0].texture.key))]")
+    ok(f"13: without the switch Nureen is drawn as before ({keys})", keys == ["lantern_body"])
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "13": eve9_13, "11": eve9_11, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):
