@@ -153,7 +153,7 @@ test("distance to the darkness: zero on a dark cell, small beside the edge, capp
   assert.equal(safeFromDark(0, Math.floor((o.c0 + o.c1) / 2), Math.floor((o.r0 + o.r1) / 2)), true);
 });
 
-test("buildings block walking; each has a door on its front row with a cell in front", async () => {
+test("buildings block walking along their bottom row only; each has a door on its front row with a cell in front", async () => {
   const { buildingCells, blockedCells, doorOf } = await import("../src/logic/wander.js");
   const w = newWorld();
   const o = openRect(0);
@@ -161,7 +161,10 @@ test("buildings block walking; each has a door on its front row with a cell in f
   w.items.push(house);
   const cells = buildingCells(w);
   assert.equal(cells.size, 9);
-  assert.ok(blockedCells(w).has(key(house.col + 1, house.row + 1)));
+  // the base row blocks; the rows above are only the picture, walked behind
+  assert.ok(blockedCells(w).has(key(house.col + 1, house.row + 2)));
+  assert.ok(!blockedCells(w).has(key(house.col + 1, house.row + 1)));
+  assert.ok(!blockedCells(w).has(key(house.col + 1, house.row)));
   const d = doorOf(house);
   assert.deepEqual(d.door, [house.col + 1, house.row + 2]);
   assert.deepEqual(d.front, [house.col + 1, house.row + 3]);
@@ -176,10 +179,11 @@ test("buildings block walking; each has a door on its front row with a cell in f
   }
   // a lantern can walk from the open sand to the front of the door, but not into the house
   const path = findPath(w, [o.c0 + 13, o.r0 + 10], d.front, blockedCells(w));
-  assert.ok(path && path.every(([c, r]) => !cells.has(key(c, r))));
+  const base = blockedCells(w);
+  assert.ok(path && path.every(([c, r]) => !base.has(key(c, r))));
 });
 
-test("G: trees, rocks and cliffs block walking on the row they stand on, pools, buildings and props on all their cells; paths not at all", async () => {
+test("G: everything standing blocks walking on the row it stands on, pools on all their cells; paths not at all (Bayan, 9 December)", async () => {
   const { blockedCells } = await import("../src/logic/wander.js");
   const w = newWorld();
   const o = openRect(0);
@@ -189,7 +193,7 @@ test("G: trees, rocks and cliffs block walking on the row they stand on, pools, 
   for (const it of w.items) {
     const def = ITEMS[it.kind];
     for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) {
-      const base = def.tab !== "nature" || def.water || dr === def.h - 1;
+      const base = def.water || dr === def.h - 1;
       assert.equal(blocked.has(key(it.col + dc, it.row + dr)), !def.flat && base, `${it.kind} at ${it.col + dc},${it.row + dr}`);
     }
   }

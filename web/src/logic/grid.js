@@ -1,6 +1,6 @@
 // Placing and removing items on the grid. Pure functions over the world object.
 
-import { ITEMS, refund } from "./catalogue.js";
+import { ITEMS, refund, baseRows } from "./catalogue.js";
 import { isOpen } from "./land.js";
 
 export function cellsOf(kind, col, row) {
@@ -10,32 +10,59 @@ export function cellsOf(kind, col, row) {
   return cells;
 }
 
+/** The cells an item stands on: its bottom row (a pool or a path: all of it). */
+export function baseCells(kind, col, row) {
+  const def = ITEMS[kind];
+  const top = def.h - baseRows(def);
+  return cellsOf(kind, col, row).filter(([, r]) => r >= row + top);
+}
+
+/** Every cell some standing item (not a path) stands on, as "col,row" keys, leaving out the item `ignore`. */
+export function baseSet(world, ignore) {
+  const out = new Set();
+  for (const it of world.items) {
+    if (it.id === ignore || !ITEMS[it.kind] || ITEMS[it.kind].flat) continue;
+    for (const [c, r] of baseCells(it.kind, it.col, it.row)) out.add(`${c},${r}`);
+  }
+  return out;
+}
+
 /**
  * The item covering a cell, if any. Flat items (paths) sit under others and only
  * block other flat items. `ignore` leaves out the item with that id (one being moved).
  */
 export function itemAt(world, col, row, { flat, ignore } = {}) {
-  let found = null;
+  // Items may overlap above their bases, so the one a tap means is the one
+  // standing on the cell, else the frontmost picture over it, else the path under it.
+  let found = null, best = -1;
   for (const it of world.items) {
     const def = ITEMS[it.kind];
     if (it.id === ignore) continue;
     if (flat !== undefined && Boolean(def.flat) !== flat) continue;
     if (col >= it.col && col < it.col + def.w && row >= it.row && row < it.row + def.h) {
-      // a standing item wins over the path under it
-      if (!found || ITEMS[found.kind].flat) found = it;
+      const rank = def.flat ? 0 : row >= it.row + def.h - baseRows(def) ? 2000 : 1 + it.row + def.h;
+      if (rank > best) [found, best] = [it, rank];
     }
   }
   return found;
 }
 
-/** Why an item of this kind does not fit here ("dark" or "taken"), or null. `ignore` is an item id to leave out. */
+/**
+ * Why an item of this kind does not fit here ("dark" or "taken"), or null.
+ * Its whole footprint must be open land, and its base clear of every other
+ * base; a path only of other paths. `ignore` is an item id to leave out.
+ */
 export function fitProblem(world, kind, col, row, ignore) {
   const def = ITEMS[kind];
   if (!def) return "unknown";
-  for (const [c, r] of cellsOf(kind, col, row)) {
-    if (!isOpen(world.landLevel, c, r)) return "dark";
-    if (itemAt(world, c, r, { flat: Boolean(def.flat), ignore })) return "taken";
+  for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.landLevel, c, r)) return "dark";
+  if (def.flat) {
+    for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { flat: true, ignore })) return "taken";
+    return null;
   }
+  // only the bases may not overlap: a palm's top may lean over a pool or a rock
+  const taken = baseSet(world, ignore);
+  for (const [c, r] of baseCells(kind, col, row)) if (taken.has(`${c},${r}`)) return "taken";
   return null;
 }
 

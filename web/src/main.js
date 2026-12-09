@@ -6,7 +6,7 @@ import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
-import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
+import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
@@ -758,6 +758,8 @@ window.__game = {
   blockedCells: () => [...blockedCells(state.world)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
+  // whatever covers a cell, base or picture (null when the cell is bare)
+  itemAt: (c, r) => itemAt(state.world, c, r),
   // centre of a grid cell on screen, for clicking on the map
   cellToScreen(c, r) {
     const cam = game.scene.getScene("city").cameras.main;

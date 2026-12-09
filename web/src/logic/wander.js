@@ -3,7 +3,7 @@
 // never across them, and she prefers a path when there is one. Pure functions over the
 // world object; positions are cells [col, row], or world points in cell units.
 
-import { ITEMS } from "./catalogue.js";
+import { ITEMS, baseRows } from "./catalogue.js";
 import { isOpen, openCells } from "./land.js";
 
 const key = (c, r) => `${c},${r}`;
@@ -238,18 +238,17 @@ export function stopSpot(c, r, blocked, rand = Math.random) {
 }
 
 /**
- * The cells a standing thing stands on, as "col,row" keys. A pool, a building
- * or a prop (a well, a campfire, a pot) covers its whole footprint. A tree, a
- * rock, a cactus or a cliff stands on the bottom row of its footprint, where its
- * trunk or base is drawn; the row above holds only its top, which a lantern
- * walks behind.
+ * The cells a standing thing stands on, as "col,row" keys: a pool its whole
+ * footprint, anything else (a building, a tree, a rock, a prop) its bottom
+ * row, where its base is drawn (Bayan, 9 December). The rows above hold only
+ * its picture, which a lantern walks behind.
  */
 export function standingCells(world) {
   const out = new Set();
   for (const it of world.items) {
     const def = ITEMS[it.kind];
     if (!def || def.flat) continue;
-    const top = def.tab === "nature" && !def.water ? def.h - 1 : 0;
+    const top = def.h - baseRows(def);
     for (let dc = 0; dc < def.w; dc++) for (let dr = top; dr < def.h; dr++) out.add(key(it.col + dc, it.row + dr));
   }
   return out;
@@ -267,8 +266,8 @@ export function buildingCells(world) {
 }
 
 /**
- * Cells a lantern may not stand on: everything standing (pools, buildings,
- * trees, rocks, props). Only paths are walked on (Bayan, 9 December: lanterns
+ * Cells a lantern may not stand on: where anything stands (pools, and the
+ * bottom row of buildings, trees, rocks and props). Only paths are walked on (Bayan, 9 December: lanterns
  * go round things, never through them).
  */
 export function blockedCells(world) {

@@ -312,8 +312,7 @@ BALL_REPORT = """(() => { const s = window.__game.game.scene.getScene('battle'),
   return { frames: bp.length, clear: bp.filter(free).length, shots: s.shots.map(x => x.ayah), panelTop: p.top, barBottom: bar.bottom }; })()"""
 
 
-def dec9_run(browser, ok):
-    """Bayan's points of 9 December, 13:50, one check or more for each."""
+def dec9_6(browser, ok):
     # 6: light for each ayah while she recites, seen on a phone above the panel,
     # even when the follow-along never hears an ayah's last word
     ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
@@ -347,6 +346,8 @@ def dec9_run(browser, ok):
     ok(f"6: phone part, no page errors {errors}", not errors)
     ctx.close()
 
+
+def dec9_6b(browser, ok):
     # 6: siren timing when the darkness sees her coming with a tent in hand:
     # the siren rings about 1.5 s before she reaches the flames, and the capture
     # comes 2 s after the siren
@@ -367,6 +368,8 @@ def dec9_run(browser, ok):
     ok(f"6: siren part, no page errors {errors}", not errors)
     ctx.close()
 
+
+def dec9_4(browser, ok):
     # 4: a path into the darkness, a lantern on it: she is drawn along it and
     # caught within seconds; no wall stands at the fire; the random stray comes
     # whatever she holds, every minute or two
@@ -413,6 +416,62 @@ def dec9_run(browser, ok):
     ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 50000)
     ok(f"4: no page errors {errors + errors2}", not errors and not errors2)
     ctx.close()
+
+
+
+def dec9_1(browser, ok):
+    # 1: only an item's base blocks: a lantern walks behind a sand hill's top
+    # and in front of its base, and a rock fits into the hill's upper row
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    hill = page.evaluate("""(() => { const g = window.__game, w = g.state.world; w.stars = 500;
+      w.items = w.items.filter(i => i.kind.startsWith('water'));
+      for (let r = 6; r < 20; r++) for (let c = 6; c < 32; c++) {
+        let clear = true;
+        for (let dc = -2; dc < 4 && clear; dc++) for (let dr = -1; dr < 4 && clear; dr++) if (g.placeProblem('rock4', c + dc, r + dr) !== null) clear = false;
+        if (clear) { w.items.push({ id: w.nextId++, kind: 'cliff5', col: c, row: r }); g.bus.emit('world-changed'); return [c, r]; }
+      }
+      return null; })()""")
+    ok(f"1: a sand hill put on open sand ({hill})", hill)
+    c, r = hill
+    blocked = set(page.evaluate("window.__game.blockedCells()"))
+    ok(f"1: the hill blocks only its bottom row ({sorted(k for k in blocked if k in {f'{c},{r}', f'{c+1},{r}', f'{c},{r+1}', f'{c+1},{r+1}'})})",
+       {f"{c},{r+1}", f"{c+1},{r+1}"} <= blocked and not ({f"{c},{r}", f"{c+1},{r}"} & blocked))
+    fit = page.evaluate(f"[window.__game.placeProblem('rock1', {c}, {r}), window.__game.placeProblem('rock1', {c + 1}, {r + 1}), window.__game.placeProblem('tent', {c}, {r - 1})]")
+    ok(f"1: a rock fits into the hill's top row, not on its base; a tent may stand just behind it ({fit})", fit == [None, "taken", None])
+    page.evaluate(f"window.__game.centreOnCell({c + 1}, {r + 1})")
+    walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0]; s.catchAfter = 1e12;
+      const hill = [...s.itemSprites.entries()].find(([id]) => window.__game.state.world.items.find(i => i.id === id && i.kind === 'cliff5'))[1];
+      for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
+      s.stopWalk(l); l.setPosition(({c} - 1.5) * 64, ({r} + 0.7) * 64);
+      const seen = {{ behind: 0, front: 0, wrong: 0 }};
+      const watch = () => {{ if (l.x > {c} * 64 + 10 && l.x < ({c} + 2) * 64 - 10) {{
+          const above = l.y < ({r} + 1) * 64; const back = l.depth < hill.depth;
+          if (above && back) seen.behind++; else if (!above && !back) seen.front++; else seen.wrong++; }} }};
+      s.events.on('postupdate', watch);
+      s.walkRoute(l, [[l.x / 64, l.y / 64], [{c} + 3.5, {r} + 0.7]], {{ speed: 120, done: () => {{
+        window.__shotNow = true;
+        s.walkRoute(l, [[l.x / 64, l.y / 64], [{c} + 3.5, {r} + 2.7], [{c} - 1.5, {r} + 2.7]], {{ speed: 120, done: () => {{ s.events.off('postupdate', watch); done(seen); }} }});
+      }} }});
+    }})""")
+    ok(f"1: a lantern walks behind the hill's top (drawn behind it) and in front of its base (drawn in front) ({walk})",
+       walk["behind"] > 5 and walk["front"] > 5 and walk["wrong"] == 0)
+    page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0]; s.stopWalk(l); l.setPosition(({c} + 1) * 64, ({r} + 0.75) * 64); l.setDepth(10 + l.y); }})()""")
+    page.wait_for_timeout(200)
+    page.screenshot(path=SHOTS / "dec9_01_behind_hill.png")
+    ok(f"1: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1}
+
+
+def dec9_run(browser, ok):
+    """Bayan's points of 9 December, 13:50, one check or more for each. DEC9_ONLY=4,6 runs some."""
+    only = os.environ.get("DEC9_ONLY")
+    for k, run in DEC9.items():
+        if not only or k.rstrip("b") in only.split(","):
+            run(browser, ok)
 
 
 def main() -> int:
@@ -1263,7 +1322,7 @@ def touch_run(browser, ok):
     page.wait_for_timeout(200)
     corner = page.evaluate("""(() => { for (let c = 4; c < 36; c++) for (let r = 5; r < 24; r++) {
         const cells = [[c, r], [c + 1, r], [c + 2, r], [c + 1, r + 1], [c, r - 1]];
-        if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.placeProblem('rock1', x, y) === null
+        if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.itemAt(x, y) === null
             && window.__game.city().darkDistance({ x: x * 64 + 32, y: y * 64 + 32 }) > 2)) return [c, r]; } })()""")
     c, r = corner
     page.evaluate(f"window.__game.centreOnCell({c + 1}, {r})")
@@ -1309,7 +1368,7 @@ def touch_run(browser, ok):
     # C: with the path in hand, one finger drags a line of path; one Undo takes the whole line back
     line = page.evaluate("""(() => { for (let r = 5; r < 24; r++) for (let c = 4; c < 32; c++) {
         const cells = [0, 1, 2].flatMap(k => [[c + k, r], [c + 2, r + k]]);
-        if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.placeProblem('rock1', x, y) === null
+        if (cells.every(([x, y]) => window.__game.placeProblem('path', x, y) === null && window.__game.itemAt(x, y) === null
             && window.__game.city().darkDistance({ x: x * 64 + 32, y: y * 64 + 32 }) > 1.0)) return [c, r]; } })()""")
     lc, lr = line
     page.evaluate(f"window.__game.centreOnCell({lc + 1}, {lr + 1})")
@@ -1347,7 +1406,10 @@ def touch_run(browser, ok):
       for (let c = 4; c < 36; c++) for (let r = 4; r < 24; r++) {
         // the cell in front of the door well clear of the darkness, so nobody is grabbed on the way
         if (window.__game.city().darkDistance({ x: (c + 1.5) * 64, y: (r + 3.5) * 64 }) < 2) continue;
-        if (g.placeProblem(kind, c, r) !== null || g.placeProblem('path', c + 1, r + 3) !== null || g.placeProblem('rock1', c + 1, r + 3) !== null) continue;
+        if (g.placeProblem(kind, c, r) !== null || g.placeProblem('path', c + 1, r + 3) !== null || g.itemAt(c + 1, r + 3) !== null) continue;
+        let bare = true;
+        for (let dc = 0; dc < g.items[kind].w; dc++) for (let dr = 0; dr < g.items[kind].h; dr++) if (g.itemAt(c + dc, r + dr)) bare = false;
+        if (!bare) continue;
         const it = { id: w.nextId++, kind, col: c, row: r }; w.items.push(it); g.bus.emit('world-changed'); return it; } })()""")
     page.evaluate(f"window.__game.centreOnCell({house['col']} + 1.5, {house['row']} + 2.5)")
     page.evaluate(WALL_WATCH)

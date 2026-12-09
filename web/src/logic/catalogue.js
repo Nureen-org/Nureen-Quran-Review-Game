@@ -46,6 +46,18 @@ export const ITEMS = {
   well: { tab: "props", name: "Well", price: 26, w: 2, h: 2, sprite: "well" },
 };
 
+/**
+ * How many rows of an item, counted from its bottom edge, stand on the ground
+ * and so block walking and other items' bases (Bayan, 9 December: the box is
+ * only along the bottom edge of an item, so things fit in naturally and a
+ * lantern walks behind them). A pool or a path covers its whole footprint;
+ * everything else stands on its bottom row, and the rows above hold only its
+ * picture, which a lantern walks behind.
+ */
+export function baseRows(def) {
+  return def.flat || def.water ? def.h : 1;
+}
+
 export function itemsInTab(tab) {
   return Object.entries(ITEMS)
     .filter(([, it]) => it.tab === tab && !it.hidden)

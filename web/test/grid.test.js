@@ -36,11 +36,45 @@ test("placing takes the price and snaps the item to its cells", () => {
   assert.equal(itemAt(w, r0.c0 + 2, r0.r0), null);
 });
 
-test("items cannot overlap", () => {
+test("items cannot overlap at their bases; above the base they may (Bayan, 9 December)", () => {
   const w = empty();
   place(w, "house1", r0.c0, r0.r0);
-  assert.equal(placeProblem(w, "tent", r0.c0 + 2, r0.r0 + 2), "taken");
+  // the house stands on its bottom row, r0 + 2
+  assert.equal(placeProblem(w, "tent", r0.c0 + 2, r0.r0 + 1), "taken");
+  assert.equal(placeProblem(w, "rock1", r0.c0 + 1, r0.r0 + 2), "taken");
+  // a tent whose base row is just below the house's, its top in front of the house's base
+  assert.equal(placeProblem(w, "tent", r0.c0 + 2, r0.r0 + 2), null);
+  // a rock tucked into the house's upper rows, drawn behind its base
+  assert.equal(placeProblem(w, "rock1", r0.c0 + 1, r0.r0 + 1), null);
   assert.equal(placeProblem(w, "tent", r0.c0 + 3, r0.r0), null);
+});
+
+test("a palm's top may lean over a pool, but not its trunk; a pool takes its whole footprint", () => {
+  const w = empty();
+  place(w, "water2", r0.c0 + 2, r0.r0 + 2);
+  // palm base row r0 + 2 would be on the pool
+  assert.equal(placeProblem(w, "tree1", r0.c0 + 2, r0.r0 + 1), "taken");
+  // palm with its base row just above the pool, top hanging over nothing in the way
+  assert.equal(placeProblem(w, "tree1", r0.c0 + 2, r0.r0), null);
+  // a pool under a palm's top row is fine, under its trunk is not
+  const w2 = empty();
+  place(w2, "tree1", r0.c0 + 2, r0.r0);
+  assert.equal(placeProblem(w2, "water2", r0.c0 + 2, r0.r0 + 1), "taken");
+  assert.equal(placeProblem(w2, "water2", r0.c0 + 2, r0.r0 + 2), null);
+});
+
+test("a tap on overlapping items finds the one standing on the cell, else the frontmost picture", async () => {
+  const { baseCells } = await import("../src/logic/grid.js");
+  const w = empty();
+  const house = place(w, "house1", r0.c0, r0.r0).item;
+  const rock = place(w, "rock1", r0.c0 + 1, r0.r0 + 1).item;
+  assert.deepEqual(baseCells("house1", r0.c0, r0.r0).map(([, r]) => r), [r0.r0 + 2, r0.r0 + 2, r0.r0 + 2]);
+  assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 1).id, rock.id);
+  assert.equal(itemAt(w, r0.c0, r0.r0 + 1).id, house.id);
+  assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 2).id, house.id);
+  // the shovel takes the rock, then the house
+  assert.equal(removeAt(w, r0.c0 + 1, r0.r0 + 1).item.id, rock.id);
+  assert.equal(removeAt(w, r0.c0 + 1, r0.r0 + 1).item.id, house.id);
 });
 
 test("paths go under buildings but not under other paths", () => {
@@ -133,7 +167,7 @@ test("a placed item moves for free onto open land, its own cells counting as fre
   assert.equal(itemAt(w, r0.c0, r0.r0), null);
   assert.equal(itemAt(w, r0.c0 + 2, r0.r0).id, tent.id);
   w.stars = 10;
-  const rock = place(w, "rock1", r0.c0 + 4, r0.r0).item;
+  const rock = place(w, "rock1", r0.c0 + 4, r0.r0 + 1).item;
   assert.equal(moveProblem(w, tent.id, r0.c0 + 3, r0.r0), "taken");
   assert.equal(moveProblem(w, rock.id, -5, -5), "dark");
   assert.equal(moveProblem(w, 9999, r0.c0, r0.r0), "gone");
