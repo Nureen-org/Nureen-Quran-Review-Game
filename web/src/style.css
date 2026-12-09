@@ -20,6 +20,11 @@
   --new-hover: #e0a800;
   --tag-new: #8a5a00;
   --tag-old: #6b5a48;
+  /* a surah's power: pips full, half or empty, and the greyed recharging button */
+  --pow-on: #e0a800;
+  --pow-off: #e2d3b8;
+  --tag-spent: #5f5f5f;
+  --spent-bg: #f1ece4;
   --button-bg: #fffaf0;
   --button-shadow: rgba(0, 0, 0, 0.2);
   --item-edge: #ead2a2;
@@ -102,8 +107,17 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .surah .sname { font-weight: 700; }
 .surah .sar { font-size: 1.2rem; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif; }
 .surah .tag { grid-column: 1 / 3; font-size: 0.75rem; font-weight: 700; }
-.tag.half { color: var(--tag-old); }
+.tag.normal, .tag.half { color: var(--tag-old); }
 .tag.new { color: var(--tag-new); }
+.tag.spent { color: var(--tag-spent); font-weight: 600; }
+.tag { display: flex; align-items: center; gap: 6px; }
+.pow { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+.pow i { display: block; width: 7px; height: 12px; border-radius: 2px; border: 1.5px solid var(--pow-on); background: var(--pow-on); }
+.tag.half .pow i + i { background: transparent; }
+.tag.spent .pow i { background: transparent; border-color: var(--tag-spent); border-style: dashed; }
+.surah.spent { background: var(--spent-bg); border-style: dashed; cursor: not-allowed; }
+.surah.spent:hover { border-color: var(--pow-off); }
+.surah.spent .sname, .surah.spent .sar { opacity: 0.6; }
 .link { background: none; border: 0; color: #4b3166; text-decoration: underline; padding: 4px; }
 .leave { grid-column: 1 / -1; justify-self: start; }
 

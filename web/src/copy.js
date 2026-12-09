@@ -21,12 +21,12 @@ export const TUTORIAL = [
   {
     img: "/assets/ui/star.png",
     title: "New surahs are strongest",
-    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village.",
+    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right gets tired: next time it has half power, and after that it needs to recharge. It is ready again after you recite 5 other surahs, or the next day.",
   },
   {
     img: "/assets/fx/buff_6.png",
     title: "Recitation",
-    text: "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
+    text: "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint.",
     next: "Let's build",
   },
 ];
@@ -55,10 +55,13 @@ export const MSG = {
 };
 
 export const BATTLE = {
-  pick: "Pick a surah to recite. Two surahs you have recited before, or one new surah, will beat the darkness.",
+  pick: "Pick a surah to recite. One new surah, or two at normal power, will beat the darkness.",
   pickAgain: "The darkness is weaker. Recite one more surah to the end to finish it off.",
   tagNew: "New surah: double power",
-  tagHalf: "Recited before: normal power",
+  tagNormal: "Recited before: normal power",
+  // a surah recited well gets tired, then needs to recharge (Bayan, 9 December evening)
+  tagTired: "Half power",
+  tagSpent: (n) => `Recharging: recite ${n} other ${n === 1 ? "surah" : "surahs"} or come back tomorrow`,
   progress: (n) => `${n} ayahs`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
   popup: "The words are hidden. Recite the whole surah: they open as you reach them, and get their colours when you press Stop. Press Hint to open the next word.",
@@ -69,6 +72,12 @@ export const BATTLE = {
   listening: "Listening...",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
+  done: "You finished the surah!",
+  weak: (ayahs) => {
+    const list = ayahs.length === 1 ? `Ayah ${ayahs[0]}` : `Ayahs ${ayahs.slice(0, -1).join(", ")} and ${ayahs.at(-1)}`;
+    const one = ayahs.length === 1;
+    return `${list} had fewer than half ${one ? "its" : "their"} words right without a Hint, so ${one ? "its" : "their"} light did not count.`;
+  },
   rightWithMistakes: (n) =>
     `Well done, you finished the surah! ${n === 1 ? "One word was" : `${n} words were`} not right, so the ground cracked and you earn fewer stars.`,
   goOn: (n, wrong) =>

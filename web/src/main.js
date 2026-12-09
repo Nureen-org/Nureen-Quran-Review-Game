@@ -10,7 +10,8 @@ import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js
 import { maxLevel } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
-import { ayahRecited, ballsPerAyah, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
+import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
+import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
@@ -504,7 +505,7 @@ function startBattle() {
 
 // Back to the surah she was reciting, from the ayah she got to.
 function resumeSurah(c) {
-  current = { ...c, shotTo: c.from - 1 };
+  current = { ...c, shotTo: c.from - 1, live: new Set() };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
   $("recite-surah").textContent = `${c.surah}. ${quran.surahs[String(c.surah)].name_simple}`;
@@ -523,10 +524,21 @@ function showDarkness() {
   $("dark-bar").style.width = `${battle.darkness}%`;
 }
 
+// Each surah's power in the list (Bayan, 9 December evening): new (double),
+// normal, half after one good recital, or spent and recharging, greyed out
+// with how many other surahs bring it back.
+function powerOf(s) {
+  if (isNew(state.world, s)) return "new";
+  const level = levelOf(state.world, s);
+  return level === HALF ? "half" : level === SPENT ? "spent" : "normal";
+}
+
 function showSurahList() {
   // the surah left part way, so a battle left from the list resumes it
   if (current) lastSurah = current;
   current = null;
+  // a new day puts every surah back at normal power
+  if (refreshPower(state.world, localDay())) persist();
   $("surah-pick").hidden = false;
   $("recite").hidden = true;
   const list = $("surah-list");
@@ -535,14 +547,17 @@ function showSurahList() {
     const info = quran.surahs[String(s)];
     const b = document.createElement("button");
     b.type = "button";
+    const power = powerOf(s);
     // a new surah has a gold rim round its name: it has double power
-    b.className = isNew(state.world, s) ? "surah new" : "surah";
+    b.className = power === "new" ? "surah new" : power === "spent" ? "surah spent" : "surah";
     b.dataset.testid = `surah-${s}`;
-    const fresh = isNew(state.world, s);
-    b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${fresh ? "new" : "half"}"></span>`;
+    b.dataset.power = power;
+    b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${power}"><span class="pow" aria-hidden="true"><i></i><i></i></span><span class="ttext"></span></span>`;
     b.querySelector(".sname").textContent = `${s}. ${info.name_simple}`;
     b.querySelector(".sar").textContent = info.name_arabic;
-    b.querySelector(".tag").textContent = fresh ? BATTLE.tagNew : BATTLE.tagHalf;
+    b.querySelector(".ttext").textContent =
+      power === "new" ? BATTLE.tagNew : power === "half" ? BATTLE.tagTired : power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : BATTLE.tagNormal;
+    b.disabled = power === "spent";
     b.onclick = () => pickSurah(s);
     list.append(b);
   }
@@ -555,6 +570,7 @@ function showSurahList() {
 }
 
 function pickSurah(s) {
+  if (!canPick(state.world, s)) return;
   const ayahs = quran.surahs[String(s)].ayahs;
   const before = battle.darkness;
   const count = ayahs.reduce((n, a) => n + a.words.length, 0);
@@ -566,7 +582,8 @@ function pickSurah(s) {
   const words = [];
   for (const a of ayahs) for (const w of a.words) words.push({ ...w, ayah: a.ayah, i: words.length });
   // shotTo: the last ayah Nureen has thrown light for while the child recites
-  current = { surah: s, ayahs, from: 1, words, shotTo: 0 };
+  // live: ayahs thrown while she recites that the check after Stop has not counted yet
+  current = { surah: s, ayahs, from: 1, words, shotTo: 0, live: new Set() };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
   $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
@@ -677,10 +694,25 @@ function halfWordOf(ayah) {
   return ws.length ? ws[Math.ceil(ws.length / 2) - 1].i : -1;
 }
 
+// The meter after the light of `ayah`: every ayah up to it that has landed
+// (or been thrown while she recites) has pushed its share. It reaches zero
+// only at Stop, when the last ayah lands and every ayah before it did.
+function meterAt(run, ayah, final) {
+  if (final && ayah >= run.ayahCount && run.ends && run.landed.length >= run.ayahCount) return 0;
+  const lit = new Set([...run.landed, ...current.live]);
+  const n = [...lit].filter((a) => a <= ayah).length;
+  return Math.max(0.5, run.from - (run.share * n) / run.ayahCount);
+}
+
+/** Words of `ayah` opened with Hint. */
+function hintedIn(ayah) {
+  return wordSpans().filter((sp) => Number(sp.dataset.ayah) === ayah && sp.dataset.hinted).length;
+}
+
 function shoot(ayah, delay = 0, final = false) {
   const run = battle.run;
-  const last = ayah >= run.ayahCount;
-  const darkness = last && run.ends && final ? 0 : Math.max(0.5, run.from - (run.share * ayah) / run.ayahCount);
+  if (!final) current.live.add(ayah);
+  const darkness = meterAt(run, ayah, final);
   const balls = ballsPerAyah(run.fresh);
   current.shotTo = Math.max(current.shotTo, ayah);
   setTimeout(() => {
@@ -690,10 +722,16 @@ function shoot(ayah, delay = 0, final = false) {
   }, delay);
 }
 
+// An ayah with so many words opened with Hint that it can no longer have half
+// its words right without one throws nothing (Bayan, 9 December evening).
 function shootSaid(reached) {
   const n = current.ayahs.length;
   let k = 0;
-  for (let a = Math.max(current.shotTo, current.from - 1) + 1; a <= n && halfWordOf(a) <= reached; a++) shoot(a, 450 * k++);
+  for (let a = Math.max(current.shotTo, current.from - 1) + 1; a <= n && halfWordOf(a) <= reached; a++) {
+    current.shotTo = Math.max(current.shotTo, a);
+    const count = current.words.filter((w) => w.ayah === a).length;
+    if (canStillLand(count, hintedIn(a))) shoot(a, 450 * k++);
+  }
 }
 
 function stopFollowing() {
@@ -740,6 +778,7 @@ async function onRecord() {
     $("recite-status").textContent = BATTLE.noChecker;
     // the light thrown while she recited does not count: the darkness comes back
     current.shotTo = current.from - 1;
+    current.live.clear();
     bus.emit("battle-hit", battle.darkness, 0);
     showDarkness();
     showRecordButton();
@@ -762,35 +801,50 @@ async function onRecord() {
   // Only when she stopped before the end does she go on, from the first ayah
   // she did not reach.
   const statusOf = (w) => verdict.get(w.i) ?? "missed";
+  const hinted = new Set(wordSpans().filter((sp) => sp.dataset.hinted).map((sp) => Number(sp.dataset.i)));
   const part = run.words.filter((w) => w.ayah >= run.from);
   const lastHeard = part.filter((w) => statusOf(w) === "correct").at(-1)?.ayah ?? run.from - 1;
   const counted = part.filter((w) => w.ayah <= lastHeard);
   const right = counted.filter((w) => statusOf(w) === "correct").length;
-  wordsChecked(battle, right, counted.length);
+  const clean = counted.filter((w) => statusOf(w) === "correct" && !hinted.has(w.i)).length;
+  wordsChecked(battle, right, counted.length, clean);
   if (counted.length > right) bus.emit("battle-mistakes", battle.mistakes);
+  // An ayah's light counts only when at least half its words were right
+  // without a hint (Bayan, 9 December evening).
+  const lands = (a) => ayahLands(run.words.filter((w) => w.ayah === a).map((w) => ({ correct: statusOf(w) === "correct", hinted: hinted.has(w.i) })));
+  const weak = [];
   let res = { surahDone: false, won: false };
-  for (let a = run.from; a <= lastHeard; a++) res = ayahRecited(battle, state.world);
-  // light for the ayahs she said that the follow-along had not reached
-  let k = 0;
-  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) shoot(a, 450 * k++, true);
-  if (current.shotTo > lastHeard) {
-    // light was thrown for an ayah the check did not hear: the darkness goes back to where it is
-    current.shotTo = lastHeard;
-    bus.emit("battle-hit", battle.darkness, 0);
+  for (let a = run.from; a <= lastHeard; a++) {
+    const hit = lands(a);
+    if (!hit) weak.push(a);
+    res = ayahRecited(battle, state.world, hit);
   }
+  // light thrown while she recited for an ayah that did not land, or that the check did not hear
+  const takeBack = [...current.live].some((a) => a > lastHeard || weak.includes(a));
+  const thrownTo = Math.min(current.shotTo, lastHeard);
+  current.live.clear();
+  if (takeBack) bus.emit("battle-hit", meterAt(battle.run, thrownTo, false), 0);
+  current.shotTo = Math.min(current.shotTo, lastHeard);
+  // light for the ayahs she said well that the follow-along had not reached
+  let k = 0;
+  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) {
+    if (weak.includes(a)) current.shotTo = a;
+    else shoot(a, 450 * k++, true);
+  }
+  if (res.surahDone) persist();
   setTimeout(() => {
     if (battle && current === run) showDarkness();
   }, 450 * k);
   const wrong = counted.length - right;
   if (!res.surahDone) {
     run.from = lastHeard + 1;
-    $("recite-status").textContent = counted.length ? BATTLE.goOn(run.from, wrong) : BATTLE.notHeard;
+    $("recite-status").textContent = counted.length ? BATTLE.goOn(run.from, wrong) + weakNote(weak) : BATTLE.notHeard;
     // the words she has not reached are hidden again for the next go
     blankWords();
     showRecordButton();
     return;
   }
-  $("recite-status").textContent = wrong ? BATTLE.rightWithMistakes(wrong) : BATTLE.right;
+  $("recite-status").textContent = (wrong ? BATTLE.rightWithMistakes(wrong) : weak.length ? BATTLE.done : BATTLE.right) + weakNote(weak);
   $("btn-record").textContent = BATTLE.record; // finished: the button rests, greyed out
   const thisBattle = battle;
   setTimeout(() => {
@@ -803,6 +857,8 @@ async function onRecord() {
   }, Math.max(1800, 450 * k + 900));
 }
 $("btn-record").onclick = onRecord;
+
+const weakNote = (weak) => (weak.length ? ` ${BATTLE.weak(weak)}` : "");
 $("btn-other-surah").onclick = () => {
   if (!recorder.recording) showSurahList();
 };
