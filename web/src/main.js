@@ -14,7 +14,7 @@ import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
-import { Recorder, check } from "./checker.js";
+import { Recorder, follow, checkSurah } from "./checker.js";
 import { TUTORIAL, TUTORIAL_NEXT, TABS, MSG, BATTLE, SOUND } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
@@ -248,9 +248,14 @@ window.addEventListener("focus", () => sound.suspend(away()));
 
 // ---------- capture and battle ----------
 let battle = null;
-let current = null; // { surah, index, ayahs }; the rules keep their own count in battle.run
+let current = null; // { surah, ayahs, from, words }; the rules keep their own count in battle.run
 let hintIndex = 0; // for the cloud once every word is showing
 const recorder = new Recorder();
+// Following along: every TICK_MS the last WINDOW_S seconds go to the checker.
+const TICK_MS = 2500;
+const WINDOW_S = 10;
+// A recording stops by itself before the checker's limit of three minutes.
+const MOST_S = 170;
 
 bus.on("capture-begun", () => {
   sound.quiet();
@@ -320,44 +325,109 @@ function pickSurah(s) {
   // a surah left part way gives its push back
   if (battle.darkness !== before) bus.emit("battle-hit", battle.darkness, 0);
   showDarkness();
-  current = { surah: s, index: 0, ayahs };
+  // every word of the surah in reading order, numbered from its first word
+  const words = [];
+  for (const a of ayahs) for (const w of a.words) words.push({ ...w, ayah: a.ayah, i: words.length });
+  current = { surah: s, ayahs, from: 1, words };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
   $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
-  showAyah();
+  showSurah();
 }
 
-// Word popup, as in the Nureen app: the ayah's words start hidden, each a blank
-// slot the width of its word, in reading order (the box is right to left).
-// Hint opens the next hidden word. The checker judges the whole ayah at once,
-// so after a check every word pops up coloured by its verdict.
-function wordSpans() {
-  return [...$("ayah-words").querySelectorAll(".w")];
+// Word popup, as in the Nureen app: the surah's words start hidden, each a
+// blank slot the width of its word, in reading order (the box is right to
+// left), with the ayah's number after its last word. While the child recites
+// the whole surah, the words open as she reaches them; at Stop every word is
+// coloured by the checker's verdict. Hint opens the next hidden word.
+function wordSpans(fromHere = false) {
+  const spans = [...$("ayah-words").querySelectorAll(".w")];
+  return fromHere ? spans.filter((s) => Number(s.dataset.ayah) >= current.from) : spans;
 }
 
 function blankWords() {
-  for (const span of wordSpans()) {
+  for (const span of wordSpans(true)) {
     span.className = span.dataset.hinted ? "w hinted" : "w blank";
     span.style.animationDelay = "";
   }
 }
 
-function showAyah() {
-  const a = current.ayahs[current.index];
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const arabicNumber = (n) => String(n).replace(/\d/g, (d) => ARABIC_DIGITS[Number(d)]);
+
+function showSurah() {
   hintIndex = 0;
-  $("recite-progress").textContent = BATTLE.progress(current.index + 1, current.ayahs.length);
   const box = $("ayah-words");
   box.innerHTML = "";
-  a.words.forEach((w, i) => {
+  for (const w of current.words) {
     const span = document.createElement("span");
     span.className = "w blank";
-    span.dataset.i = String(i);
+    span.dataset.i = String(w.i);
+    span.dataset.ayah = String(w.ayah);
     span.textContent = w.uthmani;
     box.append(span, " ");
-  });
+    const last = current.words[w.i + 1]?.ayah !== w.ayah;
+    if (last) {
+      const end = document.createElement("span");
+      end.className = "ayah-end";
+      end.textContent = arabicNumber(w.ayah);
+      box.append(end, " ");
+    }
+  }
+  showRecordButton();
   $("recite-status").textContent = BATTLE.popup;
-  $("btn-record").textContent = BATTLE.record;
+}
+
+function showRecordButton() {
+  const n = current.ayahs.length;
+  $("recite-progress").textContent = current.from > 1 ? BATTLE.progressFrom(current.from, n) : BATTLE.progress(n);
+  $("btn-record").textContent = current.from > 1 ? BATTLE.recordFrom(current.from) : BATTLE.record;
   $("btn-record").disabled = false;
+}
+
+/** Open (without a verdict yet) every hidden word up to and including word `upTo`. */
+function openUpTo(upTo) {
+  let k = 0;
+  for (const span of wordSpans(true)) {
+    if (Number(span.dataset.i) > upTo) break;
+    if (!span.classList.contains("blank")) continue;
+    span.className = "w open pop";
+    span.style.animationDelay = `${k * 70}ms`;
+    k += 1;
+  }
+  const lastOpen = wordSpans(true).filter((sp) => !sp.classList.contains("blank")).at(-1);
+  lastOpen?.scrollIntoView?.({ block: "nearest" });
+}
+
+// While recording: one window at a time goes to the checker; a window turned
+// away (busy, too many) is skipped, as the next one says the same and more.
+let followTimer = null;
+function startFollowing() {
+  const run = current;
+  let next = current.words.find((w) => w.ayah >= current.from)?.i ?? 0;
+  let busy = false;
+  followTimer = setInterval(async () => {
+    if (!recorder.recording || current !== run) return;
+    if (recorder.seconds >= MOST_S) return onRecord();
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await follow(recorder.tail(WINDOW_S), run.surah, next);
+      if (recorder.recording && current === run && res.reached >= next) {
+        next = res.reached + 1;
+        openUpTo(res.reached);
+      }
+    } catch {
+      // skipped; the next window tries again
+    } finally {
+      busy = false;
+    }
+  }, TICK_MS);
+}
+
+function stopFollowing() {
+  clearInterval(followTimer);
+  followTimer = null;
 }
 
 async function onRecord() {
@@ -376,76 +446,90 @@ async function onRecord() {
     $("recite-status").textContent = BATTLE.recording;
     // a new try starts from blanks again; words opened with Hint stay open
     blankWords();
+    startFollowing();
     return;
   }
-  const blob = await recorder.stop();
+  stopFollowing();
+  const { wav, seconds } = await recorder.stop();
   sound.silence(false);
   bus.emit("battle-recording", false);
   $("btn-record").classList.remove("live");
-  $("btn-record").textContent = BATTLE.record;
   $("btn-record").disabled = true;
-  $("recite-status").textContent = BATTLE.checking;
-  const a = current.ayahs[current.index];
-  let result;
-  try {
-    result = await check(blob, current.surah, a.ayah);
-  } catch {
-    $("recite-status").textContent = BATTLE.noChecker;
-    $("btn-record").disabled = false;
+  if (seconds < 0.5) {
+    $("recite-status").textContent = BATTLE.tooShort;
+    showRecordButton();
     return;
   }
+  $("recite-status").textContent = BATTLE.checking;
+  const run = current;
+  let result;
+  try {
+    result = await checkSurah(wav, run.surah, run.from);
+  } catch {
+    $("recite-status").textContent = BATTLE.noChecker;
+    showRecordButton();
+    return;
+  }
+  if (current !== run) return; // she picked another surah or left meanwhile
   // every word pops up, one after another in reading order; a word the
   // checker gave no verdict for counts as missed
   const verdict = new Map(result.words.map((w) => [w.index, w.status]));
-  wordSpans().forEach((span, i) => {
+  wordSpans(true).forEach((span, k) => {
     const status = verdict.get(Number(span.dataset.i)) ?? "missed";
     span.className = `w pop ${status}`;
-    span.style.animationDelay = `${i * 70}ms`;
+    span.style.animationDelay = `${Math.min(k, 30) * 50}ms`;
   });
-  if (!result.passed) {
+  // the ayahs passed in a row from where she started each push the darkness back
+  const passed = new Map(result.ayahs.map((a) => [a.ayah, a.passed]));
+  let got = 0;
+  let res = { surahDone: false, won: false };
+  for (let a = run.from; a <= run.ayahs.length && passed.get(a); a++) {
+    res = ayahRecited(battle, state.world);
+    got += 1;
+  }
+  const failedAt = run.from + got;
+  if (got) {
+    bus.emit("battle-hit", battle.darkness, Math.min(8, 2 + got) + (res.surahDone ? 1 : 0));
+    showDarkness();
+  }
+  if (!res.surahDone) {
     battle.mistakes += 1;
-    bus.emit("battle-miss");
-    $("recite-status").textContent = BATTLE.wrong;
-    $("btn-record").disabled = false;
+    if (!got) bus.emit("battle-miss");
+    run.from = failedAt;
+    $("recite-status").textContent = got ? BATTLE.someRight(got, failedAt) : BATTLE.wrong(failedAt);
+    showRecordButton();
     return;
   }
-  const res = ayahRecited(battle, state.world);
-  bus.emit("battle-hit", battle.darkness, res.surahDone ? 4 : 3);
-  showDarkness();
   $("recite-status").textContent = BATTLE.right;
-  current.index += 1;
-  const surahDone = res.surahDone;
-  const thisBattle = battle, thisRun = current;
+  const thisBattle = battle;
   setTimeout(() => {
     // the child may have picked another surah or left in the meantime
     if (battle !== thisBattle) return;
     if (res.won) return winBattle();
-    if (current !== thisRun) return;
-    if (surahDone) {
-      $("pick-title").textContent = BATTLE.pickAgain;
-      showSurahList();
-    } else showAyah();
-  }, 1500);
+    if (current !== run) return;
+    $("pick-title").textContent = BATTLE.pickAgain;
+    showSurahList();
+  }, 1800);
 }
 $("btn-record").onclick = onRecord;
 $("btn-other-surah").onclick = () => {
   if (!recorder.recording) showSurahList();
 };
 
-// Hint: opens the next hidden word in the ayah and shows it in the cloud, which
-// then puffs away; a new cloud comes back after half a second. Once every word
-// is showing, the cloud goes through the words in turn as before.
+// Hint: opens the next hidden word and shows it in the cloud, which then puffs
+// away; a new cloud comes back after half a second. Once every word is showing,
+// the cloud goes through the words in turn.
 $("btn-hint").onclick = () => {
   if (!current) return;
-  const words = current.ayahs[current.index].words;
-  const next = wordSpans().find((span) => span.classList.contains("blank"));
+  const next = wordSpans(true).find((span) => span.classList.contains("blank"));
   let w;
   if (next) {
-    w = words[Number(next.dataset.i)];
+    w = current.words[Number(next.dataset.i)];
     next.dataset.hinted = "1";
     next.className = "w hinted pop";
   } else {
-    w = words[hintIndex % words.length];
+    const part = current.words.filter((x) => x.ayah >= current.from);
+    w = part[hintIndex % part.length];
     hintIndex += 1;
   }
   battle.hints += 1;

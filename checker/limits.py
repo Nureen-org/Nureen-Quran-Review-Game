@@ -43,25 +43,44 @@ class RateLimiter:
 
 
 class LimitMiddleware:
-    def __init__(self, app, *, max_bytes: int, per_minute: int, ip_header: str = "") -> None:
+    """Guards the checks (/check and /check_surah, one shared allowance) and the
+    follow-along windows (/follow, their own allowance and a smaller size cap)."""
+
+    def __init__(
+        self,
+        app,
+        *,
+        max_bytes: int,
+        per_minute: int,
+        ip_header: str = "",
+        follow_max_bytes: int = 2 * 1024 * 1024,
+        follow_per_minute: int = 40,
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes + FORM_OVERHEAD
         self.limiter = RateLimiter(per_minute)
+        self.follow_max_bytes = follow_max_bytes + FORM_OVERHEAD
+        self.follow_limiter = RateLimiter(follow_per_minute)
         self.ip_header = ip_header.lower().encode()
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or not scope["path"].endswith("/check"):
+        path = scope.get("path", "")
+        guarded = path.endswith(("/check", "/check_surah", "/follow"))
+        if scope["type"] != "http" or scope["method"] != "POST" or not guarded:
             return await self.app(scope, receive, send)
+        following = path.endswith("/follow")
+        cap = self.follow_max_bytes if following else self.max_bytes
+        limiter = self.follow_limiter if following else self.limiter
         headers = dict(scope["headers"])
         length = headers.get(b"content-length")
-        if length is not None and (not length.isdigit() or int(length) > self.max_bytes):
+        if length is not None and (not length.isdigit() or int(length) > cap):
             return await reply(send, 413, "recording too large")
         ip = headers.get(self.ip_header, b"").decode() if self.ip_header else ""
         ip = ip or (scope.get("client") or ("?",))[0]
-        if not self.limiter.allow(ip):
+        if not limiter.allow(ip):
             return await reply(send, 429, "too many checks, wait a minute")
         if length is None:
-            body = await read_capped(receive, self.max_bytes)
+            body = await read_capped(receive, cap)
             if body is None:
                 return await reply(send, 413, "recording too large")
             receive = replay(body, receive)
@@ -115,12 +134,16 @@ class ModelGate:
         self.max_queued = max_waiting + 1
         self.wait_seconds = wait_seconds
 
-    def acquire(self) -> bool:
+    def acquire(self, wait_seconds: float | None = None, max_queued: int | None = None) -> bool:
+        """Wait for the model. A caller may ask to wait less, or to give up at
+        once when more than `max_queued` are already holding or waiting (a
+        follow-along window does both, so the checks keep their place)."""
+        limit = self.max_queued if max_queued is None else min(self.max_queued, max_queued)
         with self.count_lock:
-            if self.queued >= self.max_queued:
+            if self.queued >= limit:
                 return False
             self.queued += 1
-        if self.lock.acquire(timeout=self.wait_seconds):
+        if self.lock.acquire(timeout=self.wait_seconds if wait_seconds is None else wait_seconds):
             return True
         with self.count_lock:
             self.queued -= 1

@@ -58,14 +58,19 @@ def strip_opening(heard: list[str], reference: list[str]) -> list[str]:
     return heard
 
 
-def compare(reference_words: list[str], heard_text: str) -> Comparison:
+def compare(reference_words: list[str], heard_text: str, stops: set[int] | None = None) -> Comparison:
+    """Align the heard text with the reference words. `stops` are the positions
+    where the reciter stops (the end of each ayah when a whole surah is
+    checked); by default only the last word."""
     ref = [normalise_word(w) for w in reference_words]
     hyp = strip_opening(normalise_words(heard_text), ref)
-    # The last word is where the reciter stops, so its pausal forms count too.
-    stop_forms = pausal_forms(reference_words[-1]) if reference_words else set()
+    # A word where the reciter stops may take its pausal forms too.
+    if stops is None:
+        stops = {len(reference_words) - 1} if reference_words else set()
+    stop_forms = {i: pausal_forms(reference_words[i]) for i in stops}
 
     def same(i: int, word: str) -> bool:
-        return word == ref[i] or (i == n - 1 and word in stop_forms)
+        return word == ref[i] or word in stop_forms.get(i, ())
 
     n, m = len(ref), len(hyp)
     # cost[i][j]: best cost aligning ref[:i] with hyp[:j]

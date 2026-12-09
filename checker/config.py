@@ -38,6 +38,20 @@ TOKENS_FILE = os.environ.get("CHECKER_TOKENS_FILE", "")
 MAX_SECONDS = 60
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
+# A whole surah recited in one go (POST /check_surah). Al-Fatiha read slowly
+# by a child fits; the model hears it in pieces of at most PIECE_SECONDS so its
+# memory stays near what a single ayah needs.
+MAX_SURAH_SECONDS = 180
+PIECE_SECONDS = 25.0
+
+# Following along (POST /follow): the last few seconds of the recording, sent
+# every few seconds while the child recites. Each window is short, so it may
+# not wait long for the model; a final check waiting behind it goes first.
+FOLLOW_MAX_SECONDS = 15
+FOLLOW_MAX_BYTES = 2 * 1024 * 1024
+FOLLOW_RATE_PER_MINUTE = int(os.environ.get("CHECKER_FOLLOW_RATE_PER_MINUTE", "40"))
+FOLLOW_WAIT_SECONDS = float(os.environ.get("CHECKER_FOLLOW_WAIT_SECONDS", "3"))
+
 # Limits for a public link. Checks per minute from one address (0 turns it off),
 # and how long a check waits for the model before the server says it is busy.
 RATE_PER_MINUTE = int(os.environ.get("CHECKER_RATE_PER_MINUTE", "20"))

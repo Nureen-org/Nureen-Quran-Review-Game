@@ -83,10 +83,12 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .leave { grid-column: 1 / -1; justify-self: start; }
 
 .recite-head { display: flex; gap: 16px; align-items: baseline; margin-top: 8px; font-weight: 700; }
-#ayah-words { font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif; font-size: 2.1rem; line-height: 1.9; text-align: center; margin: 4px 0; }
+#ayah-words { font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif; font-size: 1.8rem; line-height: 1.8; text-align: center; margin: 4px 0; max-height: 9.2rem; overflow-y: auto; }
 #ayah-words .w { display: inline-block; padding: 0 8px; margin: 2px 0; border-radius: 8px; }
 /* Word popup: a hidden word keeps its width as a blank slot, so nothing moves when it pops up. */
 #ayah-words .blank { color: transparent; background: var(--word-blank); box-shadow: inset 0 -3px 0 var(--word-blank-edge); user-select: none; }
+#ayah-words .open { background: #fff7e0; color: var(--ink); }
+#ayah-words .ayah-end { display: inline-block; min-width: 1.5em; line-height: 1.4; margin: 0 2px; color: #7a5a35; font-size: 0.6em; text-align: center; border: 2px solid #c9a46a; border-radius: 999px; vertical-align: middle; }
 #ayah-words .hinted { background: var(--word-hint-bg); color: var(--word-hint); }
 #ayah-words .correct { background: #d6f5d6; color: #0b5d1e; }
 #ayah-words .wrong { background: #fde2e1; color: var(--bad); }

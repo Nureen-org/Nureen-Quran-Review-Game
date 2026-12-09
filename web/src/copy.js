@@ -15,7 +15,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/flame10_1.png",
     title: "The darkness",
-    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
+    text: "Now and then the darkness grabs a lantern that strays too near the edge. Then it is time to battle. Recite a whole surah in one go. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Initiate battle whenever you are ready.",
   },
   {
     img: "/assets/ui/star.png",
@@ -25,7 +25,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/smoke_5.png",
     title: "The hint cloud",
-    text: "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Press the cloud that says Hint. It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
+    text: "The words of the surah start hidden. Recite from memory: the words open as you reach them, and when you press Stop every word is coloured: green if you got it right, red if not, grey if you missed it. Stuck on a word? Press the cloud that says Hint. It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
     next: "Let's build",
   },
 ];
@@ -56,14 +56,19 @@ export const BATTLE = {
   pickAgain: "The darkness is weaker. Pick another surah and recite it to the end to finish it off.",
   tagNew: "New: full power",
   tagHalf: "Finished before: half power",
-  progress: (n, of) => `Ayah ${n} of ${of}`,
-  popup: "The words are hidden. Recite the ayah, and they pop up after the check. Press Hint to open the next word.",
-  record: "Recite this ayah",
+  progress: (n) => `${n} ayahs`,
+  progressFrom: (from, n) => `From ayah ${from} of ${n}`,
+  popup: "The words are hidden. Recite the whole surah: they open as you reach them, and get their colours when you press Stop. Press Hint to open the next word.",
+  record: "Recite the surah",
+  recordFrom: (n) => `Recite from ayah ${n}`,
   stop: "Stop and check",
-  recording: "Listening... recite the ayah, then press Stop and check.",
+  recording: "Listening... recite the whole surah, then press Stop and check.",
   checking: "Checking...",
   right: "Well done! Light hits the darkness.",
-  wrong: "Not quite. Look at the words that are not green, then try this ayah again.",
+  wrong: (n) => `Not quite. Look at the words that are not green, then recite again from ayah ${n}.`,
+  someRight: (got, n) =>
+    `${got === 1 ? "One ayah" : `${got} ayahs`} hit the darkness. Look at the words that are not green, then recite again from ayah ${n}.`,
+  tooShort: "That was too short. Press the button, recite, then press Stop and check.",
   noMic: "The microphone is not available. Check that the browser may use it.",
   noChecker: "The checker could not be reached. Try again in a moment.",
   leave: "Leave for now (the lantern stays caught)",

@@ -1,5 +1,9 @@
-// Records one ayah and sends it to the recitation checker (checker/main.py).
-// The microphone is asked for only when the child presses the record button.
+// Records a whole surah and talks to the recitation checker (checker/main.py).
+// While the child recites, the last few seconds go to POST /follow every few
+// seconds so the hidden words can open as she reaches them; at Stop the whole
+// recording goes to POST /check_surah. The microphone is asked for only when
+// the child presses the record button.
+import { Resampler, encodeWav, joinChunks, RATE } from "./logic/wav.js";
 
 // On the local game port (3946, dev server or web/serve.py) the checker runs
 // separately on 3945. Anywhere else (the hosted game) the checker shares the
@@ -7,47 +11,96 @@
 export const CHECKER_API =
   location.port === "3946" ? `http://${location.hostname}:3945` : `${location.origin}/api`;
 
+// The audio thread hands each block of microphone samples to the page.
+const WORKLET = `registerProcessor("lantern-tap", class extends AudioWorkletProcessor {
+  process(inputs) { const ch = inputs[0] && inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true; }
+});`;
+
+/** The microphone as 16 kHz samples, kept in memory until Stop. */
 export class Recorder {
   constructor() {
-    this.recorder = null;
-    this.stream = null;
     this.chunks = [];
+    this.recording = false;
   }
 
-  get recording() {
-    return Boolean(this.recorder && this.recorder.state === "recording");
+  get seconds() {
+    let n = 0;
+    for (const c of this.chunks) n += c.length;
+    return n / RATE;
   }
 
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // the voice as it is: the browser's noise filters and level control smear
+    // the pauses between ayahs that the checker cuts the recording at
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
     this.chunks = [];
-    this.recorder = new MediaRecorder(this.stream);
-    this.recorder.ondataavailable = (e) => {
-      if (e.data.size) this.chunks.push(e.data);
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new Ctx();
+    // a phone may start the context suspended; this runs inside the click
+    if (this.ctx.state === "suspended") await this.ctx.resume();
+    const resampler = new Resampler(this.ctx.sampleRate);
+    const take = (block) => {
+      if (this.recording) this.chunks.push(resampler.push(block));
     };
-    this.recorder.start();
+    this.source = this.ctx.createMediaStreamSource(this.stream);
+    if (this.ctx.audioWorklet) {
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+      await this.ctx.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      this.node = new AudioWorkletNode(this.ctx, "lantern-tap");
+      this.node.port.onmessage = (e) => take(e.data);
+    } else {
+      // older browsers
+      this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.node.onaudioprocess = (e) => take(e.inputBuffer.getChannelData(0));
+    }
+    // a muted path to the speakers keeps the audio graph running and plays nothing
+    const mute = this.ctx.createGain();
+    mute.gain.value = 0;
+    this.source.connect(this.node);
+    this.node.connect(mute).connect(this.ctx.destination);
+    this.recording = true;
   }
 
-  stop() {
-    return new Promise((resolve) => {
-      const rec = this.recorder;
-      rec.onstop = () => {
-        this.stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(this.chunks, { type: rec.mimeType });
-        this.chunks = [];
-        resolve(blob);
-      };
-      rec.stop();
-    });
+  /** The last `seconds` of the recording so far, as WAV. */
+  tail(seconds) {
+    return new Blob([encodeWav(joinChunks(this.chunks, Math.round(seconds * RATE)))], { type: "audio/wav" });
+  }
+
+  /** Stop and give back the whole recording as WAV. */
+  async stop() {
+    this.recording = false;
+    try {
+      this.source?.disconnect();
+      this.node?.disconnect();
+      this.stream?.getTracks().forEach((t) => t.stop());
+      await this.ctx?.close();
+    } catch {
+      // already closed
+    }
+    const all = joinChunks(this.chunks);
+    this.chunks = [];
+    return { wav: new Blob([encodeWav(all)], { type: "audio/wav" }), seconds: all.length / RATE };
   }
 }
 
-export async function check(blob, surah, ayah) {
+async function post(path, fields, audio) {
   const form = new FormData();
-  form.append("audio", blob, blob.type.includes("webm") ? "rec.webm" : "rec.audio");
-  form.append("surah", String(surah));
-  form.append("ayah", String(ayah));
-  const r = await fetch(`${CHECKER_API}/check`, { method: "POST", body: form });
+  form.append("audio", audio, "rec.wav");
+  for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+  const r = await fetch(`${CHECKER_API}${path}`, { method: "POST", body: form });
   if (!r.ok) throw new Error(`checker said ${r.status}`);
   return r.json();
+}
+
+/** How far the child has got: { reached } is the last word heard, counting from the surah's first word. */
+export function follow(audio, surah, start) {
+  return post("/follow", { surah, start }, audio);
+}
+
+/** The whole recording judged from `fromAyah` to the end of the surah. */
+export function checkSurah(audio, surah, fromAyah) {
+  return post("/check_surah", { surah, from_ayah: fromAyah }, audio);
 }

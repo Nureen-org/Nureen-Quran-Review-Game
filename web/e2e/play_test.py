@@ -22,26 +22,44 @@ QURAN = json.loads((Path(__file__).resolve().parents[2] / "data" / "quran_text.j
 OLD_ZOOM = 0.85  # the first version's view of the starting land at 1280 x 800
 
 
-# Set "fail_next" and the next check fails: the first word wrong, the last word
-# left out of the result (so the page must still show it, as missed).
-FAKE = {"fail_next": False}
+# The checker, faked. /follow answers that the child has got two words further
+# each time. /check_surah passes every ayah from the one sent, unless
+# FAKE["fail_from"] names an ayah: that ayah's first word is then wrong, and the
+# surah's last word is left out of the result (so the page must still show it,
+# as missed). FAKE["follows"] counts the windows sent.
+FAKE = {"fail_from": None, "follows": 0}
+
+
+def field(text, name):
+    return int(re.search(rf'name="{name}"\r\n\r\n(\d+)', text).group(1))
 
 
 def fake_check(route):
     body = route.request.post_data_buffer or b""
     text = body.decode("latin-1")
-    surah = int(re.search(r'name="surah"\r\n\r\n(\d+)', text).group(1))
-    ayah = int(re.search(r'name="ayah"\r\n\r\n(\d+)', text).group(1))
-    words = next(a for a in QURAN["surahs"][str(surah)]["ayahs"] if a["ayah"] == ayah)["words"]
-    result = {
-        "surah": surah, "ayah": ayah, "passed": True, "extras": [], "heard": "", "seconds": 0.1,
-        "words": [{"index": i, "text": w["uthmani"], "status": "correct", "heard": w["imlaei"]} for i, w in enumerate(words)],
-    }
-    if FAKE["fail_next"]:
-        FAKE["fail_next"] = False
-        result["passed"] = False
-        result["words"][0]["status"] = "wrong"
-        result["words"] = result["words"][:-1]
+    surah = field(text, "surah")
+    ayahs = QURAN["surahs"][str(surah)]["ayahs"]
+    flat = [(a["ayah"], w) for a in ayahs for w in a["words"]]
+    if route.request.url.endswith("/follow"):
+        FAKE["follows"] += 1
+        start = field(text, "start")
+        result = {"surah": surah, "start": start, "reached": min(start + 1, len(flat) - 1), "heard": ""}
+    else:
+        frm = field(text, "from_ayah")
+        fail = FAKE["fail_from"]
+        FAKE["fail_from"] = None
+        words, first_of = [], {}
+        for i, (a, w) in enumerate(flat):
+            if a < frm:
+                continue
+            status = "wrong" if a == fail and a not in first_of else "correct"
+            first_of.setdefault(a, i)
+            words.append({"index": i, "ayah": a, "text": w["uthmani"], "status": status, "heard": w["imlaei"]})
+        if fail:
+            words = words[:-1]
+        verdict = [{"ayah": a["ayah"], "passed": not (fail and a["ayah"] >= fail)} for a in ayahs if a["ayah"] >= frm]
+        result = {"surah": surah, "from_ayah": frm, "passed": not fail, "words": words, "ayahs": verdict,
+                  "extras": [], "heard": "", "seconds": 0.1}
     route.fulfill(status=200, content_type="application/json", body=json.dumps(result),
                   headers={"access-control-allow-origin": "*"})
 
@@ -173,7 +191,8 @@ def view_matches(view):
 # Each word of the ayah box: its class, its text and how it is drawn.
 WORDS = """() => [...document.querySelectorAll('#ayah-words .w')].map(s => {
   const cs = getComputedStyle(s);
-  return { i: +s.dataset.i, cls: s.className, text: s.textContent, color: cs.color, line: cs.textDecorationLine, left: s.getBoundingClientRect().left };
+  const b = s.getBoundingClientRect();
+  return { i: +s.dataset.i, cls: s.className, text: s.textContent, color: cs.color, line: cs.textDecorationLine, left: b.left, top: b.top };
 })"""
 TRANSPARENT = "rgba(0, 0, 0, 0)"
 GREEN, RED, GREY = "rgb(11, 93, 30)", "rgb(179, 38, 30)", "rgb(95, 95, 95)"
@@ -191,12 +210,13 @@ def click_cell(page, c, r):
     page.mouse.click(p["x"], p["y"])
 
 
-def recite_ayah(page):
+def recite_surah(page, ms=1000, expect="Well done"):
+    """Press record, recite (faked) for `ms`, press Stop and wait for the verdict."""
     page.wait_for_selector("[data-testid=record]:not([disabled])")
     page.click("[data-testid=record]")
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(ms)
     page.click("[data-testid=record]")
-    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+    page.wait_for_function(f"document.getElementById('recite-status').textContent.startsWith({json.dumps(expect)})", timeout=10000)
 
 
 def start_battle(page):
@@ -226,7 +246,7 @@ def main() -> int:
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route(re.compile(r".*:3945/(check|follow)$"), fake_check)
+        page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
         page.goto(URL)
         page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.clear()")
@@ -410,103 +430,125 @@ def main() -> int:
         ok(f"captured: a scared face (raised brows, wide eyes) roped by strands of dark flame, no question-mark arms ({held})",
            held["scared"] and held["rects"] == 2 and held["whites"] >= 3 and held["front"] > 50 and held["back"] > 20 and held["tongues"] == 12 and held["arms"] == 0)
         page.click("[data-testid=surah-112]")
-        ikhlas1 = [w["uthmani"] for w in QURAN["surahs"]["112"]["ayahs"][0]["words"]]
+        ikhlas = [w["uthmani"] for a in QURAN["surahs"]["112"]["ayahs"] for w in a["words"]]
         words = page.evaluate(WORDS)
-        ok(f"word popup: before reciting every word is a blank slot ({len(words)} of {len(ikhlas1)})",
-           len(words) == len(ikhlas1) and all("blank" in w["cls"] and w["color"] == TRANSPARENT for w in words))
-        ok("word popup: the slots run right to left in reading order", all(words[k]["left"] > words[k + 1]["left"] for k in range(len(words) - 1)))
+        ok(f"word popup: the whole surah shows, every word a blank slot ({len(words)} of {len(ikhlas)})",
+           len(words) == len(ikhlas) and all("blank" in w["cls"] and w["color"] == TRANSPARENT for w in words))
+        ok(f"the ayah numbers stand after each ayah ({page.evaluate('[...document.querySelectorAll(\'#ayah-words .ayah-end\')].map(e => e.textContent)')})",
+           page.evaluate("document.querySelectorAll('#ayah-words .ayah-end').length") == 4)
+        first_line = [w for w in words if abs(w["top"] - words[0]["top"]) < 4]
+        ok("word popup: the slots run right to left in reading order", len(first_line) > 2 and all(first_line[k]["left"] > first_line[k + 1]["left"] for k in range(len(first_line) - 1)))
+        ok("the button says to recite the whole surah", page.inner_text("[data-testid=record]") == "Recite the surah")
         page.click("[data-testid=hint]")
         page.wait_for_timeout(500)
         ok("hint shows Arabic and transliteration", page.inner_text("#hint-tr").strip() != "" and page.inner_text("#hint-ar").strip() != "")
         words = page.evaluate(WORDS)
         shown = [w for w in words if w["color"] != TRANSPARENT]
         ok(f"word popup: Hint opens exactly one word, the first ({[w['text'] for w in shown]})",
-           len(shown) == 1 and shown[0]["i"] == 0 and shown[0]["text"] == ikhlas1[0] and page.inner_text("#hint-ar").strip() == ikhlas1[0])
+           len(shown) == 1 and shown[0]["i"] == 0 and shown[0]["text"] == ikhlas[0] and page.inner_text("#hint-ar").strip() == ikhlas[0])
         page.screenshot(path=SHOTS / "04a_word_popup_hint.png")
-        # a failed check: every word pops up coloured by its verdict
         page.wait_for_timeout(3200)
-        FAKE["fail_next"] = True
-        page.click("[data-testid=record]")
-        page.wait_for_timeout(400)
-        page.click("[data-testid=record]")
-        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Not quite')", timeout=10000)
-        page.wait_for_timeout(800)
-        words = page.evaluate(WORDS)
-        ok(f"word popup: after the check every word shows, coloured (wrong red, correct green, missed grey and struck) {[(w['cls'], w['color']) for w in words]}",
-           words[0]["color"] == RED and "wrong" in words[0]["cls"]
-           and all(w["color"] == GREEN for w in words[1:-1])
-           and words[-1]["color"] == GREY and words[-1]["line"] == "line-through"
-           and [w["text"] for w in words] == ikhlas1)
-        ok("word popup: the words pop with an animation", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "word-pop")
-        page.screenshot(path=SHOTS / "04b_word_popup_checked.png")
-        page.emulate_media(reduced_motion="reduce")
-        ok("word popup: no pop animation with reduced motion", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "none")
-        page.emulate_media(reduced_motion="no-preference")
-        page.wait_for_timeout(600)
         mix = music(page)
         ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
+
+        # item 1: the whole surah in one go; the words open in order while she recites
+        FAKE["fail_from"] = 1
+        FAKE["follows"] = 0
         page.click("[data-testid=record]")
         page.wait_for_timeout(700)
         ok("reciting: all music silent", all(m["volume"] == 0 for m in music(page).values()))
+        opened = []
+        for _ in range(3):
+            page.wait_for_timeout(2600)
+            opened.append([w["i"] for w in page.evaluate(WORDS) if w["color"] != TRANSPARENT])
+        page.screenshot(path=SHOTS / "01_follow_along.png")
+        ok(f"follow-along: while she recites, the words open in reading order with no gaps ({opened}, {FAKE['follows']} windows)",
+           FAKE["follows"] >= 2 and len(opened[-1]) >= 3 and opened[-1] == list(range(len(opened[-1])))
+           and all(len(a) <= len(b) for a, b in zip(opened, opened[1:])) and len(opened[-1]) > len(opened[0]))
+        ok("follow-along: an opened word is plain, before any verdict", "open" in page.evaluate(WORDS)[1]["cls"])
+        page.click("[data-testid=record]")
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Not quite')", timeout=10000)
+        page.wait_for_timeout(1500)
         words = page.evaluate(WORDS)
-        ok("word popup: a new try starts from blanks, the hinted word stays open",
+        ok(f"after Stop every word shows, coloured (wrong red, correct green, the missed last word grey and struck) {[(w['cls'], w['color']) for w in words][:3]}",
+           words[0]["color"] == RED and "wrong" in words[0]["cls"]
+           and all(w["color"] == GREEN for w in words[1:-1])
+           and words[-1]["color"] == GREY and words[-1]["line"] == "line-through"
+           and [w["text"] for w in words] == ikhlas)
+        ok("no ayah passed, so the darkness stays full", abs(darkness_bar(page) - 100) < 0.5)
+        ok("the words pop with an animation", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "word-pop")
+        page.screenshot(path=SHOTS / "04b_word_popup_checked.png")
+        page.emulate_media(reduced_motion="reduce")
+        ok("no pop animation with reduced motion", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "none")
+        page.emulate_media(reduced_motion="no-preference")
+        # a try where ayahs 1 and 2 pass and 3 does not: half the darkness goes, she goes on from ayah 3
+        FAKE["fail_from"] = 3
+        page.click("[data-testid=record]")
+        page.wait_for_timeout(500)
+        words = page.evaluate(WORDS)
+        ok("a new try starts from blanks, the hinted word stays open",
            words[0]["color"] != TRANSPARENT and all(w["color"] == TRANSPARENT for w in words[1:]))
         page.click("[data-testid=record]")
-        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('2 ayahs hit')", timeout=10000)
+        page.wait_for_timeout(1500)
+        ok(f"two ayahs of four take half off the meter ({darkness_bar(page)})", abs(darkness_bar(page) - 50) < 0.5)
+        ok(f"the button now says to recite from ayah 3 ({page.inner_text('[data-testid=record]')})", page.inner_text("[data-testid=record]") == "Recite from ayah 3")
+        n12 = sum(len(a["words"]) for a in QURAN["surahs"]["112"]["ayahs"][:2])
+        recite_surah(page, 1000, "Well done")
         page.wait_for_timeout(420)
         page.screenshot(path=SHOTS / "07_light_balls.png")
         page.wait_for_timeout(400)
-        ok("word popup: a passed check shows every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
         balls = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
           return { lantern: b.lantern.x, balls: b.balls }; })()""")
         ok(f"the balls of light fly from Nureen into the fire ({balls})",
            len(balls["balls"]) >= 3 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
-        ok("one ayah of four takes a quarter off the meter", abs(darkness_bar(page) - 75) < 0.5)
-        # leaving the surah part way gives its push back
-        page.wait_for_timeout(1700)
+        ok("reciting from ayah 3 to the end finishes the surah: every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
+        page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+        ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
+        page.click("[data-testid=win-close]")
+        page.wait_for_timeout(1500)
+
+        # battle two: picking another surah part way puts the darkness back; a whole surah in one go wins
+        start_battle(page)
+        ok("al-Ikhlas now offered at half power", "half power" in page.inner_text("[data-testid=surah-112]"))
+        page.click("[data-testid=surah-113]")
+        FAKE["fail_from"] = 3
+        recite_surah(page, 1000, "2 ayahs hit")
+        page.wait_for_timeout(1500)
+        ok(f"al-Falaq: two of five ayahs push the darkness back ({darkness_bar(page)})", abs(darkness_bar(page) - 60) < 0.5)
         page.click("#btn-other-surah")
-        page.click("[data-testid=surah-112]")
+        page.click("[data-testid=surah-114]")
         ok("picking another surah part way puts the darkness back", abs(darkness_bar(page) - 100) < 0.5)
-        for i in range(3):
-            recite_ayah(page)
-            page.wait_for_timeout(1700)
-            if i == 1:
-                page.screenshot(path=SHOTS / "04_battle_mid_surah.png")
-        ok("after three of four ayahs the battle goes on", page.is_hidden("[data-testid=win]") and abs(darkness_bar(page) - 25) < 0.5)
-        ok("al-Ikhlas not yet counted as recited", page.evaluate("window.__game.state.world.recited['112']") is None)
+        ok("al-Falaq not counted as recited", page.evaluate("window.__game.state.world.recited['113']") is None)
         max_id = page.evaluate("Math.max(...window.__game.state.world.items.map(i => i.id))")
-        recite_ayah(page)
+        stars_before = stars(page)
+        recite_surah(page, 3000, "Well done")
+        page.screenshot(path=SHOTS / "04_battle_mid_surah.png")
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
         page.wait_for_timeout(500)
         page.screenshot(path=SHOTS / "05_win.png")
-        ok("the last ayah wins: darkness gone", darkness_bar(page) == 0)
+        ok("a new surah recited whole in one go wins: darkness gone", darkness_bar(page) == 0)
         ok("freed: the ropes have fallen away and her face is happy again", page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
           return b.ropeGrip === 0 && b.ropeFront.commandBuffer.length === 0 && b.tongues.every(f => f.alpha === 0) && !b.lantern.scared; })()"""))
-        won_stars = stars(page)
-        ok("winning gives 35 stars (25 + 10 for a new surah)", won_stars == 35)
-        ok("al-Ikhlas now counts as recited", page.evaluate("window.__game.state.world.recited['112']") == 1)
-        ok("land grew", page.evaluate("window.__game.state.world.landLevel") == 1)
+        ok(f"winning gives 35 stars (25 + 10 for a new surah) ({stars(page) - stars_before})", stars(page) == stars_before + 35)
+        ok("an-Nas now counts as recited", page.evaluate("window.__game.state.world.recited['114']") == 1)
+        ok("land grew twice", page.evaluate("window.__game.state.world.landLevel") == 2)
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1200)
         ok("the new land got natural scatter", page.evaluate(f"window.__game.state.world.items.filter(i => i.id > {max_id}).length") >= 4)
         page.screenshot(path=SHOTS / "06_after_win.png")
 
-        # second battle: half power, then a new surah to finish
+        # battle three: a half-power surah takes half, then a new one finishes it
         start_battle(page)
-        ok("al-Ikhlas now offered at half power", "half power" in page.inner_text("[data-testid=surah-112]"))
         page.click("[data-testid=surah-112]")
-        for _ in range(4):
-            recite_ayah(page)
-            page.wait_for_timeout(1700)
+        recite_surah(page, 1000, "Well done")
+        page.wait_for_timeout(2200)
         ok("a half-power surah takes the darkness to half and asks for another", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
+        won_stars = stars(page)
         page.click("[data-testid=surah-108]")
-        for i in range(3):
-            recite_ayah(page)
-            if i < 2:
-                page.wait_for_timeout(1700)
-                ok(f"al-Kawthar ayah {i + 1} of 3: not won yet", page.is_hidden("[data-testid=win]") and darkness_bar(page) > 0)
+        recite_surah(page, 1000, "Well done")
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-        ok("the second win pays 35 stars", stars(page) == won_stars + 35)
+        ok("the third win pays 35 stars", stars(page) == won_stars + 35)
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1200)
         won_stars = stars(page)
@@ -659,7 +701,7 @@ def touch_run(browser, ok):
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.route(re.compile(r".*:3945/(check|follow)$"), fake_check)
+    page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
     for _ in range(5):

@@ -20,3 +20,9 @@ def ayah(surah: int, number: int) -> dict | None:
         if a["ayah"] == number:
             return a
     return None
+
+
+def surah(number: int) -> list[dict] | None:
+    """A surah's ayahs, each with its words, or None if it is not in this game."""
+    s = load()["surahs"].get(str(number))
+    return s["ayahs"] if s else None

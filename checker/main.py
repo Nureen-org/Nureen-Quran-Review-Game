@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from . import config, quran_text
 from .audio import AudioError, decode
 from .compare import compare
+from .follow import check_surah, ends_in_pause, follow, pieces, surah_text
 from .limits import LimitMiddleware, ModelGate
 from .model import get_transcriber
 
@@ -40,6 +41,8 @@ app.add_middleware(
     max_bytes=config.MAX_UPLOAD_BYTES,
     per_minute=config.RATE_PER_MINUTE,
     ip_header=config.CLIENT_IP_HEADER,
+    follow_max_bytes=config.FOLLOW_MAX_BYTES,
+    follow_per_minute=config.FOLLOW_RATE_PER_MINUTE,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -128,6 +131,133 @@ def check(
         heard=heard,
         seconds=elapsed,
     )
+
+
+class SurahWord(BaseModel):
+    index: int  # place in the whole surah, counting from its first word
+    ayah: int
+    text: str
+    status: str
+    heard: str | None
+
+
+class AyahVerdict(BaseModel):
+    ayah: int
+    passed: bool
+
+
+class SurahResult(BaseModel):
+    surah: int
+    from_ayah: int
+    passed: bool
+    words: list[SurahWord]
+    ayahs: list[AyahVerdict]
+    extras: list[str]
+    heard: str
+    seconds: float
+
+
+class FollowResult(BaseModel):
+    surah: int
+    start: int
+    reached: int  # the last word heard so far, start - 1 when nothing new
+    heard: str
+
+
+def read_upload(audio: UploadFile, cap: int) -> bytes:
+    data = audio.file.read(cap + 1)
+    if len(data) > cap:
+        raise HTTPException(413, "recording too large")
+    return data
+
+
+def surah_or_404(surah: int) -> list[dict]:
+    ayahs = quran_text.surah(surah)
+    if ayahs is None:
+        raise HTTPException(404, "that surah is not in this game")
+    return ayahs
+
+
+@router.post("/check_surah")
+def check_whole_surah(
+    audio: Annotated[UploadFile, File()],
+    surah: Annotated[int, Form(ge=1, le=114)],
+    from_ayah: Annotated[int, Form(ge=1, le=286)] = 1,
+) -> SurahResult:
+    """A whole surah recited in one go, from `from_ayah` to the end."""
+    text = surah_text(surah_or_404(surah), from_ayah)
+    if not text.words:
+        raise HTTPException(404, "that ayah is not in this surah")
+    data = read_upload(audio, config.MAX_UPLOAD_BYTES)
+    start = time.perf_counter()
+    if not gate.acquire():
+        raise HTTPException(503, "the checker is busy, try again")
+    try:
+        try:
+            wav = decode(data, max_seconds=config.MAX_SURAH_SECONDS)
+        except AudioError:
+            raise HTTPException(422, "could not read the recording")
+        finally:
+            del data
+        if wav.size < 1600:
+            raise HTTPException(422, "recording too short")
+        # heard in pieces cut at pauses, so the model's memory stays small
+        heard = " ".join(get_transcriber().transcribe(p) for p in pieces(wav, most=config.PIECE_SECONDS))
+        del wav
+    finally:
+        gate.release()
+    result = check_surah(text, heard)
+    ayahs: dict[int, bool] = {}
+    for w in result.words:
+        a = text.words[w.index]["ayah"]
+        ayahs[a] = ayahs.get(a, True) and w.status == "correct"
+    elapsed = round(time.perf_counter() - start, 3)
+    log.info("surah %s from %s passed=%s in %ss", surah, from_ayah, result.passed, elapsed)
+    return SurahResult(
+        surah=surah,
+        from_ayah=from_ayah,
+        passed=result.passed,
+        words=[
+            SurahWord(index=text.words[w.index]["index"], ayah=text.words[w.index]["ayah"],
+                      text=text.words[w.index]["uthmani"], status=w.status, heard=w.heard)
+            for w in result.words
+        ],
+        ayahs=[AyahVerdict(ayah=a, passed=p) for a, p in sorted(ayahs.items())],
+        extras=result.extras,
+        heard=heard,
+        seconds=elapsed,
+    )
+
+
+@router.post("/follow")
+def follow_along(
+    audio: Annotated[UploadFile, File()],
+    surah: Annotated[int, Form(ge=1, le=114)],
+    start: Annotated[int, Form(ge=0, le=5000)],
+) -> FollowResult:
+    """The last few seconds of a recording still going on: how far has the child got?"""
+    text = surah_text(surah_or_404(surah))
+    data = read_upload(audio, config.FOLLOW_MAX_BYTES)
+    # a short wait, and none at all when others are queued: this window will
+    # be out of date soon, and the next one says the same and more
+    if not gate.acquire(wait_seconds=config.FOLLOW_WAIT_SECONDS, max_queued=2):
+        raise HTTPException(503, "the checker is busy, try again")
+    try:
+        try:
+            wav = decode(data, max_seconds=config.FOLLOW_MAX_SECONDS)
+        except AudioError:
+            raise HTTPException(422, "could not read the recording")
+        finally:
+            del data
+        if wav.size < 1600:
+            return FollowResult(surah=surah, start=start, reached=start - 1, heard="")
+        heard = " ".join(get_transcriber().transcribe(p) for p in pieces(wav))
+        pause = ends_in_pause(wav)
+        del wav
+    finally:
+        gate.release()
+    reached = follow(text, heard, start, keep_last=pause)
+    return FollowResult(surah=surah, start=start, reached=reached, heard=heard)
 
 
 app.include_router(router)
