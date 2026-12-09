@@ -50,6 +50,8 @@ const CATCH_DIST = 1.1;
 const VISIT_CHANCE = 0.3;
 const INSIDE_MIN_MS = 4000;
 const INSIDE_MAX_MS = 9000;
+// She climbs stairs at this share of her walking pace.
+const CLIMB_PACE = 0.6;
 // Out for a walk a lantern does not pick a spot of sand within this many cells
 // of the darkness, and her route goes round them where it can; a path into
 // them is walked like any other, and nothing stops her reaching the fire.
@@ -744,6 +746,9 @@ export class CityScene extends Phaser.Scene {
   stopWalk(l) {
     if (l.walk) l.walk.stop();
     l.walk = null;
+    // off the stairs, she is sorted by her feet again
+    l.depthOver = null;
+    l.climbing = null;
     if (l.sirenTimer) l.sirenTimer.remove();
     l.sirenTimer = null;
     if (l.waitTimer) l.waitTimer.remove();
@@ -801,12 +806,12 @@ export class CityScene extends Phaser.Scene {
         const k = span > 0 ? Phaser.Math.Clamp((prog.t - at[i - 1]) / span, 0, 1) : 1;
         const [ax, ay] = route[i - 1], [bx, by] = route[i];
         l.setPosition((ax + (bx - ax) * k) * CELL, (ay + (by - ay) * k) * CELL);
-        l.setDepth(10 + l.y);
+        l.setDepth(l.depthOver ?? 10 + l.y);
       },
       onComplete: () => {
         if (!l.active) return;
         const [ex, ey] = route.at(-1);
-        l.setPosition(ex * CELL, ey * CELL).setDepth(10 + ey * CELL);
+        l.setPosition(ex * CELL, ey * CELL).setDepth(l.depthOver ?? 10 + ey * CELL);
         done();
       },
     });
@@ -892,8 +897,23 @@ export class CityScene extends Phaser.Scene {
     return true;
   }
 
+  /** A point of a placed item's picture, given as shares of its width and height, in cell units. */
+  picturePoint(item, [fx, fy]) {
+    const spr = this.itemSprites.get(item.id);
+    return [(spr.x - spr.displayWidth / 2 + fx * spr.displayWidth) / CELL, (spr.y - spr.displayHeight + fy * spr.displayHeight) / CELL];
+  }
+
+  /** The way up a building's outside stairs, from their foot to its door, in cell units; null if it has none. */
+  stairsOf(item) {
+    const def = ITEMS[item.kind];
+    return def.stairs && this.itemSprites.get(item.id) ? def.stairs.map((p) => this.picturePoint(item, p)) : null;
+  }
+
   // Into a building: she walks to the cell in front of its door, steps into the
   // doorway and fades away inside. She stays a while and comes out the same door.
+  // A house whose door is up a flight of stairs (Bayan, 9 December evening): she
+  // walks to the foot of the stairs, climbs them in front of the house to the
+  // door, and comes back down the same way.
   visit(l, item, graph = blockedCells(state.world), delay = 0, avoid = null) {
     const world = state.world;
     const d = doorOf(item);
@@ -902,48 +922,82 @@ export class CityScene extends Phaser.Scene {
     this.stopWalk(l);
     // the middle of the door's column (pictureShift puts every door there), so a path to it leads straight in
     const x = d.spot[0];
+    const stairs = this.stairsOf(item);
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], [x, d.front[1] + 0.45]);
-    pts.push([x, d.spot[1] - 0.04]);
+    pts.push(stairs ? stairs[0] : [x, d.spot[1] - 0.04]);
     l.visiting = item.id;
+    const still = () => {
+      const it = world.items.find((x2) => x2.id === item.id);
+      return it && it.col === item.col && it.row === item.row ? it : null;
+    };
+    const goIn = (at) => {
+      l.visiting = null;
+      l.depthOver = null;
+      const it = still();
+      if (!it) return this.wander(l);
+      l.inside = { id: it.id, col: it.col, row: it.row, door: at, front: d.front, stairs };
+      l.lastDoor = d.door; // read by the browser test
+      this.tweens.add({
+        targets: l,
+        alpha: 0,
+        duration: 300,
+        onComplete: () => {
+          if (!l.inside) return;
+          l.setVisible(false);
+          const stay = (INSIDE_MIN_MS + Math.random() * (INSIDE_MAX_MS - INSIDE_MIN_MS)) / this.walkSpeed;
+          l.waitTimer = this.time.delayedCall(stay, () => this.comeOut(l));
+        },
+      });
+    };
     this.walkRoute(l, pts, {
       speed: WALK_SPEED * this.walkSpeed,
       delay,
       done: () => {
-        l.visiting = null;
-        const it = world.items.find((x2) => x2.id === item.id);
-        if (!it || it.col !== item.col || it.row !== item.row) return this.wander(l);
-        l.inside = { id: it.id, col: it.col, row: it.row, door: [x, d.spot[1] - 0.04], front: d.front };
-        l.lastDoor = d.door; // read by the browser test
-        this.tweens.add({
-          targets: l,
-          alpha: 0,
-          duration: 300,
-          onComplete: () => {
-            if (!l.inside) return;
-            l.setVisible(false);
-            const stay = (INSIDE_MIN_MS + Math.random() * (INSIDE_MAX_MS - INSIDE_MIN_MS)) / this.walkSpeed;
-            l.waitTimer = this.time.delayedCall(stay, () => this.comeOut(l));
-          },
-        });
+        if (!stairs) return goIn(pts.at(-1));
+        if (!still()) return this.wander(l);
+        // up the stairs, drawn in front of the house
+        l.depthOver = this.itemSprites.get(item.id).depth + 0.3;
+        l.setDepth(l.depthOver);
+        l.climbing = item.id; // read by the browser test
+        this.walkRoute(l, stairs, { speed: WALK_SPEED * CLIMB_PACE * this.walkSpeed, done: () => {
+          l.climbing = null;
+          goIn(stairs.at(-1));
+        } });
       },
     });
     return true;
   }
 
-  // Out of the same door she went in by, then off for a walk.
+  // Out of the same door she went in by (down the stairs first, if it has
+  // them), then off for a walk.
   comeOut(l) {
     const inside = l.inside;
     if (!inside) return;
     l.inside = null;
     this.stopWalk(l);
-    const [x, y] = inside.door;
+    const it = state.world.items.find((x) => x.id === inside.id);
+    const there = it && it.col === inside.col && it.row === inside.row;
+    // the house was moved or dug up: no stairs to come down, she steps out at its old foot
+    const stairs = there && inside.stairs ? [...inside.stairs].reverse() : null;
+    const [x, y] = stairs ? stairs[0] : inside.stairs ? inside.stairs[0] : inside.door;
     l.setPosition(x * CELL, y * CELL).setDepth(10 + y * CELL).setVisible(true).setAlpha(0);
     this.tweens.add({ targets: l, alpha: 1, duration: 300 });
     const front = inside.front;
-    const blocked = blockedCells(state.world);
-    if (walkable(state.world, ...front, blocked)) {
-      this.walkRoute(l, [[x, y], [x, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
-    } else this.wander(l);
+    const out = () => {
+      l.depthOver = null;
+      const blocked = blockedCells(state.world);
+      if (walkable(state.world, ...front, blocked)) {
+        this.walkRoute(l, [[l.x / CELL, l.y / CELL], [front[0] + 0.5, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
+      } else this.wander(l);
+    };
+    if (!stairs) return out();
+    l.depthOver = this.itemSprites.get(it.id).depth + 0.3;
+    l.setDepth(l.depthOver);
+    l.climbing = it.id;
+    this.walkRoute(l, stairs, { speed: WALK_SPEED * CLIMB_PACE * this.walkSpeed, done: () => {
+      l.climbing = null;
+      out();
+    } });
   }
 
   // How far along a route (in world pixels at walking pace, as `at` counts) her

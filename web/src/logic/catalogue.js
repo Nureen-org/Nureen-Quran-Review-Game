@@ -19,7 +19,9 @@ export const ITEMS = {
   // the foot of the stairs).
   tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5, doorBox: [0.442, 0.607, 0.558, 0.921] },
   house3: { tab: "buildings", name: "Low house", price: 60, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958] },
-  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639] },
+  // stairs: the way up from their foot to the door, as shares of the picture
+  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
+    stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]] },
   castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943] },
   castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorBox: [0.403, 0.66, 0.594, 0.823] },
   house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907] },

@@ -1035,7 +1035,50 @@ def eve9_6(browser, ok):
         ctx.close()
 
 
-EVE9 = {"1": eve9_1, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+def eve9_4(browser, ok):
+    # 4: at the house with stairs she walks to the foot of the stairs, climbs them in front of the house to the upper door,
+    # goes in, and comes back down the same way
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true; window.__game.city().walkSpeed = 2")
+    house = put_building(page, "house2")
+    page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({house['col']} + 2.5, {house['row']} + 3); s.cameras.main.setZoom(s.cameras.main.zoom * 1.3); }})()")
+    page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
+      for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
+      window.__stairs = s.stairsOf(it); window.__houseDepth = spr.depth; window.__climb = {{ up: [], down: [], wentIn: null, phase: 'up' }};
+      s.events.on('postupdate', () => {{ const c = window.__climb;
+        if (l.inside && !c.wentIn) {{ c.wentIn = [l.x / 64, l.y / 64]; c.phase = 'down'; }}
+        if (l.climbing && l.visible && l.alpha > 0.3) c[c.phase].push([l.x / 64, l.y / 64, l.depth > spr.depth]); }});
+      s.stopWalk(l); l.setPosition(({house['col']} + 1.5) * 64, ({house['row']} + 7.6) * 64); s.visit(l, it, undefined, 0); }})()""")
+    page.wait_for_function("window.__climb.up.length > 8", timeout=20000)
+    page.wait_for_timeout(500)
+    page.screenshot(path=SHOTS / "eve9_04_climbing_the_stairs.png")
+    page.wait_for_function("window.__climb.wentIn", timeout=20000)
+    page.wait_for_function("window.__climb.down.length > 8 && !window.__game.city().lanterns[0].climbing", timeout=30000)
+    c = page.evaluate("window.__climb")
+    st = page.evaluate("window.__stairs")
+
+    def near_line(p):
+        # distance from the stairs' two legs (foot to top, top to door), in cells
+        best = 9
+        for (ax, ay), (bx, by) in zip(st, st[1:]):
+            dx, dy = bx - ax, by - ay
+            t = max(0, min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy)))
+            best = min(best, ((p[0] - ax - t * dx) ** 2 + (p[1] - ay - t * dy) ** 2) ** 0.5)
+        return best
+
+    up, down = c["up"], c["down"]
+    ok(f"4: she climbs from the foot of the stairs up to the door, along the stairs in the picture ({len(up)} frames, at most {max(near_line(p) for p in up):.3f} cells off them, from {up[0][:2]} to {up[-1][:2]})",
+       len(up) > 8 and max(near_line(p) for p in up) < 0.05 and up[0][1] > up[-1][1] + 0.5 and abs(up[-1][0] - st[-1][0]) < 0.1)
+    ok(f"4: on the stairs she is drawn in front of the house ({sum(1 for p in up + down if not p[2])} frames behind it)", all(p[2] for p in up + down))
+    ok(f"4: she goes in at the upper door ({c['wentIn']}, door {st[-1]})", c["wentIn"] and abs(c["wentIn"][0] - st[-1][0]) < 0.05 and abs(c["wentIn"][1] - st[-1][1]) < 0.05)
+    ok(f"4: she comes back down the same stairs, from the door to their foot ({len(down)} frames, {down[0][:2]} to {down[-1][:2]})",
+       len(down) > 8 and max(near_line(p) for p in down) < 0.05 and down[-1][1] > down[0][1] + 0.5 and abs(down[-1][0] - st[0][0]) < 0.1)
+    ok(f"4: no page errors {errors}", not errors)
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):
