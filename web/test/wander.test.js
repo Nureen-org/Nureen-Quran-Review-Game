@@ -258,3 +258,39 @@ test("E: a route takes a path running its way, even round a corner", () => {
   // with no path it goes straight across
   assert.equal(findPath(w, [c, r + 2], [c + 6, r + 2], new Set()).length, 7);
 });
+
+test("a path that runs into the darkness draws a lantern along it; one that stays inside does not", async () => {
+  const { pathToDark } = await import("../src/logic/wander.js");
+  const { isOpen } = await import("../src/logic/land.js");
+  const o = openRect(0);
+  let c = Math.floor((o.c0 + o.c1) / 2);
+  while (!isOpen(0, c, o.r0) || isOpen(0, c, o.r0 - 1)) c += 1;
+  const w = { landLevel: 0, items: [] };
+  // a path from the top edge row six cells down into the land
+  const paths = new Set();
+  for (let r = o.r0; r < o.r0 + 6; r++) paths.add(key(c, r));
+  assert.deepEqual(pathToDark(w, [c, o.r0 + 5], paths), [c, o.r0]);
+  // the same path cut short, ending four cells inside, leads nowhere near the fire
+  const inside = new Set([...paths].filter((k) => Number(k.split(",")[1]) >= o.r0 + 4));
+  assert.equal(pathToDark(w, [c, o.r0 + 5], inside), null);
+  // standing off the path, she is not drawn along it
+  assert.equal(pathToDark(w, [c + 1, o.r0 + 5], paths), null);
+});
+
+test("sand by the darkness costs more to cross, a path through it does not, and nothing walls it off", async () => {
+  const { findPath, unsafeCells, blockedCells, AVOID_COST } = await import("../src/logic/wander.js");
+  const w = { landLevel: 0, items: [] };
+  const o = openRect(0);
+  const unsafe = unsafeCells(0, 2);
+  assert.ok(AVOID_COST > 1);
+  // along the top edge row from one end of the straight part to the other: with
+  // the sand there costly the route dips into the land; with it plain it keeps to the row
+  let c0 = Math.floor((o.c0 + o.c1) / 2) - 3;
+  const row = o.r0 + 1;
+  const plain = findPath(w, [c0, row], [c0 + 6, row], blockedCells(w));
+  const round = findPath(w, [c0, row], [c0 + 6, row], blockedCells(w), null, unsafe);
+  assert.ok(plain && round);
+  assert.ok(Math.max(...round.map(([, r]) => r)) > Math.max(...plain.map(([, r]) => r)));
+  // a lantern can still walk right up to the edge row
+  assert.ok(findPath(w, [c0, o.r0 + 6], [c0, o.r0], blockedCells(w), null, unsafe));
+});

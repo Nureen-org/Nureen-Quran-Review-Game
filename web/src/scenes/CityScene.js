@@ -10,7 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
-import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
 
 const W = COLS * CELL;
 
@@ -31,9 +31,19 @@ const H = ROWS * CELL;
 // How far past the map the ground is drawn, in cells.
 const MARGIN = 6;
 const LANTERN_H = 78;
-// A lantern strays to the edge at a random time in this range after the last battle.
-const CAPTURE_MIN_MS = 70000;
-const CAPTURE_MAX_MS = 140000;
+// A lantern strays to the edge at a random time in this range after the last
+// battle (or the last stray), whatever the child is holding, so a catch comes
+// every minute or two of play (Bayan, 9 December). When no lantern can go, it
+// tries again after STRAY_RETRY_MS.
+const CAPTURE_MIN_MS = 50000;
+const CAPTURE_MAX_MS = 100000;
+const STRAY_RETRY_MS = 15000;
+// The fire draws lanterns in: one on a path that leads into the darkness heads
+// along it to the fire this often when she sets off, and one already close to
+// the darkness this often (Bayan, 9 December).
+const PATH_PULL = 0.8;
+const NEAR_PULL = 0.6;
+const NEAR_DIST = 1.8; // cells from the darkness that count as close to it
 const MIN_ZOOM = 1.1; // CSS pixels for each world pixel; the camera's own zoom is RES times this
 const MAX_ZOOM = 3;
 const PAN_SPEED = 720; // screen pixels a second for the keys
@@ -48,7 +58,9 @@ const CATCH_DIST = 1.1;
 const VISIT_CHANCE = 0.3;
 const INSIDE_MIN_MS = 4000;
 const INSIDE_MAX_MS = 9000;
-// Out for a walk a lantern keeps this many cells clear of the darkness.
+// Out for a walk a lantern does not pick a spot of sand within this many cells
+// of the darkness, and her route goes round them where it can; a path into
+// them is walked like any other, and nothing stops her reaching the fire.
 const WALK_GAP = 2;
 // After a battle, or on opening the game, the darkness waits this long first.
 const CATCH_GRACE_MS = 8000;
@@ -85,6 +97,8 @@ export class CityScene extends Phaser.Scene {
     this.itemAtSpot = new Map(); // where each sprite was drawn, "col,row"
     // the browser test raises this to watch many wander steps quickly
     this.walkSpeed = 1;
+    // and sets this to keep the darkness from drawing lanterns in or sending one astray
+    this.calm = false;
     this.drawGround();
     this.syncItems();
     this.lastBlocked = [...blockedCells(state.world)].sort().join(";");
@@ -431,7 +445,8 @@ export class CityScene extends Phaser.Scene {
     const blocked = [...blockedCells(state.world)].sort().join(";");
     if (blocked !== this.lastBlocked) {
       this.lastBlocked = blocked;
-      for (const l of this.lanterns) if (!l.captured && !l.inside) this.wander(l, false);
+      // one on her way to the fire keeps going there, by the new way round
+      for (const l of this.lanterns) if (!l.captured && !l.inside && !(l.toDark && this.goToDark(l))) this.wander(l, false);
     }
   }
 
@@ -757,6 +772,7 @@ export class CityScene extends Phaser.Scene {
   wander(l, pause = true) {
     if (!l.active || l.captured || l.inside) return;
     this.stopWalk(l);
+    l.toDark = false;
     const world = state.world;
     const water = blockedCells(world);
     const here = this.cellOf(l);
@@ -768,20 +784,34 @@ export class CityScene extends Phaser.Scene {
       this.walkRoute(l, [[l.x / CELL, l.y / CELL], [out[0] + 0.5, out[1] + 0.7]], { speed, done: () => this.wander(l) });
       return;
     }
-    // Out for a walk she keeps clear of the cells beside the darkness. Standing
-    // in one already (the land changed round her), she walks out of it first.
-    const blocked = new Set([...water, ...unsafeCells(world.landLevel, WALK_GAP)]);
-    const graph = walkable(world, ...here, blocked) ? blocked : water;
-    const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
-    const near = reachable(world, here, graph).filter(([c, r]) => !blocked.has(`${c},${r}`) || graph === blocked);
+    // The fire draws her in: on a path that leads into the darkness, or already
+    // close to it, she often heads straight for the flames.
+    const paths = pathCells(world);
     const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
+    if (this.mayPull()) {
+      const end = pathToDark(world, here, paths, WALK_GAP);
+      if ((end && Math.random() < PATH_PULL) || (this.darkDistance(l) < NEAR_DIST && Math.random() < NEAR_PULL)) {
+        if (this.goToDark(l, end, delay)) return;
+      }
+    }
+    // Out for a walk she picks a spot clear of the sand beside the darkness
+    // (a path there is fine) and goes round that sand where she can.
+    // The sand cells that touch the darkness are left out of a walk altogether,
+    // so only a lantern the fire draws in (or one on a path) goes there.
+    const unsafe = unsafeCells(world.landLevel, WALK_GAP);
+    const avoid = new Set([...unsafe].filter((k) => !paths.has(k)));
+    const rim = new Set([...unsafeCells(world.landLevel, 1)].filter((k) => !paths.has(k)));
+    const walls = new Set([...water, ...rim]);
+    const graph = walkable(world, ...here, walls) ? walls : water;
+    const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
+    const near = reachable(world, here, graph).filter(([c, r]) => !avoid.has(`${c},${r}`));
     if (Math.random() < VISIT_CHANCE) {
       const reach = new Set(near.map(([c, r]) => `${c},${r}`));
       const doors = world.items.filter((it) => {
         const d = doorOf(it);
         return d && reach.has(`${d.front[0]},${d.front[1]}`);
       });
-      if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay);
+      if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay, avoid);
     }
     const options = near.filter(([c, r]) => free.has(`${c},${r}`));
     const pick = options.length ? options : near;
@@ -790,22 +820,37 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     // with paths in the town, she mostly heads for somewhere on a path
-    const paths = pathCells(world);
     const onPath = pick.filter(([c, r]) => paths.has(`${c},${r}`) && (c !== here[0] || r !== here[1]));
     const from = onPath.length && Math.random() < PATH_PICK ? onPath : pick;
     const [c, r] = from[Math.floor(Math.random() * from.length)];
-    const path = findPath(world, here, [c, r], graph, paths);
+    const path = findPath(world, here, [c, r], graph, paths, avoid);
     const end = stopSpot(c, r, graph);
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
   }
 
+  /** Whether the fire may draw a lantern in now: in the town, after the tutorial and the quiet time, with no lantern held. */
+  mayPull() {
+    return !this.calm && state.mode === "city" && state.world.tutorialDone && !this.captive && this.time.now >= this.catchAfter;
+  }
+
+  // She walks to the edge cell nearest `near` (or nearest her) and the darkness
+  // grabs her as she comes close. Returns false when she cannot get there.
+  goToDark(l, near = null, delay = 0) {
+    const route = this.routeToEdge(l, near);
+    if (!route) return false;
+    this.stopWalk(l);
+    l.toDark = true;
+    this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, delay, toDark: true, done: () => this.wander(l) });
+    return true;
+  }
+
   // Into a building: she walks to the cell in front of its door, steps into the
   // doorway and fades away inside. She stays a while and comes out the same door.
-  visit(l, item, graph = blockedCells(state.world), delay = 0) {
+  visit(l, item, graph = blockedCells(state.world), delay = 0, avoid = null) {
     const world = state.world;
     const d = doorOf(item);
-    const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world));
+    const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world), avoid);
     if (!path) return false;
     this.stopWalk(l);
     // the door spot, kept inside the door's own column so the last step stays in two cells
@@ -939,31 +984,38 @@ export class CityScene extends Phaser.Scene {
   // can reach, and the darkness grabs her when she gets close.
   scheduleCapture() {
     if (this.captureTimer) this.captureTimer.remove();
-    this.captureTimer = this.time.delayedCall(Phaser.Math.Between(CAPTURE_MIN_MS, CAPTURE_MAX_MS), () => {
-      if (state.mode === "city" && state.world.tutorialDone && !state.tool && !this.captive) this.stray();
-      else this.scheduleCapture();
-    });
+    this.captureTimer = this.time.delayedCall(Phaser.Math.Between(CAPTURE_MIN_MS, CAPTURE_MAX_MS), () => this.stray());
+  }
+
+  /** Try a stray again soon, when none could go just now. */
+  retryStray() {
+    if (this.captureTimer) this.captureTimer.remove();
+    this.captureTimer = this.time.delayedCall(STRAY_RETRY_MS, () => this.stray());
   }
 
   stray(chosen) {
-    const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible);
-    if (!free.length) return this.scheduleCapture();
+    if (this.calm || state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return this.retryStray();
+    const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible && !l.toDark);
+    if (!free.length) return this.retryStray();
     const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
-    const route = this.routeToEdge(l);
-    if (!route) return this.scheduleCapture();
-    this.stopWalk(l);
     // she wanders off at her normal pace; catchNearDark takes over near the edge
-    this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l), toDark: true });
+    if (!this.goToDark(l)) return this.retryStray();
     this.scheduleCapture();
   }
 
-  /** The way round any water to the nearest dry edge cell she can reach. */
-  routeToEdge(l) {
+  /**
+   * The way round anything standing to a dry edge cell she can reach: the one
+   * nearest `near` when given (the end of a path into the darkness), else the
+   * nearest to her.
+   */
+  routeToEdge(l, near = null) {
     const world = state.world;
     const water = blockedCells(world);
     const here = this.cellOf(l);
     const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
-    const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
+    const reach = reachable(world, here, water).filter(([c, r]) => edge.has(`${c},${r}`));
+    let goal = reach[0];
+    if (near && reach.length) goal = reach.reduce((a, b) => ((b[0] - near[0]) ** 2 + (b[1] - near[1]) ** 2 < (a[0] - near[0]) ** 2 + (a[1] - near[1]) ** 2 ? b : a));
     const path = goal ? findPath(world, here, goal, water, pathCells(world)) : null;
     if (!path) return null;
     return { goal, pts: routePoints(path, [l.x / CELL, l.y / CELL], [goal[0] + 0.5, goal[1] + 0.7]) };

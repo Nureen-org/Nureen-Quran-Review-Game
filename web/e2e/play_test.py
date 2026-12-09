@@ -367,6 +367,53 @@ def dec9_run(browser, ok):
     ok(f"6: siren part, no page errors {errors}", not errors)
     ctx.close()
 
+    # 4: a path into the darkness, a lantern on it: she is drawn along it and
+    # caught within seconds; no wall stands at the fire; the random stray comes
+    # whatever she holds, every minute or two
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate(FX_SPY)
+    lane = page.evaluate("""(() => { const g = window.__game, s = g.city(), w = g.state.world;
+      s.catchAfter = 0;
+      const taken = (c, r) => w.items.some(i => { const d = g.items[i.kind]; return c >= i.col && c < i.col + d.w && r >= i.row && r < i.row + d.h; });
+      const open = (c, r) => s.darkDistance({ x: (c + 0.5) * 64, y: (r + 0.5) * 64 }) > 0;
+      for (let c = 4; c < 36; c++) for (let r = 4; r < 24; r++) for (const [dc, dr] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        if (!open(c, r) || open(c - dc, r - dr)) continue;  // an edge cell with the dark behind it
+        const cells = [0, 1, 2, 3, 4, 5, 6].map(k => [c + dc * k, r + dr * k]);
+        if (cells.every(([a, b]) => open(a, b) && !taken(a, b))) {
+          for (const [a, b] of cells) w.items.push({ id: w.nextId++, kind: 'path', col: a, row: b });
+          g.bus.emit('world-changed');
+          return cells;
+        }
+      }
+      return null; })()""")
+    ok(f"4: a straight path of 7 blocks laid from the edge of the land inwards ({lane and lane[0]} to {lane and lane[-1]})", lane)
+    inner = lane[-1]
+    page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0];
+      for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); o.inside = {{ id: -1, col: 0, row: 0, door: [0, 0], front: [0, 0] }}; }}
+      s.centreOnCell({inner[0]}, {inner[1]}); s.stopWalk(l); l.setPosition(({inner[0]} + 0.5) * 64, ({inner[1]} + 0.7) * 64);
+      window.__t0 = performance.now(); s.wander(l); }})()""")
+    page.wait_for_timeout(1500)
+    page.screenshot(path=SHOTS / "dec9_04_led_to_fire.png")
+    try:
+        page.wait_for_function("window.__game.state.mode !== 'city'", timeout=20000)
+        took = page.evaluate("window.__ev['capture-begun'] - window.__t0")
+    except Exception:
+        took = None
+    ok(f"4: a lantern on a path that leads into the darkness walks along it and is caught within 20 s ({took and round(took)} ms)", took is not None and took <= 20000)
+    ok("4: the lantern caught is the one on the path", page.evaluate("window.__game.city().captive === window.__game.city().lanterns[0]"))
+    ctx.close()
+
+    ctx, page, errors2 = fresh_page(browser, {"width": 1280, "height": 800})
+    page.click("[data-testid=tab-buildings]")
+    page.click("[data-testid=item-tent]")
+    timer = page.evaluate("(() => { const t = window.__game.city().captureTimer; return { delay: t.delay, live: !t.hasDispatched }; })()")
+    ok(f"4: the random stray is due within 50 to 100 s, set even while she holds something ({timer})", timer["live"] and 50000 <= timer["delay"] <= 100000)
+    gone = page.evaluate("""(() => { const s = window.__game.city(); s.catchAfter = 0; const l = s.lanterns.find(x => s.routeToEdge(x));
+      s.captureTimer.remove(); s.captureTimer = null; s.stray(l); return { toDark: l.toDark, next: s.captureTimer && s.captureTimer.delay }; })()""")
+    ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 50000)
+    ok(f"4: no page errors {errors + errors2}", not errors and not errors2)
+    ctx.close()
+
 
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -407,6 +454,7 @@ def main() -> int:
         for _ in range(4):
             page.click("[data-testid=tutorial-next]")
         ok("tutorial closes", not page.is_visible("#tutorial"))
+        page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
         page.wait_for_timeout(1200)
         page.screenshot(path=SHOTS / "01_town_start.png")
         ok("new world starts with no stars", stars(page) == 0)
@@ -951,6 +999,7 @@ def phone_run(browser, ok):
     ok("phone: the tutorial card fits the screen", tut)
     for _ in range(5):
         page.tap("[data-testid=tutorial-next]")
+    page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
     page.wait_for_timeout(800)
     r = phone_bar_ok(page, "390x844", ok)
     ok(f"phone: most of the screen is the town ({r['barTop']} of {r['h']} px above the bar)", r["barTop"] > r["h"] * 0.6)
@@ -1073,6 +1122,7 @@ def touch_run(browser, ok):
     page.wait_for_load_state("networkidle")
     for _ in range(5):
         page.click("[data-testid=tutorial-next]")
+    page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
     page.wait_for_timeout(800)
     # room to build: only the pools and palms of the starting land are kept
     page.evaluate("""(() => { const w = window.__game.state.world; w.stars = 300;

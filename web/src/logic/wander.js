@@ -64,13 +64,17 @@ export function reachable(world, from, water = waterCells(world)) {
 // A step onto a path cell costs this much of a step onto sand, so a lantern
 // takes the path when there is one going her way (Bayan, 9 December).
 export const PATH_COST = 0.4;
+// A step onto one of the `avoid` cells (sand close to the darkness) costs this
+// much, so a lantern out for a walk goes round the edge of the land unless
+// she means to go there. Never a wall: a path into the darkness is walked.
+export const AVOID_COST = 5;
 
 /**
  * The cheapest route from one cell to another as a list of cells, both ends
  * included; null if there is none. A diagonal step costs its length, and a
  * step onto one of the `paths` cells (a Set of "col,row") costs less.
  */
-export function findPath(world, from, to, water = waterCells(world), paths = null) {
+export function findPath(world, from, to, water = waterCells(world), paths = null, avoid = null) {
   if (!walkable(world, ...from, water) || !walkable(world, ...to, water)) return null;
   const goal = key(...to);
   const cost = new Map([[key(...from), 0]]);
@@ -88,7 +92,7 @@ export function findPath(world, from, to, water = waterCells(world), paths = nul
     for (const n of neighbours(world, water, ...at)) {
       const k = key(...n);
       if (done.has(k)) continue;
-      const step = (n[0] !== at[0] && n[1] !== at[1] ? Math.SQRT2 : 1) * (paths && paths.has(k) ? PATH_COST : 1);
+      const step = (n[0] !== at[0] && n[1] !== at[1] ? Math.SQRT2 : 1) * (paths && paths.has(k) ? PATH_COST : avoid && avoid.has(k) ? AVOID_COST : 1);
       const c = best + step;
       if (c < (cost.get(k) ?? Infinity)) {
         cost.set(k, c);
@@ -156,6 +160,33 @@ export function distanceToDark(level, x, y, reach = 3) {
     }
   }
   return best;
+}
+
+/**
+ * A path that leads into the darkness: if `from` is a path cell, the cell of
+ * its path (path cells joined side to side) nearest the darkness, when that
+ * cell is closer than `gap` + 0.5 cells to it; otherwise null. A lantern on
+ * such a path is drawn along it to the fire (Bayan, 9 December).
+ */
+export function pathToDark(world, from, paths, gap = 2) {
+  const k0 = key(...from);
+  if (!paths.has(k0)) return null;
+  const seen = new Set([k0]);
+  const queue = [from];
+  let best = null;
+  for (let i = 0; i < queue.length; i++) {
+    const [c, r] = queue[i];
+    const d = distanceToDark(world.landLevel, c + 0.5, r + 0.5, gap + 1);
+    if (d < gap + 0.5 && (!best || d < best[1])) best = [[c, r], d];
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = key(c + dc, r + dr);
+      if (paths.has(k) && !seen.has(k)) {
+        seen.add(k);
+        queue.push([c + dc, r + dr]);
+      }
+    }
+  }
+  return best ? best[0] : null;
 }
 
 /** Cells a wandering lantern may pick to walk to: at least `gap` cells clear of the darkness. */
