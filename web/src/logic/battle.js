@@ -2,11 +2,18 @@
 // each ayah recited and is gone only when the last ayah of a surah that has
 // enough power left is recited. A surah recited before has normal power, so
 // two of them beat the darkness; a new surah has double power and beats it on
-// its own (Bayan, 9 December).
+// its own (Bayan, 9 December). A surah recited well gets tired: half power,
+// then spent until it recharges (power.js). An ayah throws light only when at
+// least HIT_SHARE of its words were right without a hint (Bayan, 9 December
+// evening), so a weak recital may leave the darkness standing.
+
+import { HALF, SPENT, levelOf, surahFinished } from "./power.js";
 
 export const DARKNESS_FULL = 100;
 export const NEW_POWER = 100; // a surah not recited before can push the darkness all the way
 export const OLD_POWER = 50; // a surah recited before pushes it half way
+export const HALF_POWER = 25; // a tired surah, after one good recital
+export const HIT_SHARE = 0.5; // share of an ayah's words right without a hint for its light to count
 // Stars for a surah recited without a mistake: this many for each word, at
 // least MIN_SURAH_STARS, twice as many for a new surah.
 export const STARS_PER_WORD = 0.6;
@@ -17,9 +24,29 @@ export function isNew(world, surah) {
   return !world.recited[String(surah)];
 }
 
-/** Power of the whole surah: double if new, normal if recited in an earlier battle. */
+/**
+ * Power of the whole surah: double if new, normal if recited in an earlier
+ * battle, half when tired, nothing when spent (it cannot be picked then).
+ */
 export function surahPower(world, surah) {
-  return isNew(world, surah) ? NEW_POWER : OLD_POWER;
+  if (isNew(world, surah)) return NEW_POWER;
+  const level = levelOf(world, surah);
+  return level === HALF ? HALF_POWER : level === SPENT ? 0 : OLD_POWER;
+}
+
+/**
+ * Whether an ayah's light counts: at least HIT_SHARE of its words right and
+ * not opened with Hint. `words` is [{ correct, hinted }] for the ayah.
+ */
+export function ayahLands(words) {
+  if (!words.length) return false;
+  const clean = words.filter((w) => w.correct && !w.hinted).length;
+  return clean >= HIT_SHARE * words.length;
+}
+
+/** Whether an ayah could still land with this many of its words opened with Hint. */
+export function canStillLand(count, hinted) {
+  return count > 0 && count - hinted >= HIT_SHARE * count;
 }
 
 /** Balls of light each ayah throws: two for a new surah, one for one recited before. */
@@ -41,10 +68,11 @@ export function newBattle() {
 export function startSurah(battle, world, surah, ayahCount, words = 0) {
   if (battle.run && !battle.run.done) battle.darkness = battle.run.from;
   const fresh = isNew(world, surah);
-  const share = Math.min(fresh ? NEW_POWER : OLD_POWER, battle.darkness);
+  const power = surahPower(world, surah);
+  const share = Math.min(power, battle.darkness);
   battle.run = {
-    surah, ayahCount, words, fresh, index: 0, from: battle.darkness, share,
-    ends: share >= battle.darkness - EPS, done: false, correct: 0, checked: 0,
+    surah, ayahCount, words, fresh, power, index: 0, from: battle.darkness, share,
+    ends: share >= battle.darkness - EPS, done: false, correct: 0, clean: 0, checked: 0, landed: [],
   };
   return battle.run;
 }
@@ -54,32 +82,46 @@ export function ayahPush(battle) {
   return battle.run ? battle.run.share / battle.run.ayahCount : 0;
 }
 
+/** Where the darkness stands with the ayahs that have landed so far (and `extra` more). */
+export function darknessAfter(run, extra = 0) {
+  return run.from - (run.share * (run.landed.length + extra)) / run.ayahCount;
+}
+
 /**
- * The current ayah is recited. Returns { push, surahDone, won }.
- * Finishing a surah marks it recited and books its stars.
+ * The current ayah is recited; `lands` says whether its light counts (see
+ * ayahLands). Returns { push, surahDone, won, power }. Finishing a surah
+ * marks it recited, books its stars and tires it if it was recited well.
  */
-export function ayahRecited(battle, world) {
+export function ayahRecited(battle, world, lands = true) {
   const run = battle.run;
-  if (!run || run.done) return { push: 0, surahDone: false, won: false };
+  if (!run || run.done) return { push: 0, surahDone: false, won: false, power: null };
   run.index += 1;
+  if (lands) run.landed.push(run.index);
   const before = battle.darkness;
   const surahDone = run.index >= run.ayahCount;
+  let power = null;
   if (surahDone) {
-    battle.darkness = run.ends ? 0 : Math.max(0, run.from - run.share);
+    const all = run.landed.length >= run.ayahCount;
+    battle.darkness = run.ends && all ? 0 : Math.max(all ? 0 : EPS * 10, darknessAfter(run));
     run.done = true;
     finishSurah(world, battle, run.surah);
+    power = surahFinished(world, run.surah, run.checked > 0 ? run.clean / run.checked : 0);
     battle.earned.push({ surah: run.surah, fresh: run.fresh, stars: surahStars(run) });
   } else {
     // on the way, the darkness never reaches zero
-    battle.darkness = Math.max(EPS * 10, run.from - (run.share * run.index) / run.ayahCount);
+    battle.darkness = Math.max(EPS * 10, darknessAfter(run));
   }
-  return { push: before - battle.darkness, surahDone, won: won(battle) };
+  return { push: before - battle.darkness, surahDone, won: won(battle), power };
 }
 
-/** Count the checker's verdict on some words of the current surah. */
-export function wordsChecked(battle, correct, checked) {
+/**
+ * Count the checker's verdict on some words of the current surah: `clean`
+ * of the `correct` ones were not opened with Hint (all of them if not given).
+ */
+export function wordsChecked(battle, correct, checked, clean = correct) {
   if (!battle.run) return;
   battle.run.correct += correct;
+  battle.run.clean += clean;
   battle.run.checked += checked;
   battle.mistakes += checked - correct;
 }

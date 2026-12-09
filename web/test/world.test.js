@@ -145,7 +145,8 @@ test("a town saved before the buildings grew still loads: each building keeps it
   for (const [kind, col, row] of old) w.items.push({ id: w.nextId++, kind, col, row });
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 4);
+  assert.equal(back.version, 5);
+  assert.deepEqual(back.power, { day: "", seq: 0, surahs: {} });
   assert.equal(back.stars, 77);
   assert.equal(back.items.length, w.items.length);
   for (const [kind, col, row, ow, oh, door] of old) {
@@ -172,4 +173,34 @@ test("the big house is the biggest building, twice its old size, and the tent is
   for (const [k, d] of b) if (k !== "house1") assert.ok(area(d) < area(ITEMS.house1) && d.w <= ITEMS.house1.w, k);
   assert.equal(ITEMS.house1.w, 6);
   assert.deepEqual([ITEMS.tent.w, ITEMS.tent.h], [2, 2]);
+});
+
+test("A: a town saved before surahs had power (version 4) loads with full power for every surah", () => {
+  const s = memory();
+  const w = newWorld();
+  delete w.power;
+  w.version = 4;
+  w.stars = 50;
+  w.recited = { 108: 3, 112: 1 };
+  s.setItem(SAVE_KEY, JSON.stringify(w));
+  const back = load(s);
+  assert.equal(back.version, 5);
+  assert.equal(back.stars, 50);
+  assert.deepEqual(back.recited, { 108: 3, 112: 1 });
+  assert.deepEqual(back.items, w.items);
+  assert.deepEqual(back.power, { day: "", seq: 0, surahs: {} });
+});
+
+test("A: the power of each surah is saved, and a broken power record is repaired, not the town lost", () => {
+  const s = memory();
+  const w = newWorld();
+  w.stars = 64;
+  w.recited = { 108: 2 };
+  w.power = { day: "2026-12-09", seq: 2, surahs: { 108: { level: "spent", others: 1, spentAt: 2 } } };
+  save(s, w);
+  assert.deepEqual(load(s), w);
+  s.setItem(SAVE_KEY, JSON.stringify({ ...w, power: { day: "2026-12-09", surahs: { 108: { level: "tired" } } } }));
+  const back = load(s);
+  assert.equal(back.stars, 64);
+  assert.deepEqual(back.power, { day: "", seq: 0, surahs: {} });
 });

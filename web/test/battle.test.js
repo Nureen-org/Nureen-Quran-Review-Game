@@ -96,7 +96,7 @@ test("only the first full recital counts as new", () => {
   assert.ok(!isNew(w, 114));
   assert.ok(won(b));
   // nothing more happens after the surah is done
-  assert.deepEqual(ayahRecited(b, w), { push: 0, surahDone: false, won: false });
+  assert.deepEqual(ayahRecited(b, w), { push: 0, surahDone: false, won: false, power: null });
 });
 
 test("H: stars follow the length of the surah, double for a new one, fewer for mistakes", () => {
