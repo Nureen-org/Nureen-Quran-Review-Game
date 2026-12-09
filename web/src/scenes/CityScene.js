@@ -22,6 +22,8 @@ const LANTERN_H = 78;
 // A lantern strays to the edge at a random time in this range after the last battle.
 const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
+const MIN_ZOOM = 1.1;
+const MAX_ZOOM = 3;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
 // The darkness grabs a lantern whose feet come this close to it, in cells. The
@@ -389,11 +391,34 @@ export class CityScene extends Phaser.Scene {
   setupInput() {
     const cam = this.cameras.main;
     let down = null;
+    // a second finger, for pinch zoom
+    this.input.addPointer(1);
+    const fingers = () => [this.input.pointer1, this.input.pointer2].filter((f) => f && f.isDown);
+    let pinch = null;
     this.input.on("pointerdown", (p) => {
       this.lastTouch = Boolean(p.wasTouch);
+      const two = fingers();
+      if (two.length === 2) {
+        // two fingers down: a pinch, never a tap or a pan
+        const [a, b] = two;
+        const mid = cam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+        pinch = { dist: Math.max(1, Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y)), zoom: cam.zoom, mid: [mid.x, mid.y] };
+        down = null;
+        return;
+      }
+      if (pinch) return;
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p) };
     });
     this.input.on("pointermove", (p) => {
+      if (pinch) {
+        const two = fingers();
+        if (two.length === 2) {
+          const [a, b] = two;
+          const d = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+          this.zoomAt(pinch.zoom * (d / pinch.dist), (a.x + b.x) / 2, (a.y + b.y) / 2, pinch.mid);
+        }
+        return;
+      }
       if (down && p.isDown) {
         const dx = p.x - down.x, dy = p.y - down.y;
         if (Math.abs(dx) + Math.abs(dy) > 8) down.dragged = true;
@@ -405,16 +430,48 @@ export class CityScene extends Phaser.Scene {
       this.updateGhost();
     });
     this.input.on("pointerup", (p) => {
+      if (pinch) {
+        // the pinch ends when the last finger lifts
+        if (!fingers().length) pinch = null;
+        down = null;
+        return;
+      }
       if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
       down = null;
     });
     this.input.on("wheel", (p, objs, dx, dy) => {
-      const before = cam.getWorldPoint(p.x, p.y);
-      this.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), 1.1, 3));
-      // keep the point under the pointer where it was
-      const after = cam.getWorldPoint(p.x, p.y);
-      cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
+      // a trackpad pinch comes as the wheel with Ctrl held, in small steps
+      const factor = p.event && p.event.ctrlKey ? Math.exp(-dy * 0.01) : dy > 0 ? 0.9 : 1.1;
+      this.zoomAt(cam.zoom * factor, p.x, p.y);
     });
+    // keep the browser from zooming the whole page on a trackpad pinch
+    const canvas = this.game.canvas;
+    canvas.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
+    // Safari on a Mac sends a trackpad pinch as gesture events
+    let gesture = null;
+    canvas.addEventListener("gesturestart", (e) => {
+      e.preventDefault();
+      gesture = { zoom: cam.zoom };
+    });
+    canvas.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      if (gesture) this.zoomAt(gesture.zoom * e.scale, e.clientX ?? cam.width / 2, e.clientY ?? cam.height / 2);
+    });
+    canvas.addEventListener("gestureend", (e) => {
+      e.preventDefault();
+      gesture = null;
+    });
+  }
+
+  // Zoom within the limits, keeping a world point (by default the one under the
+  // screen point) at that screen point.
+  zoomAt(z, sx, sy, world) {
+    const cam = this.cameras.main;
+    const before = world ? { x: world[0], y: world[1] } : cam.getWorldPoint(sx, sy);
+    this.setZoom(Phaser.Math.Clamp(z, MIN_ZOOM, MAX_ZOOM));
+    cam.preRender(); // so the next world point uses the new zoom
+    const after = cam.getWorldPoint(sx, sy);
+    cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
   }
 
   /** Whether a pointer is over the item being placed (its footprint, a little enlarged). */

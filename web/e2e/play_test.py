@@ -728,6 +728,45 @@ def touch_run(browser, ok):
     page.wait_for_timeout(200)
     back = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
     ok(f"touch: Undo puts the moved tent back where it was ({back})", [back["col"], back["row"]] == target)
+    # item 8: two fingers pinch the view in and out, within the zoom limits; the minimap box follows
+    page.evaluate("window.__game.city().fitView()")
+    page.wait_for_timeout(200)
+    z0 = page.evaluate("window.__game.camera().zoom")
+    items0 = page.evaluate("window.__game.state.world.items.length")
+    mid = (640, 320)
+    touch(cdp, "touchStart", [(mid[0] - 60, mid[1]), (mid[0] + 60, mid[1])])
+    for k in range(1, 9):
+        touch(cdp, "touchMove", [(mid[0] - 60 - 8 * k, mid[1]), (mid[0] + 60 + 8 * k, mid[1])])
+        page.wait_for_timeout(30)
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(250)
+    z1 = page.evaluate("window.__game.camera().zoom")
+    view = page.evaluate(VIEW_CHECK)
+    ok(f"touch: spreading two fingers zooms in ({z0:.2f} to {z1:.2f}), the minimap box still matches",
+       z1 > z0 * 1.3 and view_matches(view))
+    ok("touch: a pinch places nothing and picks nothing up", page.evaluate("window.__game.state.world.items.length") == items0
+       and page.evaluate("window.__game.state.tool") is None)
+    touch(cdp, "touchStart", [(mid[0] - 200, mid[1]), (mid[0] + 200, mid[1])])
+    for k in range(1, 11):
+        touch(cdp, "touchMove", [(mid[0] - 200 + 19 * k, mid[1]), (mid[0] + 200 - 19 * k, mid[1])])
+        page.wait_for_timeout(30)
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(250)
+    z2 = page.evaluate("window.__game.camera().zoom")
+    ok(f"touch: pinching in zooms out, never past the limit ({z2:.2f})", z2 < z1 and abs(z2 - 1.1) < 0.01)
+    page.mouse.move(640, 320)
+    page.keyboard.down("Control")
+    for _ in range(5):
+        page.mouse.wheel(0, -8)
+        page.wait_for_timeout(60)
+    page.keyboard.up("Control")
+    page.wait_for_timeout(200)
+    z3 = page.evaluate("window.__game.camera().zoom")
+    ok(f"trackpad pinch (Ctrl and the wheel) zooms the game in small steps, not the page ({z3:.2f})",
+       z2 < z3 < z2 * 1.9 and page.evaluate("window.visualViewport.scale") == 1)
+    page.evaluate("window.__game.city().fitView(); window.__game.centreOnCell(22, 16)")
+    page.wait_for_timeout(200)
+
     # item 13: one Path block; each cell takes its look from its neighbours, which change with it
     page.tap("[data-testid=tab-props]")
     ok("touch: the Props tab holds the one Path block, and no stepping patch", page.locator("[data-testid=item-path]").count() == 1
