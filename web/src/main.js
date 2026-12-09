@@ -4,7 +4,7 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist, layout } from "./state.js";
+import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
@@ -22,13 +22,22 @@ const $ = (id) => document.getElementById(id);
 const sound = new Sound();
 const SURAHS = [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114];
 
+// The canvas has RES pixels for each CSS pixel and is shown at the window's
+// size, and textures that are a power of two in size get mipmaps, so Nureen and
+// the town stay sharp at any zoom on any screen.
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: "game",
   backgroundColor: "#1d1626",
-  scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+  scale: { mode: Phaser.Scale.NONE, width: window.innerWidth * RES, height: window.innerHeight * RES, zoom: 1 / RES },
+  render: { mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
   scene: [CityScene, BattleScene],
 });
+function fitCanvas() {
+  const w = Math.round(window.innerWidth * RES), h = Math.round(window.innerHeight * RES);
+  if (game.scale.width !== w || game.scale.height !== h) game.scale.resize(w, h);
+}
+window.addEventListener("resize", fitCanvas);
 
 const minimap = new Minimap($("minimap"), game);
 
@@ -723,6 +732,9 @@ window.__game = {
   minimap,
   city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
+  res: RES,
+  // the zoom as the child sees it, in CSS pixels for each world pixel
+  zoom: () => game.scene.getScene("city").cameras.main.zoom / RES,
   battle: () => battle,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
@@ -733,6 +745,6 @@ window.__game = {
   cellToScreen(c, r) {
     const cam = game.scene.getScene("city").cameras.main;
     const wx = (c + 0.5) * 64, wy = (r + 0.5) * 64;
-    return { x: (wx - cam.worldView.x) * cam.zoom, y: (wy - cam.worldView.y) * cam.zoom };
+    return { x: ((wx - cam.worldView.x) * cam.zoom) / RES, y: ((wy - cam.worldView.y) * cam.zoom) / RES };
   },
 };

@@ -97,7 +97,7 @@ BAR_CHECK = """() => {
 VIEW_CHECK = """() => {
   const c = window.__game.camera(), v = window.__game.minimap.viewRect;
   const top = document.getElementById('bar').getBoundingClientRect().top;
-  return { x: v.x - c.worldView.x, y: v.y - c.worldView.y, w: v.width - c.worldView.width, h: v.height * c.zoom - top, area: v.width * v.height };
+  return { x: v.x - c.worldView.x, y: v.y - c.worldView.y, w: v.width - c.worldView.width, h: v.height * c.zoom / window.__game.res - top, area: v.width * v.height };
 }"""
 
 
@@ -305,7 +305,7 @@ def main() -> int:
         ok("the start is natural: pools and palms, no tents, paths or props",
            all(k in kinds for k in ["water3", "water2", "water1", "tree1"])
            and page.evaluate("window.__game.state.world.items.every(i => ['water', 'tree', 'cactus', 'rock', 'cliff'].some(p => i.kind.startsWith(p)))"))
-        zoom = page.evaluate("window.__game.camera().zoom")
+        zoom = page.evaluate("window.__game.zoom()")
         ok(f"the view is zoomed in about twice as far as before ({zoom:.2f})", zoom >= 1.8 * OLD_ZOOM)
         page.evaluate(WATER_WATCH)
         page.evaluate(STAND_WATCH)
@@ -503,7 +503,7 @@ def main() -> int:
             drops.append(page.evaluate("(() => { const l = window.__game.game.scene.getScene('battle').lantern; return { made: l.sweatMade, drops: l.sweat.list.map(d => [d.name, Math.round(d.y), +d.scaleX.toFixed(2)]) }; })()"))
             page.wait_for_timeout(400)
         slid = any(d2[1] > d1[1] + 20 for a, b in zip(drops, drops[1:]) for d1 in a["drops"] for d2 in b["drops"] if d1[0] == d2[0])
-        formed = any(d[2] < 0.5 for snap in drops for d in snap["drops"])
+        formed = len({d[0] for snap in drops for d in snap["drops"]}) >= 4
         ok(f"L: drops of sweat slide down her face in the battle and new ones keep forming ({drops[0]} ... {drops[-1]})",
            slid and formed and drops[-1]["made"] - drops[0]["made"] >= 2)
         page.screenshot(path=SHOTS / "l_sweat.png")
@@ -837,9 +837,18 @@ def phone_run(browser, ok):
     page.wait_for_timeout(800)
     r = phone_bar_ok(page, "390x844", ok)
     ok(f"phone: most of the screen is the town ({r['barTop']} of {r['h']} px above the bar)", r["barTop"] > r["h"] * 0.6)
-    zoom = page.evaluate("window.__game.camera().zoom")
+    zoom = page.evaluate("window.__game.zoom()")
     ok(f"phone: zoomed out enough to see about seven cells across ({zoom:.2f})", 0.7 <= zoom <= 1.0)
     page.screenshot(path=SHOTS / "11_phone_town.png")
+    sharp = page.evaluate("""(() => { const c = document.querySelector('#game canvas'), g = window.__game, s = g.city();
+      const tex = s.textures.get('lantern_body'), src = tex.source[0], l = s.lanterns[0];
+      return { res: g.res, canvas: [c.width, c.height], css: [c.clientWidth, c.clientHeight], dpr: devicePixelRatio,
+               pot: src.isPowerOf2, size: [src.width, src.height], frame: [tex.get('body').width, tex.get('body').height],
+               mip: g.game.renderer.mipmapFilter === g.game.renderer.gl.LINEAR_MIPMAP_LINEAR,
+               onScreen: Math.round(l.bodyH * l.scaleY * s.cameras.main.zoom) }; })()""")
+    ok(f"F: on a phone with two pixels a point the canvas has two pixels a point, and Nureen comes from a 1024-pixel power-of-two picture with mipmaps ({sharp})",
+       sharp["res"] == 2 and sharp["canvas"] == [sharp["css"][0] * 2, sharp["css"][1] * 2] and sharp["pot"] and sharp["size"] == [1024, 1024]
+       and sharp["frame"] == [711, 1024] and sharp["mip"] and sharp["onScreen"] <= 1024)
     page.evaluate("""(() => { const w = window.__game.state.world; w.stars = 300;
       w.items = w.items.filter(i => i.kind.startsWith('water') || i.kind.startsWith('tree')); window.__game.bus.emit('world-changed'); })()""")
     page.evaluate("""window.__inView = (c, r) => { const p = window.__game.cellToScreen(c + 0.5, r + 0.5);
@@ -871,14 +880,14 @@ def phone_run(browser, ok):
     s1 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
     ok(f"phone: one finger pans the town ({s0} to {s1})", s1[0] > s0[0] + 50 and page.evaluate("window.__game.state.tool") is None)
     # two fingers zoom
-    z0 = page.evaluate("window.__game.camera().zoom")
+    z0 = page.evaluate("window.__game.zoom()")
     touch(cdp, "touchStart", [(150, 300), (240, 300)])
     for k in range(1, 9):
         touch(cdp, "touchMove", [(150 - 8 * k, 300), (240 + 8 * k, 300)])
         page.wait_for_timeout(30)
     touch(cdp, "touchEnd", [])
     page.wait_for_timeout(200)
-    z1 = page.evaluate("window.__game.camera().zoom")
+    z1 = page.evaluate("window.__game.zoom()")
     ok(f"phone: two fingers zoom the town in ({z0:.2f} to {z1:.2f})", z1 > z0 * 1.3)
     page.evaluate("window.__game.city().fitView()")
     page.wait_for_timeout(200)
@@ -1043,7 +1052,7 @@ def touch_run(browser, ok):
     # item 8: two fingers pinch the view in and out, within the zoom limits; the minimap box follows
     page.evaluate("window.__game.city().fitView()")
     page.wait_for_timeout(200)
-    z0 = page.evaluate("window.__game.camera().zoom")
+    z0 = page.evaluate("window.__game.zoom()")
     items0 = page.evaluate("window.__game.state.world.items.length")
     mid = (640, 320)
     touch(cdp, "touchStart", [(mid[0] - 60, mid[1]), (mid[0] + 60, mid[1])])
@@ -1052,7 +1061,7 @@ def touch_run(browser, ok):
         page.wait_for_timeout(30)
     touch(cdp, "touchEnd", [])
     page.wait_for_timeout(250)
-    z1 = page.evaluate("window.__game.camera().zoom")
+    z1 = page.evaluate("window.__game.zoom()")
     view = page.evaluate(VIEW_CHECK)
     ok(f"touch: spreading two fingers zooms in ({z0:.2f} to {z1:.2f}), the minimap box still matches",
        z1 > z0 * 1.3 and view_matches(view))
@@ -1064,7 +1073,7 @@ def touch_run(browser, ok):
         page.wait_for_timeout(30)
     touch(cdp, "touchEnd", [])
     page.wait_for_timeout(250)
-    z2 = page.evaluate("window.__game.camera().zoom")
+    z2 = page.evaluate("window.__game.zoom()")
     ok(f"touch: pinching in zooms out, never past the limit ({z2:.2f})", z2 < z1 and abs(z2 - 1.1) < 0.01)
     page.mouse.move(640, 320)
     page.keyboard.down("Control")
@@ -1073,7 +1082,7 @@ def touch_run(browser, ok):
         page.wait_for_timeout(60)
     page.keyboard.up("Control")
     page.wait_for_timeout(200)
-    z3 = page.evaluate("window.__game.camera().zoom")
+    z3 = page.evaluate("window.__game.zoom()")
     ok(f"trackpad pinch (Ctrl and the wheel) zooms the game in small steps, not the page ({z3:.2f})",
        z2 < z3 < z2 * 1.9 and page.evaluate("window.visualViewport.scale") == 1)
     page.evaluate("window.__game.city().fitView(); window.__game.centreOnCell(22, 16)")

@@ -6,6 +6,7 @@ copied, scaled down to the size they are drawn at. Source files (AI, EPS) never
 come into the repo. Sources and licences are listed in CREDITS.md.
 
 Run: python3 -I scripts/prepare_assets.py [unzipped_dir] [nureen_art_dir]
+     python3 -I scripts/prepare_assets.py --lantern nureen_art_dir   (Nureen only)
 Needs Pillow.
 """
 
@@ -17,8 +18,9 @@ from PIL import Image, ImageEnhance, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "public" / "assets"
-SRC = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / "projects/lantern-game-assets/x")
-ART = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+ONLY_LANTERN = len(sys.argv) > 1 and sys.argv[1] == "--lantern"
+SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not ONLY_LANTERN else Path.home() / "projects/lantern-game-assets/x")
+ART = Path(sys.argv[2]) if len(sys.argv) > 2 and not ONLY_LANTERN else None
 SOUND_SRC = SRC.parent / "raw" / "sound"
 
 TILESET = next(SRC.glob("City_building_*")) / "PNG"
@@ -77,6 +79,31 @@ def ash(im: Image.Image) -> Image.Image:
     return ImageEnhance.Brightness(grey).enhance(0.55)
 
 
+def pot(im: Image.Image, side: int) -> Image.Image:
+    """The picture scaled to `side` pixels tall, in the top left corner of a clear
+    square `side` pixels each way. A power-of-two texture gets mipmaps in WebGL,
+    so the game can draw it small without jagged, shimmering edges; the game
+    reads the picture back out of the square as a frame (lantern.js)."""
+    im = im.resize((round(im.width * side / im.height), side), Image.LANCZOS)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(im, (0, 0))
+    return out
+
+
+def lantern(art: Path) -> None:
+    """Nureen from the biggest drawings there are (840 x 1209), 1024 pixels tall,
+    and her eyes 128 tall, each in a power-of-two square (Bayan, 9 December:
+    she was not sharp in the world)."""
+    for name, src, side in (("body", "nureen-idle-body.png", 1024), ("eye_left", "nureen-idle-eye-left.png", 128),
+                            ("eye_right", "nureen-idle-eye-right.png", 128)):
+        im = rgba(art / src)
+        out = pot(im, side)
+        path = OUT / "lantern" / f"{name}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        out.save(path, optimize=True)
+        print(name, "frame", round(im.width * side / im.height), "x", side)
+
+
 def main() -> None:
     # Ground: plain light sand, the stepping patch, and an ash version of the sand for the darkness.
     sand = rgba(TILESET / "Top-Down Simple Dry_Ground 43.png")
@@ -123,9 +150,7 @@ def main() -> None:
             save(rgba(SRC / folder / f"{prefix}{i:02d}.png"), f"fx/{key}_{i}.png", width)
 
     if ART:
-        save(rgba(ART / "nureen-idle-body.png"), "lantern/body.png", 336)
-        save(rgba(ART / "nureen-idle-eye-left.png"), "lantern/eye_left.png", 52)
-        save(rgba(ART / "nureen-idle-eye-right.png"), "lantern/eye_right.png", 52)
+        lantern(ART)
         save(rgba(ART / "nureen-idle-sparkle-2.png"), "ui/star.png", 64)
         save(rgba(ART / "nureen-lantern.png"), "ui/lantern_icon.png", 84)
 
@@ -144,4 +169,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if ONLY_LANTERN:
+        lantern(Path(sys.argv[2]))
+    else:
+        main()

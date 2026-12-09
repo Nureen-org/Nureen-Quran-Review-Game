@@ -22,6 +22,8 @@ Lanterns wander the town. Each glides to a free spot it can reach, round everyth
 
 The world is saved in the browser's localStorage. There is no login. The microphone is asked for only when the child presses the record button. No music plays while the tutorial or How to play is open, and all sound stops while the tab is hidden or the window has lost focus.
 
+The canvas has as many pixels as the screen (up to two for each CSS pixel, `RES` in `web/src/state.js`), so the town is sharp on a phone or a Retina screen; inside Phaser every size is in those canvas pixels, and the battle scene's camera zooms by `RES` so it can be laid out in CSS pixels. Textures whose sides are a power of two get mipmaps. Nureen and her eyes come from the biggest drawings there are, 1024 and 128 pixels tall, each in the corner of a power-of-two square that `web/src/lantern.js` reads back as a frame, so she stays sharp when drawn small.
+
 The rules live in `web/src/logic/` as plain modules with no Phaser in them. All the English the game shows is in `web/src/copy.js`.
 
 ## Following along
@@ -58,7 +60,7 @@ Hosted, one process serves both: with `LANTERN_STATIC_DIR=web/dist` the checker 
 
 To refresh the reference text: `.venv/bin/python scripts/fetch_quran_text.py`.
 
-The art and sound come from asset packs kept outside the repo. `scripts/prepare_assets.py` copies the frames the game uses into `web/public/assets`, at about twice the size they are drawn at for the zoomed view; see CREDITS.md.
+The art and sound come from asset packs kept outside the repo. `scripts/prepare_assets.py` copies the frames the game uses into `web/public/assets`, at about twice the size they are drawn at for the zoomed view; `--lantern <nureen_art_dir>` writes only Nureen's power-of-two pictures. See CREDITS.md.
 
 ## Tests
 

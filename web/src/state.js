@@ -2,8 +2,11 @@
 import Phaser from "phaser";
 import { load, save } from "./logic/world.js";
 
-// Canvas pixels for each CSS pixel (set properly by the sharpness change).
-export const RES = 1;
+// Canvas pixels for each CSS pixel: the game draws at the screen's own pixel
+// density, up to 2, so it is sharp on a phone or a Retina screen (Bayan, 9
+// December). Every size inside Phaser (camera width, pointer positions) is in
+// these canvas pixels; the page's own layout is in CSS pixels.
+export const RES = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 
 export const bus = new Phaser.Events.EventEmitter();
 
@@ -24,7 +27,7 @@ export function persist() {
 // town bar was shown, so a battle (which shrinks the bar) does not change it.
 export const layout = { barTop: null };
 
-/** The screen height above the bottom bar, for a canvas of the given height. */
+/** The screen height above the bottom bar, in canvas pixels, for a canvas of the given height. */
 export function visibleHeight(height) {
-  return Math.min(height, layout.barTop ?? height - 170);
+  return Math.min(height, layout.barTop != null ? layout.barTop * RES : height - 170 * RES);
 }

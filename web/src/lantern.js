@@ -17,6 +17,23 @@ function multiply(a, b) {
   return [16, 8, 0].reduce((out, sh) => out | (Math.round((ch(a, sh) * ch(b, sh)) / 255) << sh), 0);
 }
 
+// Nureen and her eyes are drawn from bigger pictures, each in the top left of a
+// power-of-two square so WebGL makes mipmaps for it and she stays sharp when
+// drawn small (scripts/prepare_assets.py). These are the pictures' sizes in
+// their squares, read back out as frames.
+const FRAMES = { lantern_body: [711, 1024], eye_left: [123, 128], eye_right: [124, 128] };
+// The size the body was first drawn at, which every position here is measured in.
+const BODY = { w: 336, h: 484 };
+const EYE_W = 52; // and the eyes' first width
+
+function addFrames(scene) {
+  for (const [key, [w, h]] of Object.entries(FRAMES)) {
+    const tex = scene.textures.get(key);
+    const name = key === "lantern_body" ? "body" : "eye";
+    if (!tex.has(name)) tex.add(name, 0, 0, 0, w, h);
+  }
+}
+
 export function preloadLantern(scene) {
   scene.load.image("lantern_body", "/assets/lantern/body.png");
   scene.load.image("eye_left", "/assets/lantern/eye_left.png");
@@ -24,9 +41,12 @@ export function preloadLantern(scene) {
 }
 
 export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) {
-  const body = scene.add.image(0, 0, "lantern_body").setOrigin(0.5, 1).setTint(tint);
-  const left = scene.add.image(...EYES.left, "eye_left").setScale(EYES.scale);
-  const right = scene.add.image(...EYES.right, "eye_right").setScale(EYES.scale);
+  addFrames(scene);
+  // the body is drawn at its old size of 336 x 484, so every position below stays in those pixels
+  const body = scene.add.image(0, 0, "lantern_body", "body").setOrigin(0.5, 1).setTint(tint).setScale(BODY.w / FRAMES.lantern_body[0]);
+  const eyeScale = (EYES.scale * EYE_W) / FRAMES.eye_left[0];
+  const left = scene.add.image(...EYES.left, "eye_left", "eye").setScale(eyeScale);
+  const right = scene.add.image(...EYES.right, "eye_right", "eye").setScale((EYES.scale * EYE_W) / FRAMES.eye_right[0]);
   // scared face, drawn in body texture pixels; the smile is covered with face colour first
   const ink = 0x1a1110;
   const cover = scene.add.ellipse(EYES.mouth[0], EYES.mouth[1] + 1, 36, 24, multiply(0xfef3cb, tint)).setVisible(false);
@@ -49,9 +69,11 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
   fear.fillStyle(0xffffff, 1).fillRect(mx - 10, my - 13, 20, 5);
   // drops of sweat form on her brow and slide down her face (see sweat below)
   const sweat = scene.add.container(0, 0);
-  // the body stays first in the list: CityScene sizes a lantern by list[0]
+  // the body stays first in the list
   const c = scene.add.container(x, y, [body, cover, ...whites, left, right, ...brows, fear, sweat]);
-  c.setScale(height / body.height);
+  c.setScale(height / BODY.h);
+  c.bodyW = BODY.w;
+  c.bodyH = BODY.h;
   c.eyes = [left, right];
   for (const ch of c.list) ch.baseY = ch.y;
   c.bob = (v) => {
@@ -64,7 +86,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     loop: true,
     callback: () => {
       if (c.scared) return;
-      scene.tweens.add({ targets: c.eyes, scaleY: 0.05, duration: 80, yoyo: true });
+      scene.tweens.add({ targets: c.eyes, scaleY: eyeScale * 0.1, duration: 80, yoyo: true });
     },
   });
 
@@ -110,7 +132,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72 } = {}) 
     if (!on) sweat.removeAll(true);
     else if (!sweat.length) drop();
     // small pupils in wide whites
-    for (const e of c.eyes) e.setScale(on ? EYES.scale * 0.42 : EYES.scale);
+    for (const e of c.eyes) e.setScale(on ? eyeScale * 0.42 : eyeScale);
     for (const w of [...whites, ...brows]) w.setVisible(on);
     // the pupils look towards the darkness on her right
     for (const [e, [ex]] of [[left, EYES.left], [right, EYES.right]]) e.x = on ? ex + 6 : ex;

@@ -34,7 +34,7 @@ const LANTERN_H = 78;
 // A lantern strays to the edge at a random time in this range after the last battle.
 const CAPTURE_MIN_MS = 70000;
 const CAPTURE_MAX_MS = 140000;
-const MIN_ZOOM = 1.1;
+const MIN_ZOOM = 1.1; // CSS pixels for each world pixel; the camera's own zoom is RES times this
 const MAX_ZOOM = 3;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
@@ -136,19 +136,19 @@ export class CityScene extends Phaser.Scene {
     const cam = this.cameras.main;
     // about twelve cells across and seven and a half down, close in like Bayan's
     // picture; on a phone about seven across, so there is room to build
-    if (this.small()) return Phaser.Math.Clamp(Math.min(cam.width / (7 * CELL), visibleHeight(cam.height) / (4.5 * CELL)), 0.7, 2.4);
-    return Phaser.Math.Clamp(Math.min(cam.width / (12 * CELL), cam.height / (7.5 * CELL)), 1.5, 2.4);
+    if (this.small()) return Phaser.Math.Clamp(Math.min(cam.width / (7 * CELL), visibleHeight(cam.height) / (4.5 * CELL)), 0.7 * RES, 2.4 * RES);
+    return Phaser.Math.Clamp(Math.min(cam.width / (12 * CELL), cam.height / (7.5 * CELL)), 1.5 * RES, 2.4 * RES);
   }
 
   /** A phone, upright or on its side. */
   small() {
     const cam = this.cameras.main;
-    return cam.width <= 700 || cam.height <= 500;
+    return cam.width / RES <= 700 || cam.height / RES <= 500;
   }
 
   /** The closest the child may zoom out: 1.1, or less on a phone so the town fits. */
   minZoom() {
-    return Math.min(MIN_ZOOM, this.defaultZoom());
+    return Math.min(MIN_ZOOM * RES, this.defaultZoom());
   }
 
   setBounds() {
@@ -525,7 +525,7 @@ export class CityScene extends Phaser.Scene {
     });
     canvas.addEventListener("gesturechange", (e) => {
       e.preventDefault();
-      if (gesture) this.zoomAt(gesture.zoom * e.scale, e.clientX ?? cam.width / 2, e.clientY ?? cam.height / 2);
+      if (gesture) this.zoomAt(gesture.zoom * e.scale, e.clientX != null ? e.clientX * RES : cam.width / 2, e.clientY != null ? e.clientY * RES : cam.height / 2);
     });
     canvas.addEventListener("gestureend", (e) => {
       e.preventDefault();
@@ -538,7 +538,7 @@ export class CityScene extends Phaser.Scene {
   zoomAt(z, sx, sy, world) {
     const cam = this.cameras.main;
     const before = world ? { x: world[0], y: world[1] } : cam.getWorldPoint(sx, sy);
-    this.setZoom(Phaser.Math.Clamp(z, this.minZoom(), MAX_ZOOM));
+    this.setZoom(Phaser.Math.Clamp(z, this.minZoom(), MAX_ZOOM * RES));
     cam.preRender(); // so the next world point uses the new zoom
     const after = cam.getWorldPoint(sx, sy);
     cam.setScroll(cam.scrollX + before.x - after.x, cam.scrollY + before.y - after.y);
@@ -827,7 +827,7 @@ export class CityScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (state.mode === "city") {
       const k = this.keys;
-      const step = (PAN_SPEED * delta) / 1000 / cam.zoom;
+      const step = (PAN_SPEED * RES * delta) / 1000 / cam.zoom;
       const dx = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
       const dy = (k.DOWN.isDown || k.S.isDown ? 1 : 0) - (k.UP.isDown || k.W.isDown ? 1 : 0);
       if (dx || dy) cam.setScroll(cam.scrollX + dx * step, cam.scrollY + dy * step);
@@ -970,7 +970,7 @@ export class CityScene extends Phaser.Scene {
       this.captive = null;
       l.captured = false;
       l.setScared(false);
-      l.setAlpha(1).setVisible(true).setScale(LANTERN_H / l.list[0].height);
+      l.setAlpha(1).setVisible(true).setScale(LANTERN_H / l.bodyH);
       // home to the dry cell nearest the middle of the land (a pond sits right in the middle)
       const r = openRect(state.world.landLevel);
       const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];

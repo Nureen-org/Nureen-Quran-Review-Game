@@ -4,7 +4,7 @@
 // into the fire that push the darkness back; the ropes loosen as it weakens and
 // fall away at the end.
 import Phaser from "phaser";
-import { bus, state } from "../state.js";
+import { bus, state, RES } from "../state.js";
 import { makeLantern } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX, FLAME_SPEED } from "./preload.js";
 
@@ -39,21 +39,26 @@ export class BattleScene extends Phaser.Scene {
 
   create() {
     createAnims(this);
+    // The battle is laid out in CSS pixels: the camera draws them at RES canvas
+    // pixels each, so the page's panel and the stage line up and stay sharp.
+    this.cameras.main.setOrigin(0, 0).setZoom(RES);
+    const sw = this.scale.width / RES, sh = this.scale.height / RES;
+    this.screenW = sw;
     // The stage is the part of the screen the battle panel leaves: above it, or
     // on a phone on its side, to the left of it.
     const panel = document.getElementById("battle-panel").getBoundingClientRect();
-    const side = panel.width > 0 && panel.left > this.scale.width * 0.3 && panel.top < this.scale.height * 0.2;
-    const width = side ? panel.left : this.scale.width;
+    const side = panel.width > 0 && panel.left > sw * 0.3 && panel.top < sh * 0.2;
+    const width = side ? panel.left : sw;
     this.stageW = width;
-    this.stageH = side ? this.scale.height : Math.max(160, panel.height ? panel.top : this.scale.height - PANEL_H);
+    this.stageH = side ? sh : Math.max(160, panel.height ? panel.top : sh - PANEL_H);
     const H = this.stageH;
     this.darkness = 100;
     this.shots = [];
     this.balls = []; // every ball's flight, for the browser test
 
     // ash ground
-    for (let x = 0; x < this.scale.width + 128; x += 128) {
-      for (let y = 0; y < this.scale.height; y += 128) this.add.image(x, y, "tile_ash").setOrigin(0).setTint(0x8a8a8a);
+    for (let x = 0; x < sw + 128; x += 128) {
+      for (let y = 0; y < sh; y += 128) this.add.image(x, y, "tile_ash").setOrigin(0).setTint(0x8a8a8a);
     }
     // light comes from the left, darkness from the right
     const glow = this.add.graphics();
@@ -120,7 +125,7 @@ export class BattleScene extends Phaser.Scene {
 
   // A point on loop k at angle t: below the middle (sin t > 0) is the front.
   loopPoint(k, t, time) {
-    const l = this.lantern, h = l.list[0].height * l.scaleY, w = l.list[0].width * l.scaleX;
+    const l = this.lantern, h = l.bodyH * l.scaleY, w = l.bodyW * l.scaleX;
     const loop = LOOPS[k];
     // the loops pull in and out a little, as if the darkness tightens its hold
     const squeeze = 1 + 0.04 * Math.sin((time * FLAME_SPEED) / 260 + k * 1.7);
@@ -141,7 +146,7 @@ export class BattleScene extends Phaser.Scene {
   drawRopes(time) {
     const g1 = this.ropeBack.clear(), g2 = this.ropeFront.clear();
     if (!this.lantern || this.ropeGrip <= 0) return;
-    const w = this.lantern.list[0].width * this.lantern.scaleX;
+    const w = this.lantern.bodyW * this.lantern.scaleX;
     const width = Math.max(5, w * 0.09);
     const arc = (k, from, to) => Array.from({ length: 25 }, (_, i) => this.loopPoint(k, from + ((to - from) * i) / 24, time));
     LOOPS.forEach((_, k) => {
@@ -149,7 +154,7 @@ export class BattleScene extends Phaser.Scene {
       this.strokeRope(g2, arc(k, 0, Math.PI), width);
     });
     // two strands from the loops back into the darkness, off the right of the screen, waving
-    const front = this.scale.width + 40;
+    const front = this.screenW + 40;
     [[1, 0.1, 0.3], [0, -0.25, 0.55]].forEach(([k, t0, lift], i) => {
       const [sx, sy] = this.loopPoint(k, t0, time);
       const ex = front, ey = this.lantern.y - lift * w * 1.2;
@@ -204,7 +209,7 @@ export class BattleScene extends Phaser.Scene {
     // the balls of light leave from Nureen and fly into the fire
     for (let i = 0; i < count; i++) {
       this.time.delayedCall((i * 160) / BALL_SPEED, () => {
-        const h = this.lantern.list[0].height * this.lantern.scaleY;
+        const h = this.lantern.bodyH * this.lantern.scaleY;
         const x0 = this.lantern.x + 20, y0 = this.lantern.y - h * (0.35 + Math.random() * 0.3);
         const y = this.stageH * (0.35 + Math.random() * 0.4);
         const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.25).setDepth(8).play("bolt");
