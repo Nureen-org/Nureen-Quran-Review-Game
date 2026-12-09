@@ -4,6 +4,8 @@ import { preloadLantern } from "../lantern.js";
 
 const FLAMES = { 8: 6, 9: 7, 10: 7 };
 const FX = { bolt: 12, smoke: 10, buff: 12, crack: 8 };
+// Bayan, 9 December: the flames at three quarters of their first speed.
+export const FLAME_SPEED = 0.75;
 // Width of the flame frames in pixels, to size them in world units.
 export const FLAME_TEX = 256;
 const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111", "1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"];
@@ -22,9 +24,9 @@ export function preloadAll(scene) {
 export function createAnims(scene) {
   if (scene.anims.exists("flame_idle_a")) return;
   const frames = (prefix, n) => Array.from({ length: n }, (_, i) => ({ key: `${prefix}_${i + 1}` }));
-  scene.anims.create({ key: "flame_idle_a", frames: frames("flame10", 7), frameRate: 10, repeat: -1 });
-  scene.anims.create({ key: "flame_idle_b", frames: frames("flame8", 6), frameRate: 9, repeat: -1 });
-  scene.anims.create({ key: "flame_grab", frames: frames("flame9", 7), frameRate: 9, repeat: 0 });
+  scene.anims.create({ key: "flame_idle_a", frames: frames("flame10", 7), frameRate: 10 * FLAME_SPEED, repeat: -1 });
+  scene.anims.create({ key: "flame_idle_b", frames: frames("flame8", 6), frameRate: 9 * FLAME_SPEED, repeat: -1 });
+  scene.anims.create({ key: "flame_grab", frames: frames("flame9", 7), frameRate: 9 * FLAME_SPEED, repeat: 0 });
   scene.anims.create({ key: "bolt", frames: frames("bolt", 12), frameRate: 20, repeat: -1 });
   scene.anims.create({ key: "smoke", frames: frames("smoke", 10), frameRate: 18, repeat: 0 });
   scene.anims.create({ key: "buff", frames: frames("buff", 12), frameRate: 12, repeat: -1 });

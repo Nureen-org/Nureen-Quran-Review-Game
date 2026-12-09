@@ -6,7 +6,7 @@
 import Phaser from "phaser";
 import { bus, state } from "../state.js";
 import { makeLantern } from "../lantern.js";
-import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
+import { preloadAll, createAnims, FLAME_TEX, FLAME_SPEED } from "./preload.js";
 
 // The flame frames were 160 pixels wide when these sizes were chosen.
 const FS = 160 / FLAME_TEX;
@@ -110,7 +110,7 @@ export class BattleScene extends Phaser.Scene {
     const l = this.lantern, h = l.list[0].height * l.scaleY, w = l.list[0].width * l.scaleX;
     const loop = LOOPS[k];
     // the loops pull in and out a little, as if the darkness tightens its hold
-    const squeeze = 1 + 0.04 * Math.sin(time / 260 + k * 1.7);
+    const squeeze = 1 + 0.04 * Math.sin((time * FLAME_SPEED) / 260 + k * 1.7);
     const rx = loop.rx * w * squeeze, ry = rx * 0.24;
     const x = rx * Math.cos(t), y = ry * Math.sin(t);
     const c = Math.cos(loop.tilt), sn = Math.sin(loop.tilt);
@@ -142,7 +142,7 @@ export class BattleScene extends Phaser.Scene {
       const ex = front, ey = this.lantern.y - lift * w * 1.2;
       const pts = Array.from({ length: 60 }, (_, j) => {
         const u = j / 59;
-        const wave = Math.sin(u * Math.PI * 5 - time / 220 + i * 2) * 14 * Math.sin(u * Math.PI);
+        const wave = Math.sin(u * Math.PI * 5 - (time * FLAME_SPEED) / 220 + i * 2) * 14 * Math.sin(u * Math.PI);
         return [sx + (ex - sx) * u, sy + (ey - sy) * u + wave];
       });
       this.strokeRope(g2, pts, width * (1.1 - 0.2 * i));
@@ -150,7 +150,7 @@ export class BattleScene extends Phaser.Scene {
     const size = (w * 0.48) / FLAME_TEX;
     for (const f of this.tongues) {
       const [x, y] = this.loopPoint(f.loop, f.t, time);
-      f.setPosition(x, y + width * 0.3).setScale(size * (0.9 + 0.15 * Math.sin(time / 140 + f.t * 5)));
+      f.setPosition(x, y + width * 0.3).setScale(size * (0.9 + 0.15 * Math.sin((time * FLAME_SPEED) / 140 + f.t * 5)));
     }
   }
 
@@ -171,7 +171,7 @@ export class BattleScene extends Phaser.Scene {
       this.wall.x = front;
       return;
     }
-    this.tweens.add({ targets: this.wall, x: front, duration: 700, ease: "Back.easeOut" });
+    this.tweens.add({ targets: this.wall, x: front, duration: 700 / FLAME_SPEED, ease: "Back.easeOut" });
     if (!held) {
       // the ropes fall away
       this.tweens.add({ targets: this.ropeParts, alpha: 0, duration: 500, onComplete: () => (this.ropeGrip = 0) });

@@ -240,6 +240,11 @@ def main() -> int:
         ok(f"wandering fast: no lantern on a water cell ({wet})", wet["frames"] > 150 and not wet["wet"])
         ok(f"wandering fast: the lanterns walked through many cells, under a cell a frame ({wet['cells']} cells, {wet['maxStep']:.1f} px)",
            wet["cells"] > 25 and wet["maxStep"] < 64)
+        rates = page.evaluate("""(() => { const s = window.__game.city();
+          return { a: s.anims.get('flame_idle_a').frameRate, b: s.anims.get('flame_idle_b').frameRate, grab: s.anims.get('flame_grab').frameRate,
+                   ms: s.flames[0].anims.msPerFrame }; })()""")
+        ok(f"the flames play at three quarters of their first speed ({rates})",
+           rates["a"] == 7.5 and rates["b"] == 6.75 and rates["grab"] == 6.75 and (abs(rates["ms"] - 1000 / 7.5) < 1 or abs(rates["ms"] - 1000 / 6.75) < 1))
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
         page.wait_for_timeout(600)
         mix = music(page)
