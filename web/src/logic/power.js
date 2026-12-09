@@ -11,6 +11,8 @@
 // A surah with no entry has full power. `day` is the local date the levels
 // were last reset on; `seq` counts uses, so the oldest spent surah is known.
 
+import { chosen, idOf } from "./surahs.js";
+
 export const PERFECT = 0.9;
 export const RECHARGE_AFTER = 5;
 export const OPEN_WHEN_ALL_SPENT = 3;
@@ -66,7 +68,7 @@ export function surahFinished(world, surah, clean) {
     s.others += 1;
     if (s.others >= RECHARGE_AFTER) {
       delete p.surahs[k];
-      recharged.push(Number(k));
+      recharged.push(idOf(k) ?? Number(k));
     }
   }
   let drained = false;
@@ -80,16 +82,19 @@ export function surahFinished(world, surah, clean) {
 }
 
 /**
- * When every surah she has recited is spent, the ones spent longest ago (up to
+ * When every surah she has recited and ticked is spent, the ones spent longest ago (up to
  * OPEN_WHEN_ALL_SPENT) are back at full power. Returns the surahs opened.
  */
 export function openIfAllSpent(world) {
   const p = power(world);
-  const known = Object.keys(world.recited ?? {}).filter((k) => world.recited[k] > 0);
+  // only the surahs her list shows count: one she has unticked cannot be
+  // picked, so it must not keep the ticked ones shut
+  const shown = new Set(chosen(world).map(String));
+  const known = Object.keys(world.recited ?? {}).filter((k) => world.recited[k] > 0 && shown.has(k));
   if (!known.length || !known.every((k) => p.surahs[k]?.level === SPENT)) return [];
   const oldest = known.sort((a, b) => p.surahs[a].spentAt - p.surahs[b].spentAt).slice(0, OPEN_WHEN_ALL_SPENT);
   for (const k of oldest) delete p.surahs[k];
-  return oldest.map(Number);
+  return oldest.map((k) => idOf(k) ?? Number(k));
 }
 
 /**

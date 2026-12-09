@@ -101,11 +101,14 @@ async function post(path, fields, audio) {
 }
 
 /** How far the child has got: { reached } is the last word heard, counting from the surah's first word. */
-export function follow(audio, surah, start) {
-  return post("/follow", { surah, start }, audio);
+export function follow(audio, fields, start) {
+  return post("/follow", { ...fields, start }, audio);
 }
 
-/** The whole recording judged from `fromAyah` to the end of the surah. */
-export function checkSurah(audio, surah, fromAyah) {
-  return post("/check_surah", { surah, from_ayah: fromAyah }, audio);
+/**
+ * The whole recording judged from `fromAyah` to the end of the surah. `fields`
+ * is { surah } or, for a part of a surah, { surah, first, last }.
+ */
+export function checkSurah(audio, fields, fromAyah) {
+  return post("/check_surah", { ...fields, from_ayah: fromAyah }, audio);
 }

@@ -49,6 +49,7 @@ export const MSG = {
   undoTaken: "That cannot be undone now: something is in the way.",
   undoStars: "Not enough stars to undo that dig.",
   undoGone: "That cannot be undone now.",
+  reached: "The darkness reaches out for a lantern!",
   warning: "The darkness is reaching for a lantern! Quick, finish what you are doing.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
@@ -62,7 +63,7 @@ export const BATTLE = {
   // a surah recited well gets tired, then needs to recharge (Bayan, 9 December evening)
   tagTired: "Half power",
   tagSpent: (n) => `Recharging: recite ${n} other ${n === 1 ? "surah" : "surahs"} or come back tomorrow`,
-  progress: (n) => `${n} ayahs`,
+  progress: (n) => `${n} ${n === 1 ? "ayah" : "ayahs"}`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
   popup: "The words are hidden. Recite the whole surah: they open as you reach them, and get their colours when you press Stop. Press Hint to open the next word.",
   record: "Recite the surah",
@@ -91,6 +92,17 @@ export const BATTLE = {
     `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness pulls back and there is new land to build on.`,
   winTop: (stars, doubled) =>
     `You earned ${stars} stars${doubled ? " (a new surah gives double stars)" : ""}. The darkness is already as far back as it can go.`,
+};
+
+// Manage surahs: which surahs the battle list shows (Bayan, 9 December late evening).
+export const MANAGE = {
+  button: "Manage surahs",
+  title: "Manage surahs",
+  intro: "Tick the surahs you want in the battle list.",
+  groups: { fatihah: "Al-Fatihah", baqarah: "Al-Baqarah", juz30: "Juz 30" },
+  all: "All of juz 30",
+  keepOne: "Keep at least one surah ticked.",
+  done: "Done",
 };
 
 export const SOUND = { on: "Sound on", off: "Sound off" };

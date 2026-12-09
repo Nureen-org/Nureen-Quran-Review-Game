@@ -29,6 +29,9 @@
   --button-shadow: rgba(0, 0, 0, 0.2);
   --item-edge: #ead2a2;
   --bar-shadow: rgba(0, 0, 0, 0.25);
+  /* the ticks in Manage surahs, and the Arabic names there */
+  --tick: #3a2550;
+  --font-arabic: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif;
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -149,7 +152,23 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #recite-status { text-align: center; min-height: 1.4em; margin: 6px 0 0; font-weight: 700; }
 .privacy { text-align: center; font-size: 0.8rem; color: #6b5a48; margin: 4px 0 0; }
 
-#win, #tutorial { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
+/* Manage surahs: a button under the list, and the list of ticks */
+.manage-open { grid-column: 1 / -1; justify-self: start; min-height: 44px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; padding: 8px 20px; font-weight: 800; color: var(--ink); box-shadow: 0 3px 0 var(--button-shadow); }
+#manage .card { display: flex; flex-direction: column; max-height: 88vh; max-height: 88dvh; width: min(560px, 94vw); text-align: left; padding: 16px 20px; }
+#manage .card h2, #manage-intro { text-align: center; margin: 4px 0; }
+#manage-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding-right: 4px; touch-action: pan-y; }
+.mgroup h3 { margin: 12px 0 4px; font-size: 1rem; }
+.mrows { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; }
+.mrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 12px; cursor: pointer; }
+.mrow:hover { background: var(--new-bg); }
+.mrow input { width: 24px; height: 24px; flex: 0 0 auto; accent-color: var(--tick); margin: 0; }
+.mrow .mname { font-weight: 700; flex: 1 1 auto; }
+.mrow .mar { font-family: var(--font-arabic); font-size: 1.15rem; }
+.mall { font-weight: 800; }
+#manage-note { min-height: 1.4em; margin: 4px 0; text-align: center; font-weight: 700; color: var(--bad); }
+#btn-manage-done { align-self: center; min-height: 44px; }
+
+#win, #tutorial, #manage { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
 .card { width: min(480px, 92vw); background: var(--panel); border: 3px solid var(--sand-deep); border-radius: 20px; padding: 22px 26px; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
 .card h2 { margin: 6px 0 8px; }
 .card p { line-height: 1.5; }

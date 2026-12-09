@@ -3,9 +3,10 @@
 import { ITEMS, doorX } from "./catalogue.js";
 import { openRect, isOpen } from "./land.js";
 import { newPower, validPower } from "./power.js";
+import { DEFAULT_CHOSEN, validChosen } from "./surahs.js";
 
 export const SAVE_KEY = "lantern-game-world";
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // The buildings' footprints before 9 December evening, when they grew (save
 // version 3): width, height and the door as a share of the width.
@@ -44,7 +45,7 @@ export const START_TOWN = [
 export const TOWN_CENTRE = [7, 6];
 
 export function newWorld() {
-  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower() };
+  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN] };
   const r = openRect(0);
   for (const [kind, x, y] of START_TOWN) {
     world.items.push({ id: world.nextId++, kind, col: r.c0 + x, row: r.r0 + y });
@@ -54,7 +55,7 @@ export function newWorld() {
 
 function valid(w) {
   return (
-    w && [3, 4, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
+    w && [3, 4, 5, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
     Number.isInteger(w.landLevel) && w.landLevel >= 0 && Array.isArray(w.items) &&
     w.items.every((it) => ITEMS[it.kind] && Number.isInteger(it.col) && Number.isInteger(it.row) && Number.isInteger(it.id)) &&
     w.recited && typeof w.recited === "object" && Number.isInteger(w.nextId)
@@ -69,7 +70,7 @@ export function load(storage) {
     const w = JSON.parse(raw);
     if (!valid(w)) return newWorld();
     if (w.version === 3) grownBuildings(w);
-    return withPower(w);
+    return withSurahs(withPower(w));
   } catch {
     return newWorld();
   }
@@ -114,6 +115,18 @@ export function grownBuildings(world) {
  */
 export function withPower(world) {
   if (world.version < 5 || !validPower(world.power)) world.power = newPower();
+  world.version = Math.max(world.version, 5);
+  return world;
+}
+
+/**
+ * A town saved before the surah list could be changed (version 5), brought up
+ * to date: the eleven surahs the game had are ticked, and the new ones (juz 30,
+ * Ayat al-Kursi, the end of al-Baqarah) are not. A broken list is replaced the
+ * same way.
+ */
+export function withSurahs(world) {
+  if (world.version < 6 || !validChosen(world.surahs)) world.surahs = [...DEFAULT_CHOSEN];
   world.version = SAVE_VERSION;
   return world;
 }

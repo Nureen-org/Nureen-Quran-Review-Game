@@ -7,23 +7,23 @@ import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
-import { maxLevel } from "./logic/land.js";
+import { maxLevel, openRect, isOpen } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
 import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
 import { simple } from "./logic/translit.js";
+import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChosen, setGroup, shownEntries } from "./logic/surahs.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
-import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND } from "./copy.js";
+import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
-const SURAHS = [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114];
 // The phone layout for the stars and sound picked with ?hud=a to e (see placeHud), or null.
 const hud = (() => {
   const pick = new URLSearchParams(window.location.search).get("hud");
@@ -517,7 +517,7 @@ function resumeSurah(c) {
   current = { ...c, shotTo: c.from - 1, live: new Set() };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
-  $("recite-surah").textContent = `${c.surah}. ${quran.surahs[String(c.surah)].name_simple}`;
+  $("recite-surah").textContent = entryLabel(quran, c.surah);
   showSurah();
 }
 
@@ -552,8 +552,8 @@ function showSurahList() {
   $("recite").hidden = true;
   const list = $("surah-list");
   list.innerHTML = "";
-  for (const s of SURAHS) {
-    const info = quran.surahs[String(s)];
+  for (const { id: s, surah, first, last } of shownEntries(state.world)) {
+    const info = quran.surahs[String(surah)];
     const b = document.createElement("button");
     b.type = "button";
     const power = powerOf(s);
@@ -562,14 +562,23 @@ function showSurahList() {
     b.dataset.testid = `surah-${s}`;
     b.dataset.power = power;
     b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${power}"><span class="pow" aria-hidden="true"><i></i><i></i></span><span class="ttext"></span></span>`;
-    b.querySelector(".sname").textContent = `${s}. ${info.name_simple}`;
-    b.querySelector(".sar").textContent = info.name_arabic;
+    b.querySelector(".sname").textContent = entryLabel(quran, s);
+    // a part of al-Baqarah: the surah's name with its ayah numbers
+    b.querySelector(".sar").textContent = first ? `${info.name_arabic} ${arabicNumber(first)}${last > first ? `-${arabicNumber(last)}` : ""}` : info.name_arabic;
     b.querySelector(".ttext").textContent =
       power === "new" ? BATTLE.tagNew : power === "half" ? BATTLE.tagTired : power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : BATTLE.tagNormal;
     b.disabled = power === "spent";
     b.onclick = () => pickSurah(s);
     list.append(b);
   }
+  // Manage surahs: which surahs the list shows (Bayan, 9 December late evening)
+  const manage = document.createElement("button");
+  manage.type = "button";
+  manage.className = "manage-open";
+  manage.dataset.testid = "manage-surahs";
+  manage.textContent = MANAGE.button;
+  manage.onclick = openManage;
+  list.append(manage);
   const leave = document.createElement("button");
   leave.type = "button";
   leave.className = "link leave";
@@ -578,24 +587,101 @@ function showSurahList() {
   list.append(leave);
 }
 
+// Manage surahs: a tick for every surah the game has, in groups; the battle
+// list shows only the ticked ones. Each change is saved at once, and the last
+// ticked surah cannot be unticked.
+function openManage() {
+  $("manage-title").textContent = MANAGE.title;
+  $("manage-intro").textContent = MANAGE.intro;
+  $("btn-manage-done").textContent = MANAGE.done;
+  $("manage-note").textContent = "";
+  renderManage();
+  $("manage").hidden = false;
+  $("btn-manage-done").focus({ preventScroll: true });
+}
+
+function renderManage() {
+  const box = $("manage-list");
+  box.innerHTML = "";
+  const ticked = new Set(chosen(state.world).map(String));
+  const tick = (id, label, arabic, on, onChange, testid, disabled = false) => {
+    const row = document.createElement("label");
+    row.className = "mrow";
+    row.innerHTML = `<input type="checkbox"><span class="mname"></span><span class="mar" lang="ar"></span>`;
+    const input = row.querySelector("input");
+    input.checked = on;
+    input.disabled = disabled;
+    input.dataset.testid = testid;
+    row.querySelector(".mname").textContent = label;
+    row.querySelector(".mar").textContent = arabic;
+    input.onchange = () => onChange(input.checked);
+    return row;
+  };
+  const changed = (did) => {
+    if (did) persist();
+    else $("manage-note").textContent = MANAGE.keepOne;
+    renderManage();
+  };
+  for (const g of GROUPS) {
+    const section = document.createElement("section");
+    section.className = "mgroup";
+    const h = document.createElement("h3");
+    h.textContent = MANAGE.groups[g.key];
+    section.append(h);
+    if (g.ids.length > 2) {
+      const all = g.ids.every((id) => ticked.has(String(id)));
+      const row = tick(g.key, MANAGE.all, "", all, (on) => changed(setGroup(state.world, g.ids, on)), `manage-all-${g.key}`);
+      row.classList.add("mall");
+      row.querySelector("input").indeterminate = !all && g.ids.some((id) => ticked.has(String(id)));
+      section.append(row);
+    }
+    const rows = document.createElement("div");
+    rows.className = "mrows";
+    for (const id of g.ids) {
+      const e = entryOf(id);
+      const info = quran.surahs[String(e.surah)];
+      const on = ticked.has(String(id));
+      const arabic = e.first ? `${info.name_arabic} ${arabicNumber(e.first)}${e.last > e.first ? `-${arabicNumber(e.last)}` : ""}` : info.name_arabic;
+      rows.append(tick(id, entryLabel(quran, id), arabic, on, (v) => changed(setChosen(state.world, id, v)), `manage-${id}`, on && ticked.size === 1));
+    }
+    section.append(rows);
+    box.append(section);
+  }
+}
+
+$("btn-manage-done").onclick = () => {
+  $("manage").hidden = true;
+  // a list that now holds only spent surahs opens the oldest again (power.js)
+  refreshPower(state.world, localDay());
+  persist();
+  if (battle && !current) showSurahList();
+};
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("manage").hidden) $("btn-manage-done").click();
+});
+
 function pickSurah(s) {
   if (!canPick(state.world, s)) return;
-  const ayahs = quran.surahs[String(s)].ayahs;
+  const ayahs = entryAyahs(quran, s);
   const before = battle.darkness;
   const count = ayahs.reduce((n, a) => n + a.words.length, 0);
   startSurah(battle, state.world, s, ayahs.length, count);
   // a surah left part way gives its push back
   if (battle.darkness !== before) bus.emit("battle-hit", battle.darkness, 0);
   showDarkness();
-  // every word of the surah in reading order, numbered from its first word
+  // every word of the surah in reading order, numbered from its first word;
+  // `ayah` is the ayah's place in the entry (1, 2, ...), `num` its number in
+  // the mushaf (the same for a whole surah; 255, or 285 and 286, for a part)
   const words = [];
-  for (const a of ayahs) for (const w of a.words) words.push({ ...w, ayah: a.ayah, i: words.length });
+  ayahs.forEach((a, k) => {
+    for (const w of a.words) words.push({ ...w, ayah: k + 1, num: a.ayah, i: words.length });
+  });
   // shotTo: the last ayah Nureen has thrown light for while the child recites
   // live: ayahs thrown while she recites that the check after Stop has not counted yet
   current = { surah: s, ayahs, from: 1, words, shotTo: 0, live: new Set() };
   $("surah-pick").hidden = true;
   $("recite").hidden = false;
-  $("recite-surah").textContent = `${s}. ${quran.surahs[String(s)].name_simple}`;
+  $("recite-surah").textContent = entryLabel(quran, s);
   showSurah();
 }
 
@@ -634,7 +720,7 @@ function showSurah() {
     if (last) {
       const end = document.createElement("span");
       end.className = "ayah-end";
-      end.textContent = arabicNumber(w.ayah);
+      end.textContent = arabicNumber(w.num);
       box.append(end, " ");
     }
   }
@@ -643,10 +729,13 @@ function showSurah() {
   $("recite-status").textContent = firstTime("popup") ? BATTLE.popup : "";
 }
 
+// The mushaf number of the ayah at place `k` of the surah being recited.
+const numAt = (k) => current.ayahs[k - 1]?.ayah ?? k;
+
 function showRecordButton() {
   const n = current.ayahs.length;
-  $("recite-progress").textContent = current.from > 1 ? BATTLE.progressFrom(current.from, n) : BATTLE.progress(n);
-  $("btn-record").textContent = current.from > 1 ? BATTLE.recordFrom(current.from) : BATTLE.record;
+  $("recite-progress").textContent = current.from > 1 ? BATTLE.progressFrom(numAt(current.from), numAt(n)) : BATTLE.progress(n);
+  $("btn-record").textContent = current.from > 1 ? BATTLE.recordFrom(numAt(current.from)) : BATTLE.record;
   $("btn-record").disabled = false;
 }
 
@@ -678,7 +767,7 @@ function startFollowing() {
     if (busy) return;
     busy = true;
     try {
-      const res = await follow(recorder.tail(WINDOW_S), run.surah, next);
+      const res = await follow(recorder.tail(WINDOW_S), checkerFields(run.surah), next);
       if (recorder.recording && current === run && res.reached >= next) {
         next = res.reached + 1;
         openUpTo(res.reached);
@@ -782,7 +871,7 @@ async function onRecord() {
   const run = current;
   let result;
   try {
-    result = await checkSurah(wav, run.surah, run.from);
+    result = await checkSurah(wav, checkerFields(run.surah), numAt(run.from));
   } catch {
     $("recite-status").textContent = BATTLE.noChecker;
     // the light thrown while she recited does not count: the darkness comes back
@@ -847,7 +936,7 @@ async function onRecord() {
   const wrong = counted.length - right;
   if (!res.surahDone) {
     run.from = lastHeard + 1;
-    $("recite-status").textContent = counted.length ? BATTLE.goOn(run.from, wrong) + weakNote(weak) : BATTLE.notHeard;
+    $("recite-status").textContent = counted.length ? BATTLE.goOn(numAt(run.from), wrong) + weakNote(weak) : BATTLE.notHeard;
     // the words she has not reached are hidden again for the next go
     blankWords();
     showRecordButton();
@@ -867,7 +956,7 @@ async function onRecord() {
 }
 $("btn-record").onclick = onRecord;
 
-const weakNote = (weak) => (weak.length ? ` ${BATTLE.weak(weak)}` : "");
+const weakNote = (weak) => (weak.length ? ` ${BATTLE.weak(weak.map(numAt))}` : "");
 $("btn-other-surah").onclick = () => {
   if (!recorder.recording) showSurahList();
 };
@@ -1000,6 +1089,7 @@ window.__game = {
   darkness: DARKNESS,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
+  land: { openRect, isOpen },
   blockedCells: () => [...blockedCells(state.world)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   doorOf: (it) => doorOf(it),
