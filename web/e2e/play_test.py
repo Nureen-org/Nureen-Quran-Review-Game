@@ -605,14 +605,97 @@ def dec9_7(browser, ok):
     ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5, "7": dec9_7}
+
+def dec9_8_9_10_11(browser, ok):
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("(() => { const w = window.__game.state.world; w.stars = 400; window.__game.bus.emit('world-changed'); })()")
+    page.evaluate(FX_SPY)
+    page.evaluate("""(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push([document.getElementById('toast').textContent, performance.now()]))
+      .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true }); })()""")
+    free = "(kind) => { for (let r = 9; r < 19; r++) for (let c = 13; c < 27; c++) if (window.__game.placeProblem(kind, c, r) === null) return [c, r]; }"
+    # 9: picking an item shows no placing tip
+    page.click("[data-testid=tab-buildings]")
+    page.click("[data-testid=item-tent]")
+    page.wait_for_timeout(300)
+    ok(f"9: picking an item shows no placing tip ({page.evaluate('window.__toasts')})", not any("tap it to put it down" in t for t, _ in page.evaluate("window.__toasts")))
+    # 8: after a tent (36 stars) the hand is empty
+    spot = page.evaluate(f"({free})('tent')")
+    click_cell(page, spot[0] + 0.5, spot[1] + 0.5)
+    page.wait_for_timeout(300)
+    ok(f"8: after putting down a tent (more than 10 stars) the hand is empty ({page.evaluate('window.__game.state.tool')})",
+       page.evaluate("window.__game.state.world.items.some(i => i.kind === 'tent')") and page.evaluate("window.__game.state.tool") is None
+       and not page.evaluate("window.__game.city().ghost.visible"))
+    page.click("[data-testid=tab-props]")
+    page.click("[data-testid=item-campfire]")
+    spot = page.evaluate(f"({free})('campfire')")
+    click_cell(page, spot[0] + 0.5, spot[1] + 0.5)
+    page.wait_for_timeout(300)
+    ok(f"8: after a campfire (10 stars) the next one is still in hand ({page.evaluate('window.__game.state.tool')})", (page.evaluate("window.__game.state.tool") or {}).get("kind") == "campfire")
+    page.keyboard.press("Escape")
+    # 10: the young palm looks smaller than the other two palms, at the same price
+    page.click("[data-testid=tab-nature]")
+    palms = page.evaluate("""(() => { const s = window.__game.city(), w = window.__game.state.world, out = {};
+      for (const k of ['tree1', 'tree2', 'tree3']) { const it = w.items.find(i => i.kind === k); if (it) out[k] = s.itemSprites.get(it.id).displayHeight; }
+      const icon = k => document.querySelector(`[data-testid=item-${k}] img`).getBoundingClientRect().height;
+      return { town: out, bar: { tree1: icon('tree1'), tree2: icon('tree2'), tree3: icon('tree3') }, price: ['tree1', 'tree2', 'tree3'].map(k => window.__game.items[k].price) }; })()""")
+    t = palms["town"]
+    ok(f"10: the young palm is drawn smaller than the palm and the small palm, in the town and in the bar, at the same price ({palms})",
+       t["tree2"] < 0.85 * min(t["tree1"], t["tree3"]) and palms["bar"]["tree2"] < 0.85 * min(palms["bar"]["tree1"], palms["bar"]["tree3"]) and len(set(palms["price"])) == 1)
+    tree2 = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tree2')")
+    page.evaluate(f"window.__game.centreOnCell({tree2['col'] + 1}, {tree2['row'] + 1})")
+    page.wait_for_timeout(300)
+    page.screenshot(path=SHOTS / "dec9_10_young_palm.png")
+    # 11: the shovel sounds when picked and on each dig; then the stars sound and the line together
+    n0 = len(page.evaluate("window.__fxLog"))
+    page.click("[data-testid=shovel]")
+    page.wait_for_timeout(200)
+    picked = [f[0] for f in page.evaluate("window.__fxLog")[n0:]]
+    ok(f"11: picking the shovel plays the shovel sound ({picked})", picked == ["shovel"])
+    toasts_before = len(page.evaluate("window.__toasts"))
+    ok("9: the shovel's explanation shows the first time", any(t.startswith("Shovel:") for t, _ in page.evaluate("window.__toasts")))
+    rock = page.evaluate("window.__game.state.world.items.find(i => i.kind.startsWith('rock'))")
+    n1 = len(page.evaluate("window.__fxLog"))
+    click_cell(page, rock["col"], rock["row"])
+    page.wait_for_timeout(1200)
+    log = page.evaluate("window.__fxLog")[n1:]
+    shown = [x for x in page.evaluate("window.__toasts")[toasts_before:] if x[0].startswith("You gained")]
+    names = [f[0] for f in log]
+    gap = log[1][1] - log[0][1] if len(log) >= 2 else None
+    same = abs(shown[0][1] - log[1][1]) if shown and len(log) >= 2 else None
+    ok(f"11: a dig plays the shovel, then the stars sound {gap and round(gap)} ms later", names == ["shovel", "cash"] and gap and 300 <= gap <= 900)
+    ok(f"11: the line saying how many stars she gained comes at the same moment as the stars sound ({shown and shown[0][0]}, {same} ms apart)", shown and same is not None and same < 17)
+    page.screenshot(path=SHOTS / "dec9_11_shovel_stars.png")
+    page.keyboard.press("Escape")
+    page.click("[data-testid=shovel]")
+    page.wait_for_timeout(300)
+    ok("9: picking the shovel a second time shows no explanation", sum(1 for t, _ in page.evaluate("window.__toasts") if t.startswith("Shovel:")) == 1)
+    page.keyboard.press("Escape")
+    # 9: the battle's explanation lines only the first time
+    start_battle(page)
+    page.click("[data-testid=surah-112]")
+    first = page.inner_text("#recite-status")
+    page.click("#btn-other-surah")
+    page.click("[data-testid=surah-113]")
+    second = page.inner_text("#recite-status")
+    ok(f"9: the battle's explanation shows the first time only ({first!r} then {second!r})", first.startswith("The words are hidden") and second == "")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(800)
+    ok(f"9: the explanations seen stay seen after a reload ({page.evaluate('localStorage.getItem(\"lantern-game-seen\")')})",
+       set(json.loads(page.evaluate("localStorage.getItem('lantern-game-seen')"))) >= {"shovel", "popup"})
+    ok(f"8-11: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5, "7": dec9_7, "8": dec9_8_9_10_11}
 
 
 def dec9_run(browser, ok):
     """Bayan's points of 9 December, 13:50, one check or more for each. DEC9_ONLY=4,6 runs some."""
     only = os.environ.get("DEC9_ONLY")
     for k, run in DEC9.items():
-        if not only or k.rstrip("b") in only.split(","):
+        if not only or k.rstrip("b") in only.split(",") or (k == "8" and set(only.split(",")) & {"9", "10", "11"}):
             run(browser, ok)
 
 

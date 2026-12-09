@@ -93,6 +93,7 @@ function showStars() {
 
 // ---------- build bar ----------
 let tab = "buildings";
+const CARRY_ON_STARS = 10;
 
 function setTool(tool) {
   state.tool = tool;
@@ -178,6 +179,10 @@ bus.on("cell-clicked", (c, r) => {
     sound.effect("coin", 0.7);
     remember(history, { type: "place", id: res.item.id });
     persist();
+    // after something dearer than CARRY_ON_STARS the hand is empty, so a second
+    // one is not waiting to be put down by mistake (Bayan, 9 December); a path,
+    // a rock or a palm stays in hand for the next one
+    if (ITEMS[tool.kind].price > CARRY_ON_STARS) setTool(null);
   } else if (tool.type === "move") {
     const res = moveItem(state.world, tool.id, c, r);
     if (!res.ok) {
