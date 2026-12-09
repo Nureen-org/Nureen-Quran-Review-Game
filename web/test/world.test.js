@@ -133,3 +133,43 @@ test("transliteration letters become plain letters", () => {
   assert.equal(simple("yuḍallilu"), "yudallilu");
   assert.equal(simple(""), "");
 });
+
+test("a town saved before the buildings grew still loads: each building keeps its bottom row and its door's place", async () => {
+  const { doorOf } = await import("../src/logic/wander.js");
+  const { openRect } = await import("../src/logic/land.js");
+  const s = memory();
+  const o = openRect(1);
+  const w = { ...newWorld(), version: 3, landLevel: 1, stars: 77 };
+  // the old footprints: house1 3x3 with its door at 0.64, tent 2x2 at 0.5, house3 3x2 at 0.43
+  const old = [["house1", o.c0 + 8, o.r0 + 6, 3, 3, 0.64], ["tent", o.c0 + 13, o.r0 + 7, 2, 2, 0.5], ["house3", o.c0 + 2, o.r0 + 12, 3, 2, 0.43]];
+  for (const [kind, col, row] of old) w.items.push({ id: w.nextId++, kind, col, row });
+  s.setItem(SAVE_KEY, JSON.stringify(w));
+  const back = load(s);
+  assert.equal(back.version, 4);
+  assert.equal(back.stars, 77);
+  assert.equal(back.items.length, w.items.length);
+  for (const [kind, col, row, ow, oh, door] of old) {
+    const it = back.items.find((x) => x.kind === kind);
+    const def = ITEMS[kind];
+    assert.equal(it.row + def.h, row + oh, `${kind} keeps its bottom row`);
+    assert.ok(Math.abs(doorOf(it).spot[0] - (col + door * ow)) <= 0.5, `${kind} keeps its door's place`);
+    for (const [c, r] of cellsOf(kind, it.col, it.row)) assert.ok(isOpen(1, c, r), `${kind} stands on open land`);
+  }
+});
+
+test("a grown building that would hang over the darkness slides back onto open land", () => {
+  const s = memory();
+  const w = { ...newWorld(), version: 3, items: [], nextId: 1 };
+  w.items.push({ id: 1, kind: "house1", col: 12, row: 8 });
+  s.setItem(SAVE_KEY, JSON.stringify(w));
+  const it = load(s).items[0];
+  for (const [c, r] of cellsOf("house1", it.col, it.row)) assert.ok(isOpen(0, c, r), `${c},${r}`);
+});
+
+test("the big house is the biggest building, twice its old size, and the tent is as it was", () => {
+  const b = Object.entries(ITEMS).filter(([, d]) => d.tab === "buildings");
+  const area = (d) => d.w * d.h;
+  for (const [k, d] of b) if (k !== "house1") assert.ok(area(d) < area(ITEMS.house1) && d.w <= ITEMS.house1.w, k);
+  assert.equal(ITEMS.house1.w, 6);
+  assert.deepEqual([ITEMS.tent.w, ITEMS.tent.h], [2, 2]);
+});

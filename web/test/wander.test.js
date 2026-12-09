@@ -157,7 +157,7 @@ test("buildings block walking along their bottom row only; each has a door on it
   const { buildingCells, blockedCells, doorOf } = await import("../src/logic/wander.js");
   const w = newWorld();
   const o = openRect(0);
-  const house = { id: 999, kind: "house1", col: o.c0 + 10, row: o.r0 + 7 };
+  const house = { id: 999, kind: "castle_square", col: o.c0 + 10, row: o.r0 + 7 };
   w.items.push(house);
   const cells = buildingCells(w);
   assert.equal(cells.size, 9);

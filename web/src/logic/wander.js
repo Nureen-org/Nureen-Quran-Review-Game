@@ -3,7 +3,7 @@
 // never across them, and she prefers a path when there is one. Pure functions over the
 // world object; positions are cells [col, row], or world points in cell units.
 
-import { ITEMS, baseRows } from "./catalogue.js";
+import { ITEMS, baseRows, doorX } from "./catalogue.js";
 import { isOpen, openCells } from "./land.js";
 
 const key = (c, r) => `${c},${r}`;
@@ -282,7 +282,7 @@ export function blockedCells(world) {
 export function doorOf(item) {
   const def = ITEMS[item.kind];
   if (!def || def.door === undefined) return null;
-  const x = item.col + def.door * def.w;
+  const x = item.col + doorX(def);
   const c = Math.min(item.col + def.w - 1, Math.floor(x));
   const r = item.row + def.h - 1;
   return { door: [c, r], front: [c, r + 1], spot: [x, item.row + def.h] };

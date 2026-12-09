@@ -4,19 +4,25 @@
 // Two items may share a sprite at different sizes. scale draws the picture
 // smaller than its footprint (the young palm, Bayan, 9 December).
 // water marks pools: lanterns walk round them and they are drawn at ground level.
-// door is where a building's door is, as a share of its width from the left; a
-// lantern goes in and out there, on the building's front row of cells.
+// door is where a building's door is, as a share of its picture's width from
+// the left; a lantern goes in and out there, on the building's front row of cells.
 
 export const TABS = ["buildings", "nature", "props"];
 
 export const ITEMS = {
-  // Buildings: the dearest tab
-  tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5 },
-  house3: { tab: "buildings", name: "Low house", price: 60, w: 3, h: 2, sprite: "house3", door: 0.43 },
-  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 3, h: 3, sprite: "house2", door: 0.77 },
-  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 2, h: 2, sprite: "castle_square", door: 0.51 },
-  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 2, h: 2, sprite: "castle_round", door: 0.51 },
-  house1: { tab: "buildings", name: "Big house", price: 100, w: 3, h: 3, sprite: "house1", door: 0.64 },
+  // Buildings: the dearest tab. Sizes (Bayan, 9 December evening): the tent as
+  // it was, the big house twice its old size and the biggest, the others in
+  // between, sized so their doors are all about as tall as the big house's.
+  // doorBox is the door leaf in the picture, as shares of its width and
+  // height [left, top, right, bottom]; door is where a lantern goes in on the
+  // front row, as a share of the picture's width (for the house with stairs,
+  // the foot of the stairs).
+  tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5, doorBox: [0.442, 0.607, 0.558, 0.921] },
+  house3: { tab: "buildings", name: "Low house", price: 60, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958] },
+  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639] },
+  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943] },
+  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorBox: [0.403, 0.66, 0.594, 0.823] },
+  house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907] },
 
   // Nature
   rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4" },
@@ -57,6 +63,20 @@ export const ITEMS = {
  */
 export function baseRows(def) {
   return def.flat || def.water ? def.h : 1;
+}
+
+// A standing thing's picture is drawn this share of its footprint's width wide,
+// centred on it and standing on its bottom edge, times its own scale.
+export const PICTURE_SHARE = 0.95;
+
+/** How wide an item's picture is drawn, in cells. */
+export function pictureWidth(def) {
+  return def.w * PICTURE_SHARE * (def.scale ?? 1);
+}
+
+/** Where along a building's footprint its door is, in cells from its left edge. */
+export function doorX(def) {
+  return def.w / 2 + (def.door - 0.5) * pictureWidth(def);
 }
 
 export function itemsInTab(tab) {

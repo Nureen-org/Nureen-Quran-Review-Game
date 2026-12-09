@@ -38,7 +38,7 @@ test("placing takes the price and snaps the item to its cells", () => {
 
 test("items cannot overlap at their bases; above the base they may (Bayan, 9 December)", () => {
   const w = empty();
-  place(w, "house1", r0.c0, r0.r0);
+  place(w, "castle_square", r0.c0, r0.r0);
   // the house stands on its bottom row, r0 + 2
   assert.equal(placeProblem(w, "tent", r0.c0 + 2, r0.r0 + 1), "taken");
   assert.equal(placeProblem(w, "rock1", r0.c0 + 1, r0.r0 + 2), "taken");
@@ -66,9 +66,9 @@ test("a palm's top may lean over a pool, but not its trunk; a pool takes its who
 test("a tap on overlapping items finds the one standing on the cell, else the frontmost picture", async () => {
   const { baseCells } = await import("../src/logic/grid.js");
   const w = empty();
-  const house = place(w, "house1", r0.c0, r0.r0).item;
+  const house = place(w, "castle_square", r0.c0, r0.r0).item;
   const rock = place(w, "rock1", r0.c0 + 1, r0.r0 + 1).item;
-  assert.deepEqual(baseCells("house1", r0.c0, r0.r0).map(([, r]) => r), [r0.r0 + 2, r0.r0 + 2, r0.r0 + 2]);
+  assert.deepEqual(baseCells("castle_square", r0.c0, r0.r0).map(([, r]) => r), [r0.r0 + 2, r0.r0 + 2, r0.r0 + 2]);
   assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 1).id, rock.id);
   assert.equal(itemAt(w, r0.c0, r0.r0 + 1).id, house.id);
   assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 2).id, house.id);

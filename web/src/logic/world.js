@@ -1,10 +1,21 @@
 // A new world, and saving it in the browser.
 
-import { ITEMS } from "./catalogue.js";
-import { openRect } from "./land.js";
+import { ITEMS, doorX } from "./catalogue.js";
+import { openRect, isOpen } from "./land.js";
 
 export const SAVE_KEY = "lantern-game-world";
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
+
+// The buildings' footprints before 9 December evening, when they grew (save
+// version 3): width, height and the door as a share of the width.
+const OLD_BUILDINGS = {
+  tent: [2, 2, 0.5],
+  house3: [3, 2, 0.43],
+  house2: [3, 3, 0.77],
+  castle_square: [2, 2, 0.51],
+  castle_round: [2, 2, 0.51],
+  house1: [3, 3, 0.64],
+};
 
 // The starting land, placed by hand, all of it nature: a big oasis and a small
 // pond side by side with palms crowded round them, a third pool off to the north
@@ -42,7 +53,7 @@ export function newWorld() {
 
 function valid(w) {
   return (
-    w && w.version === SAVE_VERSION && Number.isFinite(w.stars) && w.stars >= 0 &&
+    w && (w.version === SAVE_VERSION || w.version === 3) && Number.isFinite(w.stars) && w.stars >= 0 &&
     Number.isInteger(w.landLevel) && w.landLevel >= 0 && Array.isArray(w.items) &&
     w.items.every((it) => ITEMS[it.kind] && Number.isInteger(it.col) && Number.isInteger(it.row) && Number.isInteger(it.id)) &&
     w.recited && typeof w.recited === "object" && Number.isInteger(w.nextId)
@@ -55,10 +66,43 @@ export function load(storage) {
     const raw = storage.getItem(SAVE_KEY);
     if (!raw) return newWorld();
     const w = JSON.parse(raw);
-    return valid(w) ? w : newWorld();
+    if (!valid(w)) return newWorld();
+    return w.version === 3 ? grownBuildings(w) : w;
   } catch {
     return newWorld();
   }
+}
+
+/**
+ * A town saved before the buildings grew (version 3), brought up to date. Each
+ * building keeps its bottom row and its door where they were, and grows up
+ * and to the sides from there; if that would hang over the darkness it moves
+ * to the nearest spot on open land, at most four cells away, down before up. A building that now
+ * overlaps its neighbours stays where it is: they keep their places too, and
+ * lanterns walk round the bases of both.
+ */
+export function grownBuildings(world) {
+  for (const it of world.items) {
+    const old = OLD_BUILDINGS[it.kind];
+    if (!old) continue;
+    const def = ITEMS[it.kind];
+    const [ow, oh, odoor] = old;
+    const col = Math.round(it.col + odoor * ow - doorX(def));
+    const row = it.row + oh - def.h;
+    const fits = (c, r) => {
+      for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) if (!isOpen(world.landLevel, c + dc, r + dr)) return false;
+      return true;
+    };
+    const tries = [];
+    for (let a = -4; a <= 4; a++) for (let b = -2; b <= 4; b++) tries.push([a, b]);
+    // the nearest spot first, and down onto the land before up
+    tries.sort((p, q) => Math.abs(p[0]) + Math.abs(p[1]) - Math.abs(q[0]) - Math.abs(q[1]) || q[1] - p[1]);
+    const [dc, dr] = tries.find(([a, b]) => fits(col + a, row + b)) ?? [0, 0];
+    it.col = col + dc;
+    it.row = row + dr;
+  }
+  world.version = SAVE_VERSION;
+  return world;
 }
 
 export function save(storage, world) {

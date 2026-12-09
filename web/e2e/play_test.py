@@ -922,7 +922,83 @@ def eve9_8(browser, ok):
     ok(f"8: the numbers are in one place, logic/darkness.js ({numbers})", numbers and numbers["STRAY_MIN_S"] + numbers["STRAY_MAX_S"] == 600 and 0 < numbers["PATH_PULL"] <= 0.2)
 
 
-EVE9 = {"1": eve9_1, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+ROW_OF_BUILDINGS = ["tent", "castle_square", "castle_round", "house3", "house2", "house1"]
+
+
+def load_world(page, world):
+    """Save a world in the browser and reload the game with it."""
+    page.evaluate(f"localStorage.setItem('lantern-game-world', JSON.stringify({json.dumps(world)}))")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+
+
+def big_land(items, version=4):
+    """A world with the land grown as far as it goes and only the given items: [kind, col, row]."""
+    return {"version": version, "stars": 900, "landLevel": 5, "items": [{"id": i + 1, "kind": k, "col": c, "row": r} for i, (k, c, r) in enumerate(items)],
+            "recited": {}, "nextId": len(items) + 1, "tutorialDone": True}
+
+
+SIZES = """(() => { const s = window.__game.city(), g = window.__game, out = {};
+  for (const it of g.state.world.items) { const spr = s.itemSprites.get(it.id), d = g.items[it.kind]; if (!d.doorBox) continue;
+    out[it.kind] = { w: spr.displayWidth, h: spr.displayHeight, door: (d.doorBox[3] - d.doorBox[1]) * spr.displayHeight, cells: [d.w, d.h] }; }
+  out.nureen = s.lanterns[0].bodyH * s.lanterns[0].scaleY; return out; })()"""
+
+
+def eve9_3(browser, ok):
+    # 3: the tent as it was, the big house twice its old size and the biggest, the others in between with doors about alike
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    row, col, items = 19, 6, []
+    for k in ROW_OF_BUILDINGS:
+        w = page.evaluate(f"window.__game.items['{k}'].w")
+        h = page.evaluate(f"window.__game.items['{k}'].h")
+        items.append([k, col, row - h])
+        col += w + 1
+    load_world(page, big_land(items))
+    page.evaluate("window.__game.city().calm = true")
+    z = page.evaluate(SIZES)
+    n = z.pop("nureen")
+    area = {k: v["w"] * v["h"] for k, v in z.items()}
+    others = [k for k in z if k != "house1"]
+    ok(f"3: the big house is the biggest building, widest, tallest and largest ({ {k: [round(v['w']), round(v['h'])] for k, v in z.items()} })",
+       all(z["house1"]["w"] >= z[k]["w"] and z["house1"]["h"] > z[k]["h"] and area["house1"] > area[k] for k in others))
+    ok(f"3: the big house is twice its old size (6 cells wide, was 3; drawn {z['house1']['w'] / 64:.2f} cells wide)", z["house1"]["cells"][0] == 6 and abs(z["house1"]["w"] / 64 - 2 * 3 * 0.95) < 0.05)
+    ok(f"3: the tent is as it was, 2 by 2 cells and clearly the smallest ({z['tent']})", z["tent"]["cells"] == [2, 2] and all(area["tent"] * 2 < area[k] for k in others if k != "tent"))
+    doors = {k: round(v["door"] / n, 2) for k, v in z.items()}
+    big = z["house1"]["door"]
+    ok(f"3: every building's door is about as tall as the big house's, between half and all of Nureen's height (door / Nureen: {doors}, Nureen {n:.0f} px)",
+       all(0.45 <= d <= 1.1 for d in doors.values()) and all(abs(v["door"] - big) <= 0.2 * big for k, v in z.items()))
+    page.evaluate("(() => { const s = window.__game.city(); s.zoomAt(0.01, 0, 0); s.centreInView(21 * 64, 15 * 64); })()")
+    page.evaluate("""(() => { const s = window.__game.city(); s.lanterns.forEach((l, i) => { s.stopWalk(l); l.setPosition((8.5 + i * 0.6) * 64, 19.6 * 64); l.setDepth(10 + l.y); }); })()""")
+    page.wait_for_timeout(400)
+    page.screenshot(path=SHOTS / "eve9_03_buildings_in_a_row_desktop.png")
+    ok(f"3: no page errors {errors}", not errors)
+    ctx.close()
+    # an old save (version 3) with buildings at their old sizes still loads, the buildings grown on their old bottom row
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    old = big_land([["house1", 8, 8], ["tent", 11, 9], ["house2", 14, 12], ["house3", 7, 16], ["castle_round", 18, 7], ["rock1", 9, 10]], version=3)
+    load_world(page, old)
+    w = page.evaluate("window.__game.state.world")
+    rows = {i["kind"]: i["row"] + page.evaluate(f"window.__game.items['{i['kind']}'].h") for i in w["items"]}
+    want = {"house1": 11, "tent": 11, "house2": 15, "house3": 18, "castle_round": 9}
+    ok(f"3: a town saved before the buildings grew loads with every item, each building on its old bottom row ({rows})",
+       w["version"] == 4 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
+    page.evaluate("(() => { const s = window.__game.city(); s.centreInView(12 * 64, 11 * 64); })()")
+    page.wait_for_timeout(2500)
+    page.screenshot(path=SHOTS / "eve9_03_old_save_grown.png")
+    ok(f"3: old save part, no page errors {errors}", not errors and page.evaluate("window.__game.city().lanterns.every(l => l.active)"))
+    ctx.close()
+    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
+    load_world(page, big_land(items))
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("(() => { const s = window.__game.city(); s.zoomAt(0.01, 0, 0); s.centreInView(21 * 64, 15 * 64); })()")
+    page.wait_for_timeout(400)
+    page.screenshot(path=SHOTS / "eve9_03_buildings_in_a_row_phone.png")
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):
