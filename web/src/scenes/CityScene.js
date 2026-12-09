@@ -441,6 +441,7 @@ export class CityScene extends Phaser.Scene {
     const px = 130; // path tile size, see scripts/prepare_assets.py
     const scale = (CELL + 1) / px; // a pixel of overlap, so no hairline shows between tiles
     const quarter = { ne: [px / 2, 0], se: [px / 2, px / 2], sw: [0, px / 2], nw: [0, 0] };
+    const fronts = new Set(state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => `${d.front[0]},${d.front[1]}`));
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -449,7 +450,12 @@ export class CityScene extends Phaser.Scene {
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setDisplaySize(CELL, CELL));
         continue;
       }
-      const { sides, corners } = pathLook(paths, it.col, it.row);
+      const look = pathLook(paths, it.col, it.row);
+      // a path laid up to a door runs on under it, so it meets the door instead of ending short of it
+      const sides = fronts.has(`${it.col},${it.row}`) ? `1${look.sides.slice(1)}` : look.sides;
+      const corners = look.corners;
+      // and up to the wall itself, which stands a little above the bottom of its cell in the picture
+      if (sides !== look.sides) this.pathLayer.add(this.add.image(x, y - 0.4 * CELL, `path_${sides}`).setOrigin(0).setScale(scale));
       this.pathLayer.add(this.add.image(x, y, `path_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
         const [qx, qy] = quarter[k];
