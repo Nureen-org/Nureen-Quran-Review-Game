@@ -38,7 +38,8 @@ button { font: inherit; cursor: pointer; }
 #inventory .tabs { display: flex; gap: 4px; }
 #inventory .tabs button { border: 0; background: transparent; min-height: 40px; padding: 4px 14px; border-radius: 8px; font-weight: 700; color: #7a5a35; }
 #inventory .tabs button[aria-selected="true"] { background: var(--sand); color: var(--ink); }
-.bar-tools { flex: 0 0 auto; display: grid; grid-template-rows: auto 1fr; gap: 6px; width: 92px; }
+.bar-tools { flex: 0 0 auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 6px; width: 112px; }
+.bar-tools #stars { grid-column: 1 / -1; }
 .bar-buttons { flex: 0 0 auto; display: grid; grid-auto-rows: 1fr; gap: 6px; width: 136px; }
 .bar-buttons button { min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; padding: 4px 8px; font-weight: 700; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #btn-battle { background: #3a2550; color: #fff3d6; border-color: #120b1c; }
@@ -46,7 +47,7 @@ button { font: inherit; cursor: pointer; }
 /* In a battle the bar keeps only the stars, How to play and Sound, in the same bottom-right place. */
 body.battle-mode #bar { left: auto; }
 body.battle-mode .town-only { display: none !important; }
-body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; }
+body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; width: 92px; }
 #inventory .items { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .item { flex: 0 0 auto; width: 92px; height: 96px; display: grid; grid-template-rows: 52px auto auto; justify-items: center; align-items: center; background: #fffaf0; border: 2px solid #ead2a2; border-radius: 12px; padding: 4px; }
 .item > img { max-width: 64px; max-height: 50px; }
@@ -55,7 +56,10 @@ body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; }
 .item .price img { width: 16px; height: 16px; }
 .item.dear { opacity: 0.55; }
 .item.selected, #btn-shovel.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
-#btn-shovel { width: 92px; min-height: 40px; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
+#btn-shovel, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
+#btn-undo { align-content: center; gap: 1px; font-size: 0.7rem; font-weight: 800; color: var(--ink); }
+#btn-undo svg { width: 22px; height: 22px; }
+#btn-undo:disabled { opacity: 0.45; cursor: default; }
 .shovel-icon { width: 40px; height: 40px; }
 /* While the shovel is in use the pointer over the world is a shovel; its hotspot is the blade tip. */
 body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/shovel.svg") 3 29, crosshair; }

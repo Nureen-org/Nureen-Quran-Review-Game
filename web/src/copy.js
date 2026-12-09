@@ -43,6 +43,10 @@ export const MSG = {
   shovelOn: "Shovel: click a thing to take it away. Press Esc to stop.",
   placeOn: (name) => `Move the ${name.toLowerCase()} where you want it, then tap to put it down. Press Esc to stop.`,
   moveOn: (name) => `Move the ${name.toLowerCase()} to a new spot, then tap to put it down. Press Esc to leave it where it was.`,
+  undone: "Undone.",
+  undoTaken: "That cannot be undone now: something is in the way.",
+  undoStars: "Not enough stars to undo that dig.",
+  undoGone: "That cannot be undone now.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
 };

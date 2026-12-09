@@ -8,6 +8,7 @@ import { bus, state, persist, layout } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
+import { newHistory, remember, undo } from "./logic/undo.js";
 import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
 import { scatterNewLand } from "./logic/scatter.js";
@@ -158,6 +159,7 @@ bus.on("cell-clicked", (c, r) => {
       return;
     }
     sound.effect("coin", 0.7);
+    remember(history, { type: "place", id: res.item.id });
     persist();
   } else if (tool.type === "move") {
     const res = moveItem(state.world, tool.id, c, r);
@@ -166,6 +168,7 @@ bus.on("cell-clicked", (c, r) => {
       return;
     }
     sound.effect("coin", 0.4);
+    remember(history, { type: "move", id: tool.id, from: res.from, to: [c, r] });
     setTool(null);
     persist();
   } else if (tool.type === "shovel") {
@@ -173,7 +176,34 @@ bus.on("cell-clicked", (c, r) => {
     if (!res.ok) return toast("nothingToDig");
     if (res.refund > 0) sound.effect("cash", 0.6);
     toast(MSG.refund(res.refund));
+    remember(history, { type: "dig", item: { ...res.item }, refund: res.refund });
     persist();
+  }
+});
+
+// Undo takes back the last place, move or dig, up to UNDO_DEPTH steps. The
+// steps live in memory only; each undo saves the world like any other change.
+const history = newHistory();
+function showUndo() {
+  $("btn-undo").disabled = history.length === 0;
+}
+$("btn-undo").onclick = () => {
+  if (state.mode !== "city") return;
+  if (state.tool) setTool(null);
+  const res = undo(history, state.world);
+  if (res.ok) {
+    sound.effect("coin", 0.4);
+    toast("undone");
+    persist();
+  } else if (res.problem !== "empty") {
+    toast({ taken: "undoTaken", dark: "undoTaken", stars: "undoStars" }[res.problem] ?? "undoGone");
+  }
+  showUndo();
+};
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && state.mode === "city") {
+    e.preventDefault();
+    $("btn-undo").click();
   }
 });
 
@@ -186,6 +216,7 @@ bus.on("item-picked", (id) => {
 
 bus.on("world-changed", () => {
   showStars();
+  showUndo();
   renderInventory();
 });
 bus.on("dark-mix", (mix) => sound.city(mix));

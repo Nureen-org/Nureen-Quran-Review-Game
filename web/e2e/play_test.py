@@ -61,7 +61,7 @@ def scroll(page):
 BAR_CHECK = """() => {
   const box = s => document.querySelector(s).getBoundingClientRect();
   const bar = box('#bar');
-  const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=stars]',
+  const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]', '[data-testid=stars]',
     '[data-testid=initiate-battle]', '[data-testid=help]', '[data-testid=sound]'];
   return controls.map(s => { const b = box(s); return { s, inBar: b.top >= bar.top - 0.5 && b.bottom <= bar.bottom + 0.5 && b.left >= bar.left && b.right <= bar.right,
     big: b.width >= 40 && b.height >= 40 }; });
@@ -539,6 +539,29 @@ def main() -> int:
         ok("the pointer stays a shovel while digging", "shovel" in page.evaluate(cursor))
         page.keyboard.press("Escape")
         ok(f"Esc puts the shovel away and the pointer back ({page.evaluate(cursor)})", "shovel" not in page.evaluate(cursor))
+        # undo: the dig, then the path, then the tent; the save follows each step
+        saved_world = "JSON.parse(localStorage.getItem('lantern-game-world'))"
+        live_world = "JSON.parse(JSON.stringify(window.__game.state.world))"
+        page.click("[data-testid=undo]")
+        page.wait_for_timeout(200)
+        back = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {rock['id']})")
+        ok(f"Undo brings the dug rock back, same id and place, and takes its refund back ({back})",
+           back and back["col"] == rock["col"] and back["row"] == rock["row"] and stars(page) == before
+           and page.evaluate(saved_world) == page.evaluate(live_world))
+        page.screenshot(path=SHOTS / "04_undo.png")
+        page.click("[data-testid=undo]")
+        page.wait_for_timeout(200)
+        ok("a second Undo takes back the last path, with its star", stars(page) == before + 1
+           and not page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'path' && i.col === {end[0]} && i.row === {end[1]})"))
+        page.click("[data-testid=undo]")
+        page.click("[data-testid=undo]")
+        page.wait_for_timeout(200)
+        ok(f"two more take back the first path and the tent, full price ({stars(page)})", stars(page) == before + 2 + 35
+           and not page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
+           and page.evaluate(saved_world) == page.evaluate(live_world))
+        ok("Undo is greyed out once every step is taken back", page.is_disabled("[data-testid=undo]"))
+        page.keyboard.press("Control+z")
+        ok("nothing changes on another undo", stars(page) == before + 2 + 35)
         # a capture takes the shovel away, and its pointer with it
         page.click("[data-testid=shovel]")
         ok("shovel picked again", "shovel" in page.evaluate(cursor))
@@ -695,6 +718,10 @@ def touch_run(browser, ok):
     page.wait_for_timeout(150)
     still = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
     ok("touch: picked up and let go with Esc, it stays where it was", [still["col"], still["row"]] == spot and page.evaluate("window.__game.state.tool") is None)
+    page.tap("[data-testid=undo]")
+    page.wait_for_timeout(200)
+    back = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
+    ok(f"touch: Undo puts the moved tent back where it was ({back})", [back["col"], back["row"]] == target)
     ok(f"touch: no page errors {errors}", not errors)
     ctx.close()
 
