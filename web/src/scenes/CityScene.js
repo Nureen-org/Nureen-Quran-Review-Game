@@ -902,10 +902,11 @@ export class CityScene extends Phaser.Scene {
       this.warning = true;
       if (chosen && !chosen.captured) this.stopWalk(chosen);
       bus.emit("capture-warning");
-      this.time.delayedCall(CAPTURE_WARN_MS, () => {
+      // real time, as the child counts it (the game clock evens out slow frames)
+      setTimeout(() => {
         this.warning = false;
-        this.startCapture(chosen, true);
-      });
+        if (this.sys.isActive() || this.sys.isSleeping()) this.startCapture(chosen, true);
+      }, CAPTURE_WARN_MS);
       return;
     }
     if (this.captive) {
