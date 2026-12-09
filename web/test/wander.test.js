@@ -152,3 +152,29 @@ test("distance to the darkness: zero on a dark cell, small beside the edge, capp
   assert.equal(safeFromDark(0, c, o.r0), false);
   assert.equal(safeFromDark(0, Math.floor((o.c0 + o.c1) / 2), Math.floor((o.r0 + o.r1) / 2)), true);
 });
+
+test("buildings block walking; each has a door on its front row with a cell in front", async () => {
+  const { buildingCells, blockedCells, doorOf } = await import("../src/logic/wander.js");
+  const w = newWorld();
+  const o = openRect(0);
+  const house = { id: 999, kind: "house1", col: o.c0 + 10, row: o.r0 + 7 };
+  w.items.push(house);
+  const cells = buildingCells(w);
+  assert.equal(cells.size, 9);
+  assert.ok(blockedCells(w).has(key(house.col + 1, house.row + 1)));
+  const d = doorOf(house);
+  assert.deepEqual(d.door, [house.col + 1, house.row + 2]);
+  assert.deepEqual(d.front, [house.col + 1, house.row + 3]);
+  assert.ok(!cells.has(key(...d.front)));
+  for (const kind of Object.keys(ITEMS)) {
+    const def = ITEMS[kind];
+    if (def.tab !== "buildings") assert.equal(doorOf({ kind, col: 0, row: 0 }), null, kind);
+    else {
+      const dd = doorOf({ kind, col: 0, row: 0 });
+      assert.ok(dd.door[0] >= 0 && dd.door[0] < def.w && dd.door[1] === def.h - 1, kind);
+    }
+  }
+  // a lantern can walk from the open sand to the front of the door, but not into the house
+  const path = findPath(w, [o.c0 + 5, o.r0 + 11], d.front, blockedCells(w));
+  assert.ok(path && path.every(([c, r]) => !cells.has(key(c, r))));
+});

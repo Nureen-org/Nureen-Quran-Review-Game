@@ -134,3 +134,33 @@ export function unsafeCells(level, gap = 1) {
   for (const [c, r] of openCells(level)) if (!safeFromDark(level, c, r, gap)) out.add(key(c, r));
   return out;
 }
+
+/** Every cell under a building, as "col,row" keys: lanterns walk round buildings, never through a wall. */
+export function buildingCells(world) {
+  const out = new Set();
+  for (const it of world.items) {
+    const def = ITEMS[it.kind];
+    if (!def || def.door === undefined) continue;
+    for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) out.add(key(it.col + dc, it.row + dr));
+  }
+  return out;
+}
+
+/** Cells a lantern may not stand on: water and buildings. */
+export function blockedCells(world) {
+  return new Set([...waterCells(world), ...buildingCells(world)]);
+}
+
+/**
+ * A building's door: the cell of its front row the door is in, the cell in
+ * front of it where a lantern waits to go in, and the door's spot in cell units
+ * (on the front edge of the building). Null for anything without a door.
+ */
+export function doorOf(item) {
+  const def = ITEMS[item.kind];
+  if (!def || def.door === undefined) return null;
+  const x = item.col + def.door * def.w;
+  const c = Math.min(item.col + def.w - 1, Math.floor(x));
+  const r = item.row + def.h - 1;
+  return { door: [c, r], front: [c, r + 1], spot: [x, item.row + def.h] };
+}

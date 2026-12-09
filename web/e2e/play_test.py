@@ -111,6 +111,31 @@ WATER_WATCH = """() => {
   });
 }"""
 
+# Watches every lantern on every frame for item 9: a frame with her feet in a
+# building's cells other than its door cell counts as bad; frames in a door cell
+# are counted.
+WALL_WATCH = """() => {
+  const scene = window.__game.city();
+  const w = window.__walls = { bad: [], door: 0 };
+  const doors = { tent: 0.5, house3: 0.43, house2: 0.77, castle_square: 0.51, castle_round: 0.51, house1: 0.64 };
+  const size = { tent: [2, 2], house3: [3, 2], house2: [3, 3], castle_square: [2, 2], castle_round: [2, 2], house1: [3, 3] };
+  scene.events.on('postupdate', () => {
+    const walls = new Map();
+    for (const it of window.__game.state.world.items) {
+      if (!(it.kind in doors)) continue;
+      const [bw, bh] = size[it.kind], dc = Math.min(it.col + bw - 1, Math.floor(it.col + doors[it.kind] * bw));
+      for (let c = 0; c < bw; c++) for (let r = 0; r < bh; r++)
+        walls.set((it.col + c) + ',' + (it.row + r), it.col + c === dc && r === bh - 1 ? 'door' : 'wall');
+    }
+    scene.lanterns.forEach((l, i) => {
+      if (!l.visible || l.alpha === 0 || l.captured) return;
+      const k = walls.get(Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64));
+      if (k === 'door') w.door++;
+      else if (k === 'wall' && w.bad.length < 10) w.bad.push(i + '@' + Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64));
+    });
+  });
+}"""
+
 WATER_REPORT = "(() => { const w = window.__wet; return { frames: w.frames, wet: w.wet, cells: w.cells.size, maxStep: w.maxStep }; })()"
 
 
@@ -800,6 +825,43 @@ def touch_run(browser, ok):
     got = shapes()
     ok(f"touch: digging up the bottom block turns the corner into a straight end ({got})", got[1] == "path_0001" and got[2] == "none")
     page.tap("[data-testid=shovel]")
+    # item 9: a lantern walks into a house through its door, stays inside a while and comes out the same door
+    house = page.evaluate("""(() => { const g = window.__game, w = g.state.world;
+      for (const kind of ['house1', 'house3', 'castle_square'])
+      for (let c = 4; c < 36; c++) for (let r = 4; r < 24; r++) {
+        // the cell in front of the door well clear of the darkness, so nobody is grabbed on the way
+        if (window.__game.city().darkDistance({ x: (c + 1.5) * 64, y: (r + 3.5) * 64 }) < 2) continue;
+        if (g.placeProblem(kind, c, r) !== null || g.placeProblem('path', c + 1, r + 3) !== null || g.placeProblem('rock1', c + 1, r + 3) !== null) continue;
+        const it = { id: w.nextId++, kind, col: c, row: r }; w.items.push(it); g.bus.emit('world-changed'); return it; } })()""")
+    page.evaluate(f"window.__game.centreOnCell({house['col']} + 1.5, {house['row']} + 2.5)")
+    page.evaluate(WALL_WATCH)
+    page.evaluate(f"""(() => {{ const s = window.__game.city(); s.walkSpeed = 3;
+      const it = window.__game.state.world.items.find(i => i.id === {house['id']});
+      window.__visitor = s.lanterns.find(l => !l.captured && !l.inside && s.visit(l, it)); }})()""")
+    page.wait_for_function("window.__walls.door > 0", timeout=30000)
+    page.screenshot(path=SHOTS / "09_into_the_house.png")
+    page.wait_for_function("window.__visitor && window.__visitor.inside && !window.__visitor.visible", timeout=30000)
+    page.wait_for_timeout(100)
+    page.screenshot(path=SHOTS / "09a_inside.png")
+    went_in = page.evaluate("(() => { const w = window.__walls, l = window.__visitor; return { door: w.door, bad: w.bad, inside: l.inside && l.inside.id }; })()")
+    ok(f"a lantern walks to the house and goes in at its door, never through a wall ({went_in})",
+       went_in["inside"] == house["id"] and went_in["door"] > 0 and not went_in["bad"])
+    page.wait_for_function("window.__visitor.visible && window.__visitor.alpha > 0.5 && !window.__visitor.inside", timeout=30000)
+    page.wait_for_timeout(150)
+    page.screenshot(path=SHOTS / "09b_out_of_the_house.png")
+    out = page.evaluate(f"(() => {{ const l = window.__visitor; return [l.x / 64, l.y / 64]; }})()")
+    door = page.evaluate(f"(() => {{ const s = window.__game.city(); return window.__visitor.lastDoor; }})()")
+    ok(f"she comes out of the same door after a while ({out}, door cell {door})", door and int(out[0]) == door[0] and door[1] + 0.9 < out[1] < door[1] + 2.2)
+    page.wait_for_timeout(2500)
+    ok(f"no lantern stood inside a building's walls on any frame ({page.evaluate('window.__walls.bad')})", not page.evaluate("window.__walls.bad"))
+    # a house dug up with a lantern inside lets her out
+    page.evaluate(f"""(() => {{ const s = window.__game.city(); const it = window.__game.state.world.items.find(i => i.id === {house['id']});
+      s.stopWalk(window.__visitor); s.visit(window.__visitor, it); }})()""")
+    page.wait_for_function("window.__visitor.inside", timeout=30000)
+    page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items = w.items.filter(i => i.id !== {house['id']}); window.__game.bus.emit('world-changed'); }})()""")
+    page.wait_for_timeout(500)
+    ok("a house taken away with a lantern inside lets her out", page.evaluate("window.__visitor.visible && !window.__visitor.inside"))
+    page.evaluate("window.__game.city().walkSpeed = 1")
     ok(f"touch: no page errors {errors}", not errors)
     ctx.close()
 

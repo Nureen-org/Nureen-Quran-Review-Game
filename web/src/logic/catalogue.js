@@ -2,17 +2,19 @@
 // sprite is the texture key, loaded from assets/props/<sprite>.png (paths from assets/tiles).
 // Two items may share a sprite at different sizes.
 // water marks pools: lanterns walk round them and they are drawn at ground level.
+// door is where a building's door is, as a share of its width from the left; a
+// lantern goes in and out there, on the building's front row of cells.
 
 export const TABS = ["buildings", "nature", "props"];
 
 export const ITEMS = {
   // Buildings: the dearest tab
-  tent: { tab: "buildings", name: "Tent", price: 35, w: 2, h: 2, sprite: "tent" },
-  house3: { tab: "buildings", name: "Low house", price: 60, w: 3, h: 2, sprite: "house3" },
-  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 3, h: 3, sprite: "house2" },
-  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 2, h: 2, sprite: "castle_square" },
-  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 2, h: 2, sprite: "castle_round" },
-  house1: { tab: "buildings", name: "Big house", price: 100, w: 3, h: 3, sprite: "house1" },
+  tent: { tab: "buildings", name: "Tent", price: 35, w: 2, h: 2, sprite: "tent", door: 0.5 },
+  house3: { tab: "buildings", name: "Low house", price: 60, w: 3, h: 2, sprite: "house3", door: 0.43 },
+  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 3, h: 3, sprite: "house2", door: 0.77 },
+  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 2, h: 2, sprite: "castle_square", door: 0.51 },
+  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 2, h: 2, sprite: "castle_round", door: 0.51 },
+  house1: { tab: "buildings", name: "Big house", price: 100, w: 3, h: 3, sprite: "house1", door: 0.64 },
 
   // Nature
   rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4" },

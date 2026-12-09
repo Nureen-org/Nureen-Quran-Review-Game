@@ -10,7 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
-import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf } from "../logic/wander.js";
 
 const W = COLS * CELL;
 // Holding an item: a new one from the bar, or one already placed being moved.
@@ -30,6 +30,10 @@ const WALK_SPEED = 40; // world pixels a second for a wandering lantern
 // flames along the edge lean about a cell into the open land, so this is where
 // she looks to be touching them.
 const CATCH_DIST = 1.1;
+// How often a lantern setting off goes into a building, and how long she stays.
+const VISIT_CHANCE = 0.3;
+const INSIDE_MIN_MS = 4000;
+const INSIDE_MAX_MS = 9000;
 // Out for a walk a lantern keeps this many cells clear of the darkness.
 const WALK_GAP = 2;
 // After a battle, or on opening the game, the darkness waits this long first.
@@ -60,7 +64,7 @@ export class CityScene extends Phaser.Scene {
     this.walkSpeed = 1;
     this.drawGround();
     this.syncItems();
-    this.lastWater = [...waterCells(state.world)].sort().join(";");
+    this.lastBlocked = [...blockedCells(state.world)].sort().join(";");
 
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
@@ -369,11 +373,17 @@ export class CityScene extends Phaser.Scene {
   onWorldChanged() {
     this.syncItems();
     this.updateGhost();
-    // a pool put down or dug up: every lantern on its way plans a new route
-    const water = [...waterCells(state.world)].sort().join(";");
-    if (water !== this.lastWater) {
-      this.lastWater = water;
-      for (const l of this.lanterns) if (!l.captured) this.wander(l, false);
+    // a lantern inside a building that was dug up or moved comes out at once
+    for (const l of this.lanterns) {
+      if (!l.inside) continue;
+      const it = state.world.items.find((x) => x.id === l.inside.id);
+      if (!it || it.col !== l.inside.col || it.row !== l.inside.row) this.comeOut(l);
+    }
+    // a pool or a building put down, moved or dug up: every lantern out walking plans a new route
+    const blocked = [...blockedCells(state.world)].sort().join(";");
+    if (blocked !== this.lastBlocked) {
+      this.lastBlocked = blocked;
+      for (const l of this.lanterns) if (!l.captured && !l.inside) this.wander(l, false);
     }
   }
 
@@ -615,17 +625,18 @@ export class CityScene extends Phaser.Scene {
     step(0);
   }
 
-  // A lantern picks a free cell it can reach and walks there round any water,
-  // never across it. With nowhere to go it waits and tries again.
+  // A lantern picks a free cell it can reach and walks there round any water
+  // and buildings, never across them; now and then she goes into a building
+  // through its door instead. With nowhere to go she waits and tries again.
   wander(l, pause = true) {
-    if (!l.active || l.captured) return;
+    if (!l.active || l.captured || l.inside) return;
     this.stopWalk(l);
     const world = state.world;
-    const water = waterCells(world);
+    const water = blockedCells(world);
     const here = this.cellOf(l);
     const speed = WALK_SPEED * this.walkSpeed;
     if (!walkable(world, ...here, water)) {
-      // a pool was put down where she stands: she steps out to the nearest dry cell
+      // a pool or a building was put down where she stands: she steps out to the nearest free cell
       const out = nearestWalkable(world, here, water);
       if (!out) return;
       this.walkRoute(l, [[l.x / CELL, l.y / CELL], [out[0] + 0.5, out[1] + 0.7]], { speed, done: () => this.wander(l) });
@@ -637,6 +648,15 @@ export class CityScene extends Phaser.Scene {
     const graph = walkable(world, ...here, blocked) ? blocked : water;
     const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
     const near = reachable(world, here, graph).filter(([c, r]) => !blocked.has(`${c},${r}`) || graph === blocked);
+    const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
+    if (Math.random() < VISIT_CHANCE) {
+      const reach = new Set(near.map(([c, r]) => `${c},${r}`));
+      const doors = world.items.filter((it) => {
+        const d = doorOf(it);
+        return d && reach.has(`${d.front[0]},${d.front[1]}`);
+      });
+      if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay);
+    }
     const options = near.filter(([c, r]) => free.has(`${c},${r}`));
     const pick = options.length ? options : near;
     if (pick.length < 2) {
@@ -647,8 +667,61 @@ export class CityScene extends Phaser.Scene {
     const path = findPath(world, here, [c, r], graph);
     const end = [c + 0.2 + Math.random() * 0.6, r + 0.5 + Math.random() * 0.4];
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
-    const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
+  }
+
+  // Into a building: she walks to the cell in front of its door, steps into the
+  // doorway and fades away inside. She stays a while and comes out the same door.
+  visit(l, item, graph = blockedCells(state.world), delay = 0) {
+    const world = state.world;
+    const d = doorOf(item);
+    const path = d && findPath(world, this.cellOf(l), d.front, graph);
+    if (!path) return false;
+    this.stopWalk(l);
+    // the door spot, kept inside the door's own column so the last step stays in two cells
+    const x = Phaser.Math.Clamp(d.spot[0], d.door[0] + 0.15, d.door[0] + 0.85);
+    const pts = routePoints(path, [l.x / CELL, l.y / CELL], [x, d.front[1] + 0.45]);
+    pts.push([x, d.spot[1] - 0.04]);
+    l.visiting = item.id;
+    this.walkRoute(l, pts, {
+      speed: WALK_SPEED * this.walkSpeed,
+      delay,
+      done: () => {
+        l.visiting = null;
+        const it = world.items.find((x2) => x2.id === item.id);
+        if (!it || it.col !== item.col || it.row !== item.row) return this.wander(l);
+        l.inside = { id: it.id, col: it.col, row: it.row, door: [x, d.spot[1] - 0.04], front: d.front };
+        l.lastDoor = d.door; // read by the browser test
+        this.tweens.add({
+          targets: l,
+          alpha: 0,
+          duration: 300,
+          onComplete: () => {
+            if (!l.inside) return;
+            l.setVisible(false);
+            const stay = (INSIDE_MIN_MS + Math.random() * (INSIDE_MAX_MS - INSIDE_MIN_MS)) / this.walkSpeed;
+            l.waitTimer = this.time.delayedCall(stay, () => this.comeOut(l));
+          },
+        });
+      },
+    });
+    return true;
+  }
+
+  // Out of the same door she went in by, then off for a walk.
+  comeOut(l) {
+    const inside = l.inside;
+    if (!inside) return;
+    l.inside = null;
+    this.stopWalk(l);
+    const [x, y] = inside.door;
+    l.setPosition(x * CELL, y * CELL).setDepth(10 + y * CELL).setVisible(true).setAlpha(0);
+    this.tweens.add({ targets: l, alpha: 1, duration: 300 });
+    const front = inside.front;
+    const blocked = blockedCells(state.world);
+    if (walkable(state.world, ...front, blocked)) {
+      this.walkRoute(l, [[x, y], [x, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
+    } else this.wander(l);
   }
 
   update(time, delta) {
@@ -685,7 +758,7 @@ export class CityScene extends Phaser.Scene {
   // A lantern that comes close to the fire is grabbed, wherever she was going.
   catchNearDark(time) {
     if (state.mode !== "city" || !state.world.tutorialDone || this.captive || time < this.catchAfter) return;
-    const l = this.lanterns.find((x) => !x.captured && x.visible && this.darkDistance(x) < CATCH_DIST);
+    const l = this.lanterns.find((x) => !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (l) this.startCapture(l);
   }
 
@@ -700,7 +773,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   stray() {
-    const free = this.lanterns.filter((l) => !l.captured && l.visible);
+    const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible);
     if (!free.length) return this.scheduleCapture();
     const l = Phaser.Utils.Array.GetRandom(free);
     const route = this.routeToEdge(l);
@@ -714,7 +787,7 @@ export class CityScene extends Phaser.Scene {
   /** The way round any water to the nearest dry edge cell she can reach. */
   routeToEdge(l) {
     const world = state.world;
-    const water = waterCells(world);
+    const water = blockedCells(world);
     const here = this.cellOf(l);
     const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
     const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
@@ -735,7 +808,7 @@ export class CityScene extends Phaser.Scene {
       bus.emit("captured", this.captive.tint);
       return;
     }
-    const free = this.lanterns.filter((l) => !l.captured);
+    const free = this.lanterns.filter((l) => !l.captured && !l.inside);
     if (!free.length) {
       bus.emit("toast", "noLanterns");
       return;
@@ -791,7 +864,7 @@ export class CityScene extends Phaser.Scene {
       l.setAlpha(1).setVisible(true).setScale(LANTERN_H / l.list[0].height);
       // home to the dry cell nearest the middle of the land (a pond sits right in the middle)
       const r = openRect(state.world.landLevel);
-      const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)]) ?? [r.c0 + 1, r.r0 + 1];
+      const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];
       l.setPosition((home[0] + 0.5) * CELL, (home[1] + 0.7) * CELL);
       this.wander(l);
     }
