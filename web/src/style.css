@@ -110,7 +110,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .tag.normal, .tag.half { color: var(--tag-old); }
 .tag.new { color: var(--tag-new); }
 .tag.spent { color: var(--tag-spent); font-weight: 600; }
-.tag { display: flex; align-items: center; gap: 6px; }
+.tag { display: flex; align-items: center; gap: 4px; }
 .pow { display: inline-flex; gap: 2px; flex: 0 0 auto; }
 .pow i { display: block; width: 7px; height: 12px; border-radius: 2px; border: 1.5px solid var(--pow-on); background: var(--pow-on); }
 .tag.half .pow i + i { background: transparent; }
