@@ -242,3 +242,18 @@ test("G: a lantern stops clear of the sides of her cell that touch something sta
     assert.ok(x >= 5.4 && x <= 5.6 && y >= 5.55 && y <= 5.7, `${x},${y}`);
   }
 });
+
+test("E: a route takes a path running its way, even round a corner", () => {
+  const w = { landLevel: 0, items: [] };
+  const o = openRect(0);
+  const c = o.c0 + 3, r = o.r0 + 3;
+  // a path in a U, two cells up, six across and two down; the straight way across has no path
+  const paths = new Set();
+  for (let k = 0; k <= 6; k++) paths.add(key(c + k, r));
+  for (let k = 0; k <= 2; k++) { paths.add(key(c, r + k)); paths.add(key(c + 6, r + k)); }
+  const route = findPath(w, [c, r + 2], [c + 6, r + 2], new Set(), paths);
+  const onPath = route.filter((p) => paths.has(key(...p))).length;
+  assert.ok(onPath === route.length, `${onPath} of ${route.length} steps on the path`);
+  // with no path it goes straight across
+  assert.equal(findPath(w, [c, r + 2], [c + 6, r + 2], new Set()).length, 7);
+});

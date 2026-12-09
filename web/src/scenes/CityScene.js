@@ -38,6 +38,8 @@ const MIN_ZOOM = 1.1;
 const MAX_ZOOM = 3;
 const PAN_SPEED = 720; // screen pixels a second for the keys
 const WALK_SPEED = 40; // world pixels a second for a wandering lantern
+const PATH_GLIDE = 1.4; // and this many times faster along a path
+const PATH_PICK = 0.85; // how often a lantern out for a walk heads for a path, when the town has one
 // The darkness grabs a lantern whose feet come this close to it, in cells. The
 // flames along the edge lean about a cell into the open land, so this is where
 // she looks to be touching them.
@@ -673,15 +675,18 @@ export class CityScene extends Phaser.Scene {
 
   // Glide through points given in cell units, then call done. The corners are
   // rounded (smoothRoute) and the whole route is one tween, easing in at the
-  // start and out at the end. speed is world
+  // start and out at the end, gliding faster along a path. speed is world
   // pixels a second; delay is a pause before she sets off.
   walkRoute(l, pts, { speed, delay = 0, done }) {
     const route = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
-    // distance along the route, in world pixels
+    if (route.length < 2) route.push([...route[0]]); // already there: a walk of no length
+    const paths = pathCells(state.world);
+    // time along the route, in world pixels at walking pace: a path is quicker
     const at = [0];
     for (let i = 1; i < route.length; i++) {
       const [ax, ay] = route[i - 1], [bx, by] = route[i];
-      at.push(at[i - 1] + Math.hypot(bx - ax, by - ay) * CELL);
+      const onPath = paths.has(`${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`);
+      at.push(at[i - 1] + (Math.hypot(bx - ax, by - ay) * CELL) / (onPath ? PATH_GLIDE : 1));
     }
     const total = at.at(-1);
     const prog = { t: 0 };
@@ -749,8 +754,12 @@ export class CityScene extends Phaser.Scene {
       l.waitTimer = this.time.delayedCall(3000, () => this.wander(l));
       return;
     }
-    const [c, r] = pick[Math.floor(Math.random() * pick.length)];
-    const path = findPath(world, here, [c, r], graph);
+    // with paths in the town, she mostly heads for somewhere on a path
+    const paths = pathCells(world);
+    const onPath = pick.filter(([c, r]) => paths.has(`${c},${r}`) && (c !== here[0] || r !== here[1]));
+    const from = onPath.length && Math.random() < PATH_PICK ? onPath : pick;
+    const [c, r] = from[Math.floor(Math.random() * from.length)];
+    const path = findPath(world, here, [c, r], graph, paths);
     const end = stopSpot(c, r, graph);
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
@@ -761,7 +770,7 @@ export class CityScene extends Phaser.Scene {
   visit(l, item, graph = blockedCells(state.world), delay = 0) {
     const world = state.world;
     const d = doorOf(item);
-    const path = d && findPath(world, this.cellOf(l), d.front, graph);
+    const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world));
     if (!path) return false;
     this.stopWalk(l);
     // the door spot, kept inside the door's own column so the last step stays in two cells
@@ -877,7 +886,7 @@ export class CityScene extends Phaser.Scene {
     const here = this.cellOf(l);
     const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
     const goal = reachable(world, here, water).find(([c, r]) => edge.has(`${c},${r}`));
-    const path = goal ? findPath(world, here, goal, water) : null;
+    const path = goal ? findPath(world, here, goal, water, pathCells(world)) : null;
     if (!path) return null;
     return { goal, pts: routePoints(path, [l.x / CELL, l.y / CELL], [goal[0] + 0.5, goal[1] + 0.7]) };
   }

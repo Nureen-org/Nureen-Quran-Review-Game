@@ -271,7 +271,7 @@ def main() -> int:
         ctx = browser.new_context(viewport={"width": 1280, "height": 800})
         page = ctx.new_page()
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
         page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
         page.goto(URL)
         page.wait_for_load_state("networkidle")
@@ -776,7 +776,7 @@ def phone_run(browser, ok):
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
     page = ctx.new_page()
     errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
     page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
@@ -895,7 +895,7 @@ def touch_run(browser, ok):
     ctx = browser.new_context(viewport={"width": 1280, "height": 800}, has_touch=True)
     page = ctx.new_page()
     errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
     page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
@@ -1155,6 +1155,45 @@ def touch_run(browser, ok):
     page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items = w.items.filter(i => i.id !== {house['id']}); window.__game.bus.emit('world-changed'); }})()""")
     page.wait_for_timeout(500)
     ok("a house taken away with a lantern inside lets her out", page.evaluate("window.__visitor.visible && !window.__visitor.inside"))
+    # E: a ring of path round the open sand; out walking, the lanterns spend most of their time on it
+    ring = page.evaluate("""(() => { const g = window.__game, w = g.state.world, s = g.city();
+      const blocked = new Set(g.blockedCells());
+      let added = 0;
+      for (let c = 6; c < 34; c++) for (let r = 5; r < 23; r++) {
+        if ((c % 4 === 1 || r % 4 === 1) && g.placeProblem('path', c, r) === null && !blocked.has(c + ',' + r)
+            && s.darkDistance({ x: c * 64 + 32, y: r * 64 + 40 }) > 2.5) { w.items.push({ id: w.nextId++, kind: 'path', col: c, row: r }); added++; }
+      }
+      g.bus.emit('world-changed');
+      window.__onPath = { frames: 0, path: 0 };
+      s.events.on('postupdate', () => {
+        const paths = new Set(w.items.filter(i => i.kind === 'path').map(i => i.col + ',' + i.row));
+        for (const l of s.lanterns) {
+          // only frames where she is walking: a lantern standing still has picked no way yet
+          const moved = l.__px !== undefined && (l.__px !== l.x || l.__py !== l.y);
+          l.__px = l.x; l.__py = l.y;
+          if (!moved || !l.visible || l.captured || l.inside) continue;
+          window.__onPath.frames++;
+          if (paths.has(Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64))) window.__onPath.path++;
+        }
+      });
+      for (const l of s.lanterns) if (!l.captured && !l.inside) s.wander(l, false);
+      s.walkSpeed = 10;
+      // the share of the cells a lantern may pick that are path
+      const free = s.freeCells().filter(([c, r]) => !blocked.has(c + ',' + r) && s.darkDistance({ x: c * 64 + 32, y: r * 64 + 40 }) > 2);
+      const paths = new Set(w.items.filter(i => i.kind === 'path').map(i => i.col + ',' + i.row));
+      return { added, share: free.filter(([c, r]) => paths.has(c + ',' + r)).length / free.length }; })()""")
+    page.wait_for_timeout(1000)
+    page.evaluate("window.__onPath = { frames: 0, path: 0 }")
+    page.wait_for_timeout(8000)
+    page.evaluate("window.__game.city().walkSpeed = 1")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__game.city().centreOnCell(17, 13)")
+    page.wait_for_timeout(400)
+    page.screenshot(path=SHOTS / "e_lanterns_on_paths.png")
+    on_path = page.evaluate("window.__onPath")
+    share = on_path["path"] / max(1, on_path["frames"])
+    ok(f"E: with paths in town, the lanterns walk on them far more than chance ({share:.0%} of walking frames on a path, paths are {ring['share']:.0%} of the ground, {ring['added']} blocks)",
+       ring["added"] >= 8 and share > 0.4 and share > 1.8 * ring["share"])
     # G: a crowded town of props, palms and tents; the lanterns glide round every one of them
     page.evaluate("""(() => { const g = window.__game, w = g.state.world, s = g.city();
       const kinds = ['jar1', 'jar2', 'campfire', 'well', 'tree1', 'tree3', 'tent', 'cactus2', 'rock1', 'cliff5'];
