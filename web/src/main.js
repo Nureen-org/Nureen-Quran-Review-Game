@@ -156,6 +156,8 @@ function renderInventory() {
     b.classList.toggle("dear", state.world.stars < it.price);
     b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="name"></span><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
     b.querySelector(".name").textContent = it.name;
+    // drawn smaller in the bar too, as in the town (the young palm)
+    if (it.scale) b.querySelector("img").style.transform = `scale(${it.scale})`;
     // the campfire in the bar has its flame too
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {

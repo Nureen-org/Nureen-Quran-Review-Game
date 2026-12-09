@@ -391,7 +391,7 @@ export class CityScene extends Phaser.Scene {
     if (def.flat) return null; // paths and patches are drawn by drawPaths
     const { dx, dy, s } = this.wobble(item);
     const img = this.add.image((item.col + def.w / 2) * CELL + dx, (item.row + def.h) * CELL - 4 + dy, def.sprite).setOrigin(0.5, 1);
-    img.setScale(((def.w * CELL * 0.95) / img.width) * s);
+    img.setScale(((def.w * CELL * 0.95) / img.width) * s * (def.scale ?? 1));
     // Standing things sort by their bottom edge, so a lantern behind one is
     // hidden by it. A pool is flat, so a lantern beside it always shows whole.
     img.setDepth(def.water ? WATER_DEPTH : 10 + img.y);
@@ -732,7 +732,7 @@ export class CityScene extends Phaser.Scene {
       this.ghost.setTexture(key).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);
     } else {
       this.ghost.setTexture(def.sprite).setOrigin(0.5, 1).setPosition((c + def.w / 2) * CELL, (r + def.h) * CELL - 4);
-      this.ghost.setScale((def.w * CELL * 0.95) / this.ghost.width);
+      this.ghost.setScale(((def.w * CELL * 0.95) / this.ghost.width) * (def.scale ?? 1));
     }
     this.ghost.setVisible(true).setTint(ok ? 0xffffff : 0xff8080);
   }
