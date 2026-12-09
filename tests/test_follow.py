@@ -179,3 +179,27 @@ def test_a_follow_window_gives_up_at_once_when_others_wait():
     assert gate.acquire(wait_seconds=5, max_queued=2) is False
     gate.queued = 1
     gate.release()
+
+
+def test_a_part_of_al_baqarah_is_numbered_from_its_own_first_word():
+    from checker.main import surah_or_404
+
+    kursi = surah_text(surah_or_404(2, 255, 255))
+    assert {w["ayah"] for w in kursi.words} == {255}
+    assert [w["index"] for w in kursi.words] == list(range(len(kursi.words)))
+    end = surah_or_404(2, 285, 286)
+    assert [a["ayah"] for a in end] == [285, 286]
+    t = surah_text(end)
+    assert t.words[0]["index"] == 0 and t.words[0]["ayah"] == 285
+    # going on from 286 keeps counting from the first word of 285
+    t286 = surah_text(end, 286)
+    assert t286.words[0]["index"] == len(end[0]["words"]) and t286.words[0]["ayah"] == 286
+    # the part recited in full matches every word, with no basmala
+    assert check_surah(t, " ".join(w["imlaei"] for w in t.words)).passed
+
+
+def test_every_juz_30_surah_and_the_baqarah_parts_have_text():
+    for n in range(78, 115):
+        assert surah(n), n
+    assert [a["ayah"] for a in surah(2)] == [255, 285, 286]
+    assert len(surah(78)) == 40 and len(surah(79)) == 46

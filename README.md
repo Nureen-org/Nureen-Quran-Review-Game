@@ -8,9 +8,9 @@ Built for the LaunchGood BuildGood buildathon, Quran track, December 2026.
 
 Stage 1 is the recitation checker. Stage 2, started 8 December, is the game itself, for a computer browser, in English.
 
-- `checker/` is a FastAPI service on port 3945. `POST /check_surah` takes a recording of a whole surah (wav from the game, or webm/opus or mp3) with the surah and the ayah it starts at, and returns every word from there to the end as correct, wrong or missed, with a verdict for each ayah. `POST /follow` takes the last few seconds of a recording still going on and the index of the next hidden word, and says how far the child has got. `POST /check` checks one ayah (the bare checker page uses it). `GET /health` reports that the model is loaded. `GET /text` returns the cached ayah text.
+- `checker/` is a FastAPI service on port 3945. `POST /check_surah` takes a recording of a whole surah (wav from the game, or webm/opus or mp3) with the surah and the ayah it starts at (and, for a part of a longer surah such as Ayat al-Kursi, `first` and `last`, its first and last ayah; the words are then counted from the first word of `first`), and returns every word from there to the end as correct, wrong or missed, with a verdict for each ayah. `POST /follow` takes the last few seconds of a recording still going on and the index of the next hidden word, and says how far the child has got. `POST /check` checks one ayah (the bare checker page uses it). `GET /health` reports that the model is loaded. `GET /text` returns the cached ayah text.
 - `web/` is the game on port 3946 (Phaser 3, built with Vite). The bare checker page from stage 1 is at `/test/`.
-- `data/quran_text.json` holds al-Fatiha (1) and al-Fil (105) to an-Nas (114), with each word's transliteration, fetched from Quran Foundation's Content API by `scripts/fetch_quran_text.py`.
+- `data/quran_text.json` holds al-Fatiha (1), all of juz 30 (an-Naba, 78, to an-Nas, 114) and three ayahs of al-Baqarah (255, Ayat al-Kursi, and 285 and 286, its last two), with each word's transliteration, fetched from Quran Foundation's Content API by `scripts/fetch_quran_text.py`.
 
 Recordings are decoded through ffmpeg pipes and dropped when the request ends. A recording over 1 MB is held by the web framework in a temporary file that is deleted when the request ends. Nothing is stored and no audio is logged.
 

@@ -171,11 +171,17 @@ def read_upload(audio: UploadFile, cap: int) -> bytes:
     return data
 
 
-def surah_or_404(surah: int) -> list[dict]:
+def surah_or_404(surah: int, first: int = 1, last: int = 286) -> list[dict]:
+    """The surah's ayahs from `first` to `last`. A part of a longer surah (Ayat
+    al-Kursi, 2:255) is recited like a short surah of its own: its words are
+    counted from the first word of `first`."""
     ayahs = quran_text.surah(surah)
     if ayahs is None:
         raise HTTPException(404, "that surah is not in this game")
-    return ayahs
+    part = [a for a in ayahs if first <= a["ayah"] <= last]
+    if not part:
+        raise HTTPException(404, "those ayahs are not in this game")
+    return part
 
 
 @router.post("/check_surah")
@@ -183,9 +189,11 @@ def check_whole_surah(
     audio: Annotated[UploadFile, File()],
     surah: Annotated[int, Form(ge=1, le=114)],
     from_ayah: Annotated[int, Form(ge=1, le=286)] = 1,
+    first: Annotated[int, Form(ge=1, le=286)] = 1,
+    last: Annotated[int, Form(ge=1, le=286)] = 286,
 ) -> SurahResult:
-    """A whole surah recited in one go, from `from_ayah` to the end."""
-    text = surah_text(surah_or_404(surah), from_ayah)
+    """A whole surah (or the ayahs `first` to `last` of one) recited in one go, from `from_ayah` to the end."""
+    text = surah_text(surah_or_404(surah, first, last), from_ayah)
     if not text.words:
         raise HTTPException(404, "that ayah is not in this surah")
     data = read_upload(audio, config.MAX_UPLOAD_BYTES)
@@ -234,9 +242,11 @@ def follow_along(
     audio: Annotated[UploadFile, File()],
     surah: Annotated[int, Form(ge=1, le=114)],
     start: Annotated[int, Form(ge=0, le=5000)],
+    first: Annotated[int, Form(ge=1, le=286)] = 1,
+    last: Annotated[int, Form(ge=1, le=286)] = 286,
 ) -> FollowResult:
     """The last few seconds of a recording still going on: how far has the child got?"""
-    text = surah_text(surah_or_404(surah))
+    text = surah_text(surah_or_404(surah, first, last))
     data = read_upload(audio, config.FOLLOW_MAX_BYTES)
     # a short wait, and none at all when others are queued: this window will
     # be out of date soon, and the next one says the same and more
