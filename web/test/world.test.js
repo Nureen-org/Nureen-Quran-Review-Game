@@ -117,6 +117,16 @@ test("nothing saved, a broken save or an old version all give a new world", () =
   assert.deepEqual(load(s), newWorld());
 });
 
+test("a town saved by the live game before 10 December still loads: odd stars and an old stepping patch", () => {
+  const s = memory();
+  const w = newWorld();
+  w.stars = 37;
+  w.tutorialDone = true;
+  w.items.push({ id: w.nextId++, kind: "patch", col: 22, row: 16 }, { id: w.nextId++, kind: "path", col: 23, row: 16 });
+  s.setItem(SAVE_KEY, JSON.stringify(w));
+  assert.deepEqual(load(s), w);
+});
+
 test("transliteration letters become plain letters", () => {
   assert.equal(simple("aḥadun"), "ahadun");
   assert.equal(simple("l-ʿālamīna"), "l-'aalameena");

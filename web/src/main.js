@@ -654,6 +654,7 @@ window.__game = {
   city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
+  items: ITEMS,
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
   // centre of a grid cell on screen, for clicking on the map
   cellToScreen(c, r) {

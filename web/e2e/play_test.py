@@ -332,6 +332,14 @@ def main() -> int:
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         page.wait_for_timeout(500)
         ok("city: no growl at the starting view", page.evaluate("window.__game.game.scene.getScene('city').darkMix") == 0)
+        prices = page.evaluate("Object.fromEntries(Object.entries(window.__game.items).map(([k, v]) => [k, v.price]))")
+        bar_prices = page.evaluate("""(() => { const out = []; for (const t of ['buildings', 'nature', 'props']) {
+          document.querySelector(`[data-testid=tab-${t}]`).click();
+          for (const b of document.querySelectorAll('#inventory .item')) out.push(+b.querySelector('.price').textContent); }
+          document.querySelector('[data-testid=tab-buildings]').click(); return out; })()""")
+        ok(f"D: every price in the bar is even, the path costs 2 and all palms cost the same ({bar_prices})",
+           all(p % 2 == 0 for p in bar_prices) and all(p % 2 == 0 for p in prices.values()) and prices["path"] == 2
+           and prices["tree1"] == prices["tree2"] == prices["tree3"])
         ok("build bar shows both towers at 90 stars",
            "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
 
@@ -571,7 +579,7 @@ def main() -> int:
         page.wait_for_timeout(300)
         placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
         ok("tent placed where clicked in the zoomed view", placed)
-        ok("tent cost 35 stars", stars(page) == won_stars - 35)
+        ok("tent cost 36 stars", stars(page) == won_stars - 36)
         page.keyboard.press("Escape")
 
         # two paths side by side join up
@@ -609,7 +617,10 @@ def main() -> int:
            "/cursors/shovel.svg" in on and " 3 29" in on and on.rstrip().endswith("crosshair"))
         click_cell(page, rock["col"], rock["row"])
         page.wait_for_timeout(300)
-        ok("shovel refunds half", stars(page) > before)
+        ok(f"the shovel gives back exactly half the rock's price, a whole number ({stars(page) - before})",
+           stars(page) - before == page.evaluate(f"window.__game.items['{rock['kind']}'].price") / 2)
+        ok(f"the shovel says only how many stars she gained ({page.inner_text('#toast')})",
+           page.inner_text("#toast") == f"You gained {stars(page) - before} star{'' if stars(page) - before == 1 else 's'}.")
         ok("the pointer stays a shovel while digging", "shovel" in page.evaluate(cursor))
         page.keyboard.press("Escape")
         ok(f"Esc puts the shovel away and the pointer back ({page.evaluate(cursor)})", "shovel" not in page.evaluate(cursor))
@@ -625,17 +636,17 @@ def main() -> int:
         page.screenshot(path=SHOTS / "04_undo.png")
         page.click("[data-testid=undo]")
         page.wait_for_timeout(200)
-        ok("a second Undo takes back the last path, with its star", stars(page) == before + 1
+        ok("a second Undo takes back the last path, with its 2 stars", stars(page) == before + 2
            and not page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'path' && i.col === {end[0]} && i.row === {end[1]})"))
         page.click("[data-testid=undo]")
         page.click("[data-testid=undo]")
         page.wait_for_timeout(200)
-        ok(f"two more take back the first path and the tent, full price ({stars(page)})", stars(page) == before + 2 + 35
+        ok(f"two more take back the first path and the tent, full price ({stars(page)})", stars(page) == before + 4 + 36
            and not page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
            and page.evaluate(saved_world) == page.evaluate(live_world))
         ok("Undo is greyed out once every step is taken back", page.is_disabled("[data-testid=undo]"))
         page.keyboard.press("Control+z")
-        ok("nothing changes on another undo", stars(page) == before + 2 + 35)
+        ok("nothing changes on another undo", stars(page) == before + 4 + 36)
         # a capture takes the shovel away, and its pointer with it
         page.click("[data-testid=shovel]")
         ok("shovel picked again", "shovel" in page.evaluate(cursor))

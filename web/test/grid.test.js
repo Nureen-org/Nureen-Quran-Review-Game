@@ -18,11 +18,20 @@ test("every tab has items and buildings cost the most, paths the least", () => {
   assert.equal(ITEMS.path.price, Math.min(...all));
 });
 
+test("every item costs an even number of stars, the path 2, and every palm the same (Bayan, 9 December)", () => {
+  for (const [kind, it] of Object.entries(ITEMS)) {
+    assert.equal(it.price % 2, 0, `${kind} costs ${it.price}`);
+    assert.ok(Number.isInteger(refund(kind)) && refund(kind) * 2 === it.price, kind);
+  }
+  assert.equal(ITEMS.path.price, 2);
+  assert.equal(new Set(["tree1", "tree2", "tree3"].map((k) => ITEMS[k].price)).size, 1);
+});
+
 test("placing takes the price and snaps the item to its cells", () => {
   const w = empty(100);
   const res = place(w, "tent", r0.c0, r0.r0);
   assert.ok(res.ok);
-  assert.equal(w.stars, 65);
+  assert.equal(w.stars, 64);
   assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 1).kind, "tent");
   assert.equal(itemAt(w, r0.c0 + 2, r0.r0), null);
 });
@@ -53,14 +62,15 @@ test("no building in the darkness or without enough stars", () => {
   assert.equal(placeProblem(w, "tent", o.c1 - 1, o.r0 + 5), "dark"); // hangs over the edge
 });
 
-test("the shovel refunds half the price, rounded down", () => {
+test("the shovel gives back exactly half the price", () => {
   const w = empty(100);
   place(w, "tent", r0.c0, r0.r0);
   const res = removeAt(w, r0.c0 + 1, r0.r0);
-  assert.equal(res.refund, 17);
+  assert.equal(res.refund, 18);
   assert.equal(w.stars, 82);
   assert.equal(w.items.length, 0);
-  assert.equal(refund("rock3"), 1);
+  assert.equal(refund("rock3"), 2);
+  assert.equal(refund("path"), 1);
   assert.equal(removeAt(w, r0.c0, r0.r0).ok, false);
 });
 
@@ -112,7 +122,7 @@ test("every sprite in the catalogue has a size", () => {
 
 test("a placed item moves for free onto open land, its own cells counting as free", async () => {
   const { moveItem, moveProblem } = await import("../src/logic/grid.js");
-  const w = empty(35);
+  const w = empty(36);
   const tent = place(w, "tent", r0.c0, r0.r0).item;
   assert.equal(w.stars, 0);
   // one cell to the right overlaps its own old footprint, which is allowed, and costs nothing
