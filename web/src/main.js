@@ -6,7 +6,7 @@ import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist, layout } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
-import { place, placeProblem, removeAt } from "./logic/grid.js";
+import { place, placeProblem, removeAt, moveItem } from "./logic/grid.js";
 import { maxLevel } from "./logic/land.js";
 import { ayahRecited, isNew, newBattle, reward, startSurah } from "./logic/battle.js";
 import { simple } from "./logic/translit.js";
@@ -83,6 +83,7 @@ function setTool(tool) {
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel") toast("shovelOn");
   else if (tool?.type === "place") toast(MSG.placeOn(ITEMS[tool.kind].name));
+  else if (tool?.type === "move") toast(MSG.moveOn(ITEMS[tool.kind].name));
 }
 
 function itemImage(it) {
@@ -158,6 +159,15 @@ bus.on("cell-clicked", (c, r) => {
     }
     sound.effect("coin", 0.7);
     persist();
+  } else if (tool.type === "move") {
+    const res = moveItem(state.world, tool.id, c, r);
+    if (!res.ok) {
+      toast({ dark: "dark", taken: "taken" }[res.problem] ?? "taken");
+      return;
+    }
+    sound.effect("coin", 0.4);
+    setTool(null);
+    persist();
   } else if (tool.type === "shovel") {
     const res = removeAt(state.world, c, r);
     if (!res.ok) return toast("nothingToDig");
@@ -165,6 +175,13 @@ bus.on("cell-clicked", (c, r) => {
     toast(MSG.refund(res.refund));
     persist();
   }
+});
+
+// A tap on something already placed picks it up; it follows the pointer and a
+// second tap puts it down. Esc, a right click or a capture leaves it where it was.
+bus.on("item-picked", (id) => {
+  const it = state.world.items.find((x) => x.id === id);
+  if (it && !state.tool) setTool({ type: "move", id, kind: it.kind });
 });
 
 bus.on("world-changed", () => {

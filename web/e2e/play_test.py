@@ -664,6 +664,37 @@ def touch_run(browser, ok):
     page.wait_for_timeout(200)
     ok("touch: tapping the picked item in the bar again puts it away", page.evaluate("window.__game.state.tool") is None)
 
+    # item 3: tap a placed tent to pick it up, drag it, tap to put it down; Esc leaves it be
+    first = page.evaluate(f"window.__game.state.world.items.find(i => i.kind === 'tent' && i.col === {target[0]} && i.row === {target[1]})")
+    stars_before = page.evaluate("window.__game.state.world.stars")
+    finger_tap(cdp, page, scr(target[0] + 0.5, target[1] + 0.5))
+    tool = page.evaluate("window.__game.state.tool")
+    g = page.evaluate(GHOST)
+    ok(f"touch: a tap on a placed tent picks it up, shown where it stands ({tool}, {g})",
+       tool and tool["type"] == "move" and tool["id"] == first["id"] and g["shown"] and g["cell"] == target)
+    spot = page.evaluate(f"window.__freeSpot('tent', {json.dumps(target)}, 2)")
+    a, b = scr(target[0] + 0.5, target[1] + 0.5), scr(spot[0] + 0.5, spot[1] + 0.5)
+    touch(cdp, "touchStart", [a])
+    for k in range(1, 9):
+        touch(cdp, "touchMove", [(a[0] + (b[0] - a[0]) * k / 8, a[1] + (b[1] - a[1]) * k / 8)])
+        page.wait_for_timeout(30)
+    page.screenshot(path=SHOTS / "03_move_item.png")
+    faint = page.evaluate(f"window.__game.city().itemSprites.get({first['id']}).alpha")
+    touch(cdp, "touchEnd", [])
+    page.wait_for_timeout(200)
+    ok(f"touch: while carried the tent is drawn faint where it stood ({faint})", faint < 0.5)
+    finger_tap(cdp, page, b)
+    moved = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
+    ok(f"touch: the second tap puts the same tent down at the new spot, for free ({moved}, {spot})",
+       [moved["col"], moved["row"]] == spot and page.evaluate("window.__game.state.world.stars") == stars_before
+       and page.evaluate("window.__game.state.tool") is None)
+    spr = page.evaluate(f"(() => {{ const s = window.__game.city().itemSprites.get({first['id']}); return [s.x, s.alpha]; }})()")
+    ok(f"touch: the tent is drawn at its new spot, whole again ({spr})", abs(spr[0] - (spot[0] + 1) * 64) < 2 and spr[1] == 1)
+    finger_tap(cdp, page, b)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    still = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {first['id']})")
+    ok("touch: picked up and let go with Esc, it stays where it was", [still["col"], still["row"]] == spot and page.evaluate("window.__game.state.tool") is None)
     ok(f"touch: no page errors {errors}", not errors)
     ctx.close()
 

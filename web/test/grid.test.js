@@ -107,3 +107,24 @@ test("the big oasis and the rock arch have prices", () => {
 test("every sprite in the catalogue has a size", () => {
   for (const it of Object.values(ITEMS)) assert.ok(it.w >= 1 && it.h >= 1 && it.price > 0 && it.sprite);
 });
+
+test("a placed item moves for free onto open land, its own cells counting as free", async () => {
+  const { moveItem, moveProblem } = await import("../src/logic/grid.js");
+  const w = empty(35);
+  const tent = place(w, "tent", r0.c0, r0.r0).item;
+  assert.equal(w.stars, 0);
+  // one cell to the right overlaps its own old footprint, which is allowed, and costs nothing
+  const res = moveItem(w, tent.id, r0.c0 + 1, r0.r0);
+  assert.ok(res.ok);
+  assert.deepEqual(res.from, [r0.c0, r0.r0]);
+  assert.equal(w.stars, 0);
+  assert.equal(itemAt(w, r0.c0, r0.r0), null);
+  assert.equal(itemAt(w, r0.c0 + 2, r0.r0).id, tent.id);
+  w.stars = 10;
+  const rock = place(w, "rock1", r0.c0 + 4, r0.r0).item;
+  assert.equal(moveProblem(w, tent.id, r0.c0 + 3, r0.r0), "taken");
+  assert.equal(moveProblem(w, rock.id, -5, -5), "dark");
+  assert.equal(moveProblem(w, 9999, r0.c0, r0.r0), "gone");
+  assert.equal(moveItem(w, tent.id, r0.c0 + 3, r0.r0).ok, false);
+  assert.equal(w.items.find((i) => i.id === tent.id).col, r0.c0 + 1);
+});

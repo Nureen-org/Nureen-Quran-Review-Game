@@ -4,7 +4,7 @@
 import Phaser from "phaser";
 import { ITEMS } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
-import { itemAt, placeProblem } from "../logic/grid.js";
+import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, FLAME_TEX } from "./preload.js";
@@ -12,6 +12,8 @@ import { TOWN_CENTRE } from "../logic/world.js";
 import { waterCells, walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells } from "../logic/wander.js";
 
 const W = COLS * CELL;
+// Holding an item: a new one from the bar, or one already placed being moved.
+const carrying = (tool) => Boolean(tool && (tool.type === "place" || tool.type === "move"));
 const H = ROWS * CELL;
 // How far past the map the ground is drawn, in cells.
 const MARGIN = 6;
@@ -46,6 +48,7 @@ export class CityScene extends Phaser.Scene {
     this.veilLayer = this.add.layer().setDepth(2);
     this.flames = [];
     this.itemSprites = new Map();
+    this.itemAtSpot = new Map(); // where each sprite was drawn, "col,row"
     // the browser test raises this to watch many wander steps quickly
     this.walkSpeed = 1;
     this.drawGround();
@@ -347,10 +350,17 @@ export class CityScene extends Phaser.Scene {
       if (!live.has(id)) {
         if (spr) spr.destroy();
         this.itemSprites.delete(id);
+        this.itemAtSpot.delete(id);
       }
     }
     for (const it of state.world.items) {
-      if (!this.itemSprites.has(it.id)) this.itemSprites.set(it.id, this.spriteFor(it));
+      const spr = this.itemSprites.get(it.id);
+      const at = `${it.col},${it.row}`;
+      // a moved item is drawn again at its new spot
+      if (spr !== undefined && this.itemAtSpot.get(it.id) === at) continue;
+      if (spr) spr.destroy();
+      this.itemSprites.set(it.id, this.spriteFor(it));
+      this.itemAtSpot.set(it.id, at);
     }
     this.drawPaths();
   }
@@ -411,7 +421,7 @@ export class CityScene extends Phaser.Scene {
   /** Whether a pointer is over the item being placed (its footprint, a little enlarged). */
   onGhost(p) {
     const tool = state.tool;
-    if (!this.pointerCell || !tool || tool.type !== "place") return false;
+    if (!this.pointerCell || !carrying(tool)) return false;
     const def = ITEMS[tool.kind];
     const wp = this.cameras.main.getWorldPoint(p.x, p.y);
     const [c, r] = this.pointerCell;
@@ -423,7 +433,13 @@ export class CityScene extends Phaser.Scene {
   // item brings it there, so the child sees where it will go; a tap on it puts it down.
   tap(p, down) {
     const tool = state.tool;
-    if (tool && tool.type === "place") {
+    if (!tool) {
+      // a tap on something already placed picks it up to move it
+      const item = this.itemAtPoint(p);
+      if (item) bus.emit("item-picked", item.id);
+      return;
+    }
+    if (carrying(tool)) {
       if (down.touch && !down.onGhost) {
         this.pointerCell = this.cellAt(p);
         this.updateGhost();
@@ -439,7 +455,11 @@ export class CityScene extends Phaser.Scene {
   // screen (no pointer hovering) it is there to be dragged.
   onToolChanged() {
     const tool = state.tool;
-    if (tool && tool.type === "place") {
+    // the item being moved is drawn faint where it stood until it is put down
+    for (const [id, spr] of this.itemSprites) if (spr) spr.setAlpha(tool?.type === "move" && tool.id === id ? 0.35 : 1);
+    const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
+    if (moving) this.pointerCell = [moving.col, moving.row];
+    else if (tool && tool.type === "place") {
       const cam = this.cameras.main;
       const mid = cam.getWorldPoint(cam.width / 2, visibleHeight(cam.height) / 2);
       const def = ITEMS[tool.kind];
@@ -452,13 +472,28 @@ export class CityScene extends Phaser.Scene {
     const wp = this.cameras.main.getWorldPoint(p.x, p.y);
     const tool = state.tool;
     let c = Math.floor(wp.x / CELL), r = Math.floor(wp.y / CELL);
-    if (tool && tool.type === "place") {
+    if (carrying(tool)) {
       // centre the footprint on the pointer
       const def = ITEMS[tool.kind];
       c = Math.round(wp.x / CELL - def.w / 2);
       r = Math.round(wp.y / CELL - def.h / 2);
     }
     return [c, r];
+  }
+
+  /** The placed item under a pointer: its footprint, or the picture of a standing thing drawn over it. */
+  itemAtPoint(p) {
+    const [c, r] = this.cellAt(p);
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    let best = null;
+    for (const it of state.world.items) {
+      const spr = this.itemSprites.get(it.id);
+      if (!spr || ITEMS[it.kind].water) continue;
+      if (spr.getBounds().contains(wp.x, wp.y) && (!best || spr.depth > best[1])) best = [it, spr.depth];
+    }
+    const under = itemAt(state.world, c, r);
+    if (under && !ITEMS[under.kind].flat) return under;
+    return best ? best[0] : under;
   }
 
   updateGhost() {
@@ -475,7 +510,7 @@ export class CityScene extends Phaser.Scene {
       return;
     }
     const def = ITEMS[tool.kind];
-    const ok = !placeProblem(state.world, tool.kind, c, r);
+    const ok = tool.type === "move" ? !moveProblem(state.world, tool.id, c, r) : !placeProblem(state.world, tool.kind, c, r);
     this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.35).fillRect(c * CELL, r * CELL, def.w * CELL, def.h * CELL);
     this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(c * CELL, r * CELL, def.w * CELL, def.h * CELL);
     if (def.flat) {
