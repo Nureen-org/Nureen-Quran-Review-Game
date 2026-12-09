@@ -1462,7 +1462,10 @@ def touch_run(browser, ok):
        g["cell"] == target and after_scroll == before_scroll and page.evaluate(tents) == [])
     finger_tap(cdp, page, b)
     ok(f"touch: a tap on the tent puts it down there ({page.evaluate(tents)})", page.evaluate(tents) == [target])
-    # with the next tent, a tap away from it brings it there first, and does not place
+    ok("touch: after a tent (more than 10 stars) the hand is empty", page.evaluate("window.__game.state.tool") is None)
+    # with the next tent, picked from the bar again, a tap away from it brings it there first, and does not place
+    page.tap("[data-testid=item-tent]")
+    page.wait_for_timeout(200)
     away = page.evaluate(f"window.__freeSpot('tent', {json.dumps(target)}, 3)")
     finger_tap(cdp, page, scr(away[0] + 0.5, away[1] + 0.5))
     g = page.evaluate(GHOST)
@@ -1471,7 +1474,10 @@ def touch_run(browser, ok):
     ok("touch: the second tap puts it down", len(page.evaluate(tents)) == 2)
     page.tap("[data-testid=item-tent]")
     page.wait_for_timeout(200)
-    ok("touch: tapping the picked item in the bar again puts it away", page.evaluate("window.__game.state.tool") is None)
+    picked = (page.evaluate("window.__game.state.tool") or {}).get("kind")
+    page.tap("[data-testid=item-tent]")
+    page.wait_for_timeout(200)
+    ok("touch: tapping the picked item in the bar again puts it away", picked == "tent" and page.evaluate("window.__game.state.tool") is None)
 
     # item 3: tap a placed tent to pick it up, drag it, tap to put it down; Esc leaves it be
     first = page.evaluate(f"window.__game.state.world.items.find(i => i.kind === 'tent' && i.col === {target[0]} && i.row === {target[1]})")
