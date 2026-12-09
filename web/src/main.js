@@ -351,7 +351,8 @@ function showSurahList() {
     const info = quran.surahs[String(s)];
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "surah";
+    // a new surah has a gold rim round its name: it has double power
+    b.className = isNew(state.world, s) ? "surah new" : "surah";
     b.dataset.testid = `surah-${s}`;
     const fresh = isNew(state.world, s);
     b.innerHTML = `<span class="sname"></span><span class="sar" lang="ar"></span><span class="tag ${fresh ? "new" : "half"}"></span>`;

@@ -473,7 +473,14 @@ def main() -> int:
         page.screenshot(path=SHOTS / "05_capture_near_fire.png")
         page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
         page.wait_for_timeout(600)
-        ok("al-Ikhlas offered as new", "full power" in page.inner_text("[data-testid=surah-112]"))
+        ok("al-Ikhlas offered as new, with double power", "New surah: double power" in page.inner_text("[data-testid=surah-112]"))
+        rim = page.evaluate("""(() => { const s = n => getComputedStyle(document.querySelector(`[data-testid=surah-${n}]`));
+          return { cls: document.querySelector('[data-testid=surah-112]').className, width: s(112).borderTopWidth, colour: s(112).borderTopColor, shadow: s(112).boxShadow,
+                   title: document.getElementById('pick-title').textContent }; })()""")
+        ok(f"I: every new surah has a gold rim round its name, and the game says two old surahs or one new one beat the darkness ({rim})",
+           "new" in rim["cls"] and rim["width"] == "3px" and rim["colour"] == "rgb(255, 207, 74)" and rim["shadow"] != "none"
+           and "Two surahs you have recited before, or one new surah" in rim["title"])
+        page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
           const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
@@ -569,7 +576,10 @@ def main() -> int:
 
         # battle two: picking another surah part way puts the darkness back; a whole surah in one go wins
         start_battle(page)
-        ok("al-Ikhlas now offered at half power", "half power" in page.inner_text("[data-testid=surah-112]"))
+        old = page.evaluate("(() => { const b = document.querySelector('[data-testid=surah-112]'); return { cls: b.className, width: getComputedStyle(b).borderTopWidth, text: b.innerText }; })()")
+        ok(f"I: al-Ikhlas, recited now, is offered at normal power with no gold rim; al-Falaq keeps its rim ({old})",
+           "Recited before: normal power" in old["text"] and "new" not in old["cls"] and old["width"] == "2px"
+           and "new" in page.evaluate("document.querySelector('[data-testid=surah-113]').className"))
         page.click("[data-testid=surah-113]")
         FAKE["stop_after"] = 2
         recite_surah(page, 1000, "Keep going")
@@ -605,7 +615,7 @@ def main() -> int:
         page.click("[data-testid=surah-112]")
         recite_surah(page, 1000, "Well done")
         page.wait_for_timeout(3600)
-        ok("a half-power surah takes the darkness to half and asks for another", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
+        ok("I: a surah recited before takes the darkness half way and asks for one more", abs(darkness_bar(page) - 50) < 0.5 and page.is_visible("#surah-pick"))
         won_stars = stars(page)
         page.click("[data-testid=surah-108]")
         recite_surah(page, 1000, "Well done")

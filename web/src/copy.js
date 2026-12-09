@@ -53,10 +53,10 @@ export const MSG = {
 };
 
 export const BATTLE = {
-  pick: "Pick a surah to recite",
-  pickAgain: "The darkness is weaker. Pick another surah and recite it to the end to finish it off.",
-  tagNew: "New: full power",
-  tagHalf: "Finished before: half power",
+  pick: "Pick a surah to recite. Two surahs you have recited before, or one new surah, will beat the darkness.",
+  pickAgain: "The darkness is weaker. Recite one more surah to the end to finish it off.",
+  tagNew: "New surah: double power",
+  tagHalf: "Recited before: normal power",
   progress: (n) => `${n} ayahs`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
   popup: "The words are hidden. Recite the whole surah: they open as you reach them, and get their colours when you press Stop. Press Hint to open the next word.",
