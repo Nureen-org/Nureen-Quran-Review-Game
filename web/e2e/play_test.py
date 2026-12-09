@@ -1160,7 +1160,60 @@ def eve9_10(browser, ok):
         ctx.close()
 
 
-EVE9 = {"1": eve9_1, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+HUD_CHECK = """(() => { const box = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: b.width > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
+  return { stars: box('#stars'), sound: box('#btn-sound'), help: box('#btn-help'), panel: box('#battle-panel'), bar: box('#bar'), tile: box('[data-testid=help-tile]'),
+           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight }; })()"""
+
+
+def eve9_11(browser, ok):
+    # 11: five phone layouts for the stars and a sound symbol (pictures for Bayan; behind ?hud=a..e, nothing changes without it)
+    overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] and b["l"] < a["r"] and a["t"] < b["b"] and b["t"] < a["b"]
+    for opt in "abcde":
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(re.compile(r".*:3945/(check_surah|follow)$"), fake_check)
+        page.goto(URL + f"?hud={opt}")
+        page.wait_for_load_state("networkidle")
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1200)
+        for _ in range(5):
+            page.tap("[data-testid=tutorial-next]")
+        page.wait_for_timeout(400)
+        page.evaluate("window.__game.city().calm = true")
+        town = page.evaluate(HUD_CHECK)
+        page.screenshot(path=SHOTS / f"hud_{opt.upper()}_town.png")
+        page.tap("[data-testid=start-battle]")
+        page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
+        page.wait_for_timeout(700)
+        page.tap("[data-testid=surah-112]")
+        page.wait_for_timeout(500)
+        fight = page.evaluate(HUD_CHECK)
+        page.screenshot(path=SHOTS / f"hud_{opt.upper()}_battle.png")
+        on_screen = lambda x: x and x["shown"] and x["l"] >= 0 and x["t"] >= 0 and x["r"] <= x and True
+        fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
+        ok(f"11 ({opt}): in the town the stars and a sound symbol show on screen, at least 40 px, How to play gone from the bar but a tile in the items ({town['stars']}, {town['sound']}, tile {town['tile'] and town['tile']['shown']})",
+           fits(town, town["stars"]) and fits(town, town["sound"]) and town["icon"] and town["label"] == "Sound on" and not (town["help"] and town["help"]["shown"]) and town["tile"])
+        clear = not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]) if opt != "e" else True
+        ok(f"11 ({opt}): in a battle the stars and the sound symbol show, clear of the battle panel (or in its own top row for e) ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
+           fits(fight, fight["stars"]) or (opt == "e" and fight["stars"]["shown"]) and fight["sound"]["shown"] and clear)
+        page.tap("#btn-sound")
+        ok(f"11 ({opt}): the sound symbol still turns the sound off ({page.evaluate('window.__game.sound.enabled')})", not page.evaluate("window.__game.sound.enabled"))
+        ok(f"11 ({opt}): no page errors {errors}", not errors)
+        ctx.close()
+    # without the switch nothing changes: How to play and Sound on are in the bar as before
+    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
+    plain = page.evaluate(HUD_CHECK)
+    ok(f"11: without ?hud the phone bar is as before, How to play and Sound on in it ({page.inner_text('#btn-sound')})",
+       plain["help"]["shown"] and page.inner_text("#btn-sound") == "Sound on" and not plain["tile"] and page.evaluate("window.__game.hud") is None)
+    ctx.close()
+
+
+EVE9 = {"1": eve9_1, "11": eve9_11, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):

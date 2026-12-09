@@ -31,6 +31,7 @@ export const TUTORIAL = [
   },
 ];
 
+export const TUTORIAL_HELP = "How to play";
 export const TUTORIAL_NEXT = "Next";
 
 export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };
