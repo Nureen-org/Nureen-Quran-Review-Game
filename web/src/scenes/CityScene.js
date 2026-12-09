@@ -50,6 +50,8 @@ const INSIDE_MAX_MS = 9000;
 const WALK_GAP = 2;
 // After a battle, or on opening the game, the darkness waits this long first.
 const CATCH_GRACE_MS = 8000;
+// With something in hand when the darkness strikes, the siren rings and she has this long to finish.
+const CAPTURE_WARN_MS = 2000;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
@@ -813,7 +815,7 @@ export class CityScene extends Phaser.Scene {
 
   // A lantern that comes close to the fire is grabbed, wherever she was going.
   catchNearDark(time) {
-    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || time < this.catchAfter) return;
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || time < this.catchAfter) return;
     const l = this.lanterns.find((x) => !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (l) this.startCapture(l);
   }
@@ -854,8 +856,21 @@ export class CityScene extends Phaser.Scene {
 
   // The darkness grabs a lantern: the one given (she came too close), or a
   // random one, who glides to the nearest open cell on the edge first.
-  startCapture(chosen) {
-    if (state.mode !== "city") return;
+  startCapture(chosen, now = false) {
+    if (state.mode !== "city" || this.warning) return;
+    // With an item or the shovel in hand, the siren rings first and she has
+    // CAPTURE_WARN_MS to finish (Bayan, 9 December); a lantern already at the
+    // fire waits there.
+    if (state.tool && !now) {
+      this.warning = true;
+      if (chosen && !chosen.captured) this.stopWalk(chosen);
+      bus.emit("capture-warning");
+      this.time.delayedCall(CAPTURE_WARN_MS, () => {
+        this.warning = false;
+        this.startCapture(chosen, true);
+      });
+      return;
+    }
     if (this.captive) {
       // a lantern is still held from a battle left unfinished
       state.mode = "capture";

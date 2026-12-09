@@ -301,10 +301,20 @@ bus.on("capture-begun", () => {
   $("btn-battle").hidden = true;
 });
 
+// The darkness is coming while she holds an item or the shovel: the siren
+// rings now, and the capture follows two seconds later.
+let warningSiren = null;
+bus.on("capture-warning", () => {
+  toast("warning");
+  warningSiren = sound.effect("siren", 0.55) ?? null;
+});
+
 bus.on("captured", (tint) => {
   state.captive = tint;
   toast("captured");
-  const siren = sound.effect("siren", 0.55);
+  // the siren that warned her keeps ringing; otherwise it starts now
+  const siren = warningSiren && !warningSiren.paused && !warningSiren.ended ? warningSiren : sound.effect("siren", 0.55);
+  warningSiren = null;
   setTimeout(() => {
     if (siren) siren.pause();
     startBattle();

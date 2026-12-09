@@ -47,6 +47,7 @@ export const MSG = {
   undoTaken: "That cannot be undone now: something is in the way.",
   undoStars: "Not enough stars to undo that dig.",
   undoGone: "That cannot be undone now.",
+  warning: "The darkness is reaching for a lantern! Quick, finish what you are doing.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
 };

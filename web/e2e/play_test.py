@@ -411,11 +411,25 @@ def main() -> int:
         page.evaluate(f"window.__putLantern({spots['far'][0]}, {spots['far'][1]})")
         page.wait_for_timeout(700)
         ok(f"a lantern {spots['farDist']:.2f} cells from the fire is left alone", page.evaluate("window.__game.state.mode") == "city")
+        # B: she is holding a tent when the lantern touches the fire: the siren rings, she has 2 seconds, then the capture
+        page.evaluate("""(() => { window.__fxLog = []; const s = window.__game.sound, e = s.effect.bind(s);
+          s.effect = (n, v) => { window.__fxLog.push([n, performance.now()]); return e(n, v); };
+          window.__game.bus.once('capture-begun', () => { window.__capturedAt = performance.now(); }); })()""")
+        page.click("[data-testid=tab-buildings]")
+        page.click("[data-testid=item-tent]")
         page.evaluate(f"window.__putLantern({spots['near'][0]}, {spots['near'][1]})")
-        page.wait_for_timeout(250)
+        page.wait_for_timeout(1000)
+        page.screenshot(path=SHOTS / "b_siren_while_holding.png")
+        mid = page.evaluate("({ mode: window.__game.state.mode, tool: window.__game.state.tool, fx: window.__fxLog.map(f => f[0]), toast: document.getElementById('toast').textContent })")
+        ok(f"B: holding a tent, the siren rings first and she keeps the tent and the town for now ({mid})",
+           mid["mode"] == "city" and mid["tool"] and mid["tool"]["kind"] == "tent" and mid["fx"].count("siren") == 1 and "darkness" in mid["toast"])
+        page.wait_for_function("window.__game.state.mode !== 'city'", timeout=5000)
         grabbed = page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
-          return { mode: window.__game.state.mode, same: s.captive === s.lanterns[0] }; })()""")
-        ok(f"a lantern {spots['nearDist']:.2f} cells from the fire is grabbed at once ({grabbed})", grabbed["mode"] == "capture" and grabbed["same"])
+          const siren = window.__fxLog.find(f => f[0] === 'siren')[1];
+          return { mode: window.__game.state.mode, same: s.captive === s.lanterns[0], tool: window.__game.state.tool,
+                   wait: window.__capturedAt - siren, sirens: window.__fxLog.filter(f => f[0] === 'siren').length }; })()""")
+        ok(f"B: the capture comes 2 seconds after the siren, the tent is put away and the lantern by the fire is the one grabbed ({grabbed})",
+           grabbed["mode"] == "capture" and grabbed["same"] and grabbed["tool"] is None and 1900 <= grabbed["wait"] <= 2600)
         page.wait_for_timeout(450)
         page.screenshot(path=SHOTS / "05_capture_near_fire.png")
         page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
