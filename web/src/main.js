@@ -862,6 +862,7 @@ window.__game = {
   items: ITEMS,
   blockedCells: () => [...blockedCells(state.world)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
+  doorOf: (it) => doorOf(it),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
   // whatever covers a cell, base or picture (null when the cell is bare)
   itemAt: (c, r) => itemAt(state.world, c, r),

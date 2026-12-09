@@ -157,20 +157,19 @@ WATER_WATCH = """() => {
 # building's cells other than its door cell counts as bad; frames in a door cell
 # are counted.
 WALL_WATCH = """() => {
-  const scene = window.__game.city();
+  // a building's walls are its bottom row, where it stands (the rows above are only its picture, walked behind),
+  // its door the cell of that row the door is in
+  const scene = window.__game.city(), g = window.__game;
   const w = window.__walls = { bad: [], door: 0 };
-  const doors = { tent: 0.5, house3: 0.43, house2: 0.77, castle_square: 0.51, castle_round: 0.51, house1: 0.64 };
-  const size = { tent: [2, 2], house3: [3, 2], house2: [3, 3], castle_square: [2, 2], castle_round: [2, 2], house1: [3, 3] };
   scene.events.on('postupdate', () => {
     const walls = new Map();
-    for (const it of window.__game.state.world.items) {
-      if (!(it.kind in doors)) continue;
-      const [bw, bh] = size[it.kind], dc = Math.min(it.col + bw - 1, Math.floor(it.col + doors[it.kind] * bw));
-      for (let c = 0; c < bw; c++) for (let r = 0; r < bh; r++)
-        walls.set((it.col + c) + ',' + (it.row + r), it.col + c === dc && r === bh - 1 ? 'door' : 'wall');
+    for (const it of g.state.world.items) {
+      const d = g.items[it.kind], door = g.doorOf(it);
+      if (!door) continue;
+      for (let c = 0; c < d.w; c++) walls.set((it.col + c) + ',' + (it.row + d.h - 1), it.col + c === door.door[0] ? 'door' : 'wall');
     }
     scene.lanterns.forEach((l, i) => {
-      if (!l.visible || l.alpha === 0 || l.captured) return;
+      if (!l.visible || l.alpha === 0 || l.captured || l.climbing) return;
       const k = walls.get(Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64));
       if (k === 'door') w.door++;
       else if (k === 'wall' && w.bad.length < 10) w.bad.push(i + '@' + Math.floor(l.x / 64) + ',' + Math.floor(l.y / 64));
@@ -1965,7 +1964,8 @@ def touch_run(browser, ok):
        [moved["col"], moved["row"]] == spot and page.evaluate("window.__game.state.world.stars") == stars_before
        and page.evaluate("window.__game.state.tool") is None)
     spr = page.evaluate(f"(() => {{ const s = window.__game.city().itemSprites.get({first['id']}); return [s.x, s.alpha]; }})()")
-    ok(f"touch: the tent is drawn at its new spot, whole again ({spr})", abs(spr[0] - (spot[0] + 1) * 64) < 2 and spr[1] == 1)
+    # the tent's picture sits half a cell right of its footprint's middle, so its door is mid-cell (eve9 point 6)
+    ok(f"touch: the tent is drawn at its new spot, whole again ({spr})", abs(spr[0] - (spot[0] + 1.5) * 64) < 2 and spr[1] == 1)
     finger_tap(cdp, page, b)
     finger_tap(cdp, page, b)
     ok("touch: picked up and put down where it stood, it stays and adds no undo step", page.evaluate("window.__game.state.tool") is None
@@ -2107,14 +2107,19 @@ def touch_run(browser, ok):
        and page.evaluate("window.__game.state.world.stars") == before_stars)
     # item 9: a lantern walks into a house through its door, stays inside a while and comes out the same door
     house = page.evaluate("""(() => { const g = window.__game, w = g.state.world;
-      for (const kind of ['house1', 'house3', 'castle_square'])
+      for (const kind of ['castle_square', 'house3', 'house1'])
       for (let c = 4; c < 36; c++) for (let r = 4; r < 24; r++) {
         // the cell in front of the door well clear of the darkness, so nobody is grabbed on the way
-        if (window.__game.city().darkDistance({ x: (c + 1.5) * 64, y: (r + 3.5) * 64 }) < 2) continue;
-        if (g.placeProblem(kind, c, r) !== null || g.placeProblem('path', c + 1, r + 3) !== null || g.itemAt(c + 1, r + 3) !== null) continue;
-        let bare = true;
-        for (let dc = 0; dc < g.items[kind].w; dc++) for (let dr = 0; dr < g.items[kind].h; dr++) if (g.itemAt(c + dc, r + dr)) bare = false;
-        if (!bare) continue;
+        const [fc, fr] = g.doorOf({ kind, col: c, row: r }).front;
+        if (window.__game.city().darkDistance({ x: (fc + 0.5) * 64, y: (fr + 0.5) * 64 }) < 2) continue;
+        if (g.placeProblem('path', fc, fr) !== null) continue;
+        let open = true;
+        for (let dc = 0; dc < g.items[kind].w; dc++) for (let dr = 0; dr < g.items[kind].h; dr++) if (window.__game.city().darkDistance({ x: (c + dc + 0.5) * 64, y: (r + dr + 0.5) * 64 }) < 0.5) open = false;
+        if (!open) continue;
+        // the bigger buildings do not fit between what stands there by now: clear their ground and the door's front first
+        const d = g.items[kind];
+        w.items = w.items.filter(i => { const e = g.items[i.kind];
+          return i.col + e.w <= c || i.col >= c + d.w || i.row + e.h <= r || i.row > r + d.h; });
         const it = { id: w.nextId++, kind, col: c, row: r }; w.items.push(it); g.bus.emit('world-changed'); return it; } })()""")
     page.evaluate(f"window.__game.centreOnCell({house['col']} + 1.5, {house['row']} + 2.5)")
     page.evaluate(WALL_WATCH)
