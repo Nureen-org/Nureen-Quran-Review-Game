@@ -1,6 +1,7 @@
 // Music and sound effects. Browsers only allow sound after a click, so
 // unlock() runs from the tutorial's first button (or any first click).
-// No music plays while the tutorial is open (hold).
+// No music plays while the tutorial is open (hold), and all sound stops while
+// the page is hidden or the window has lost focus (suspend).
 
 const BASE = "/assets/sounds/";
 const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5 };
@@ -21,6 +22,8 @@ export class Sound {
     this.target = { nasheed: 0, battle: 0, growl: 0 };
     this.silenced = false; // while the child recites
     this.held = false; // while the tutorial is open
+    this.suspended = false; // while the child is away from the page
+    this.effects = new Set(); // effects still playing, so they can be stopped
     setInterval(() => this.step(), 50);
   }
 
@@ -30,13 +33,25 @@ export class Sound {
     this.step();
   }
 
+  /** Away from the page: everything stops at once; music comes back on return. */
+  suspend(on) {
+    if (on === this.suspended) return;
+    this.suspended = on;
+    if (on) {
+      for (const a of Object.values(this.music)) a.pause();
+      for (const a of this.effects) a.pause();
+      this.effects.clear();
+    }
+    this.step();
+  }
+
   unlock() {
     if (this.unlocked) return;
     this.unlocked = true;
     // started inside the click, which some browsers need before they allow
     // music later; paused again straight away if music is not wanted yet
     for (const a of Object.values(this.music)) {
-      a.play().then(() => this.held && a.pause()).catch(() => {});
+      a.play().then(() => (this.held || this.suspended) && a.pause()).catch(() => {});
     }
   }
 
@@ -64,6 +79,7 @@ export class Sound {
 
   step() {
     for (const [k, a] of Object.entries(this.music)) {
+      if (this.suspended) continue;
       if (this.held) {
         a.volume = 0;
         if (!a.paused) a.pause();
@@ -81,9 +97,12 @@ export class Sound {
   }
 
   effect(name, volume = 0.8) {
-    if (!this.enabled || !this.unlocked) return;
+    if (!this.enabled || !this.unlocked || this.suspended) return;
     const a = new Audio(BASE + name + ".mp3");
     a.volume = volume;
+    this.effects.add(a);
+    a.addEventListener("ended", () => this.effects.delete(a));
+    a.addEventListener("pause", () => this.effects.delete(a));
     a.play().catch(() => {});
     return a;
   }

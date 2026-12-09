@@ -187,6 +187,17 @@ $("btn-sound").onclick = () => {
 };
 document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
+// All sound stops when the child leaves the page (another tab, another app,
+// the phone's home screen) and comes back when she returns.
+function away() {
+  return document.visibilityState === "hidden" || !document.hasFocus();
+}
+document.addEventListener("visibilitychange", () => sound.suspend(away()));
+window.addEventListener("pagehide", () => sound.suspend(true));
+window.addEventListener("pageshow", () => sound.suspend(away()));
+window.addEventListener("blur", () => sound.suspend(true));
+window.addEventListener("focus", () => sound.suspend(away()));
+
 // ---------- capture and battle ----------
 let battle = null;
 let current = null; // { surah, index, ayahs }; the rules keep their own count in battle.run

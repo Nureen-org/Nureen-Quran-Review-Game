@@ -223,6 +223,34 @@ def main() -> int:
             page.click("[data-testid=tutorial-next]")
         page.wait_for_timeout(700)
         ok("the music comes back after How to play closes", not music(page)["nasheed"]["paused"] and music(page)["nasheed"]["volume"] > 0.1)
+        # leaving the page stops every sound; coming back starts the music again
+        page.evaluate("window.__fx = window.__game.sound.effect('siren', 0.1)")
+        other = ctx.new_page()
+        other.goto("about:blank")
+        other.bring_to_front()
+        page.wait_for_timeout(400)
+        hidden_state = page.evaluate("document.visibilityState")
+        if hidden_state != "hidden":
+            # a headless browser may keep both tabs visible: tell the page it was hidden
+            page.evaluate("""(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+              document.dispatchEvent(new Event('visibilitychange')); })()""")
+        page.wait_for_timeout(300)
+        away = music(page)
+        ok(f"a hidden tab stops all music and sound effects ({hidden_state}, {away})",
+           all(m["paused"] for m in away.values()) and page.evaluate("window.__fx.paused"))
+        page.wait_for_timeout(500)
+        ok("the music stays off while the tab is hidden", all(m["paused"] for m in music(page).values()))
+        page.bring_to_front()
+        other.close()
+        page.evaluate("""(() => { delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('focus')); })()""")
+        page.wait_for_timeout(700)
+        ok(f"back on the tab, the music plays again ({music(page)})", not music(page)["nasheed"]["paused"] and music(page)["nasheed"]["volume"] > 0.05)
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        page.wait_for_timeout(200)
+        ok("the window losing focus stops the music too", all(m["paused"] for m in music(page).values()))
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.wait_for_timeout(500)
         ok("city: no growl at the starting view", page.evaluate("window.__game.game.scene.getScene('city').darkMix") == 0)
         ok("build bar shows both towers at 90 stars",
            "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
