@@ -338,8 +338,14 @@ def main() -> int:
            words[0]["color"] != TRANSPARENT and all(w["color"] == TRANSPARENT for w in words[1:]))
         page.click("[data-testid=record]")
         page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
-        page.wait_for_timeout(800)
+        page.wait_for_timeout(420)
+        page.screenshot(path=SHOTS / "07_light_balls.png")
+        page.wait_for_timeout(400)
         ok("word popup: a passed check shows every word green", all(w["color"] == GREEN for w in page.evaluate(WORDS)))
+        balls = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
+          return { lantern: b.lantern.x, balls: b.balls }; })()""")
+        ok(f"the balls of light fly from Nureen into the fire ({balls})",
+           len(balls["balls"]) >= 3 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
         ok("one ayah of four takes a quarter off the meter", abs(darkness_bar(page) - 75) < 0.5)
         # leaving the surah part way gives its push back
         page.wait_for_timeout(1700)

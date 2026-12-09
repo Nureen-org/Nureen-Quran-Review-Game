@@ -1,7 +1,8 @@
 // The battle: the captured lantern held by the darkness, shaking and scared,
 // with strands of dark flame wound round her like ropes and two more running
-// back to the wall of darkness. Each correct ayah throws balls of light that
-// push the darkness back; the ropes loosen as it weakens and fall away at the end.
+// back to the wall of darkness. Each correct ayah throws balls of light from her
+// into the fire that push the darkness back; the ropes loosen as it weakens and
+// fall away at the end.
 import Phaser from "phaser";
 import { bus, state } from "../state.js";
 import { makeLantern } from "../lantern.js";
@@ -181,13 +182,22 @@ export class BattleScene extends Phaser.Scene {
   }
 
   onHit(darkness, count = 3) {
+    // the balls of light leave from Nureen and fly into the fire
+    this.balls = [];
     for (let i = 0; i < count; i++) {
       this.time.delayedCall(i * 160, () => {
+        const h = this.lantern.list[0].height * this.lantern.scaleY;
+        const x0 = this.lantern.x + 20, y0 = this.lantern.y - h * (0.35 + Math.random() * 0.3);
         const y = this.stageH * (0.35 + Math.random() * 0.4);
-        const ball = this.add.sprite(-60, y, "bolt_1").setFlipX(true).setScale(0.55).setDepth(8).play("bolt");
+        const ball = this.add.sprite(x0, y0, "bolt_1").setFlipX(true).setScale(0.25).setDepth(8).play("bolt");
+        const front = this.frontX();
+        const flight = { fromX: x0, toX: front + Math.max(140, 0.3 * (this.scale.width - front)) };
+        this.balls.push(flight);
         this.tweens.add({
           targets: ball,
-          x: this.frontX() + 40,
+          x: flight.toX,
+          y,
+          scale: 0.55,
           duration: 520,
           ease: "Quad.easeIn",
           onComplete: () => {
