@@ -2,7 +2,7 @@
 // the darkness round the edge. The camera is zoomed in on the town; the child
 // pans by dragging, with the arrow keys or WASD, or on the minimap.
 import Phaser from "phaser";
-import { ITEMS, baseRows, pictureWidth, pictureShift } from "../logic/catalogue.js";
+import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
@@ -733,11 +733,12 @@ export class CityScene extends Phaser.Scene {
     }
     const def = ITEMS[tool.kind];
     const ok = tool.type === "move" ? !moveProblem(state.world, tool.id, c, r) : !placeProblem(state.world, tool.kind, c, r);
-    // the square it takes, faint, and its base (the part that may not overlap anything else's base) filled
-    const base = baseRows(def);
-    this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.45).strokeRect(c * CELL, r * CELL, def.w * CELL, def.h * CELL);
-    this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.4).fillRect(c * CELL, (r + def.h - base) * CELL, def.w * CELL, base * CELL);
-    this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(c * CELL, (r + def.h - base) * CELL, def.w * CELL, base * CELL);
+    // only its base, where it meets the ground, as wide as in its picture (Bayan,
+    // 9 December evening: no square over the whole item, and smaller for a palm)
+    const [bx, by, bw, bh] = baseBox(def);
+    this.ghostRect = { x: (c + bx) * CELL, y: (r + by) * CELL, w: bw * CELL, h: bh * CELL }; // read by the browser test
+    this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.4).fillRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
+    this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
     if (def.flat) {
       const key = tool.kind === "path" ? "path_0000" : `tile_${def.sprite}`;
       this.ghost.setTexture(key).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);

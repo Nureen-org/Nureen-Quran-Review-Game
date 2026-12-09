@@ -1127,7 +1127,41 @@ def eve9_5(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+
+BASE_GHOST = """(() => { const s = window.__game.city(), r = s.ghostRect, t = window.__game.state.tool, d = window.__game.items[t.kind], [c, row] = s.pointerCell;
+  const cmds = s.ghostBox.commandBuffer.length;
+  return { w: r.w / 64, h: r.h / 64, x: r.x / 64 - c, bottom: (r.y + r.h) / 64 - row, fw: d.w, fh: d.h, cmds }; })()"""
+
+
+def eve9_10(browser, ok):
+    # 10: while placing, only the base rectangle shows, fitted to the item's base: small for a palm, no square over the whole item
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.evaluate("window.__game.city().calm = true")
+        page.evaluate("(() => { const w = window.__game.state.world; w.stars = 900; window.__game.bus.emit('world-changed'); })()")
+        press = page.tap if phone else page.click
+        press("[data-testid=tab-nature]")
+        press("[data-testid=item-tree1]")
+        page.wait_for_timeout(300)
+        palm = page.evaluate(BASE_GHOST)
+        page.screenshot(path=SHOTS / f"eve9_10_placing_palm_{tag}.png")
+        page.keyboard.press("Escape")
+        press("[data-testid=tab-buildings]")
+        press("[data-testid=item-house1]")
+        page.wait_for_timeout(300)
+        house = page.evaluate(BASE_GHOST)
+        page.screenshot(path=SHOTS / f"eve9_10_placing_big_house_{tag}.png")
+        page.keyboard.press("Escape")
+        ok(f"10 ({tag}): placing a palm shows only a small base rectangle at its foot, under 0.6 of a cell wide and half a cell deep ({palm})",
+           palm["w"] < 0.6 and palm["h"] <= 0.5 and abs(palm["bottom"] - palm["fh"]) < 0.01 and palm["x"] > 0.3)
+        ok(f"10 ({tag}): the big house's base rectangle is its wall's width, one cell deep, along its bottom edge, and nothing is drawn over the rest ({house})",
+           4 < house["w"] < house["fw"] and abs(house["h"] - 1) < 0.01 and abs(house["bottom"] - house["fh"]) < 0.01 and house["cmds"] == palm["cmds"])
+        ok(f"10 ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+EVE9 = {"1": eve9_1, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):

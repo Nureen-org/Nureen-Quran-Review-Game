@@ -174,3 +174,15 @@ test("a placed item moves for free onto open land, its own cells counting as fre
   assert.equal(moveItem(w, tent.id, r0.c0 + 3, r0.r0).ok, false);
   assert.equal(w.items.find((i) => i.id === tent.id).col, r0.c0 + 1);
 });
+
+test("the placing square is only an item's base, narrower for a palm than its footprint (Bayan, 9 December evening)", async () => {
+  const { baseBox, ITEMS } = await import("../src/logic/catalogue.js");
+  for (const [kind, def] of Object.entries(ITEMS)) {
+    const [x, y, w, h] = baseBox(def);
+    assert.ok(x >= -0.01 && x + w <= def.w + 0.01 && y + h === def.h && w > 0 && h > 0, kind);
+    if (!def.flat && !def.water) assert.ok(h <= 1, kind);
+  }
+  assert.ok(baseBox(ITEMS.tree1)[2] < 0.6 && baseBox(ITEMS.tree1)[3] < 0.5);
+  assert.ok(baseBox(ITEMS.house1)[2] > 4);
+  assert.deepEqual(baseBox(ITEMS.water2), [0, 0, 2, 2]);
+});

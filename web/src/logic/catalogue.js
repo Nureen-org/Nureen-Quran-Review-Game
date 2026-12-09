@@ -4,6 +4,9 @@
 // Two items may share a sprite at different sizes. scale draws the picture
 // smaller than its footprint (the young palm, Bayan, 9 December).
 // water marks pools: lanterns walk round them and they are drawn at ground level.
+// base is where the thing meets the ground in its picture, as shares of the
+// picture's width [left, right] (measured from the bottom fifth of each
+// picture): the placing square shows only that (Bayan, 9 December evening).
 // door is where a building's door is, as a share of its picture's width from
 // the left; a lantern goes in and out there, on the building's front row of cells.
 
@@ -18,42 +21,42 @@ export const ITEMS = {
   // front row, as a share of the picture's width (for the house with stairs,
   // the foot of the stairs). doorStyle: how the door is drawn opening (an
   // arched door, a tent's flap; else a square door on its left hinge).
-  tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921] },
-  house3: { tab: "buildings", name: "Low house", price: 60, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958] },
+  tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921], base: [0.15, 0.84] },
+  house3: { tab: "buildings", name: "Low house", price: 60, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
   // stairs: the way up from their foot to the door, as shares of the picture
   house2: { tab: "buildings", name: "House with stairs", price: 80, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
-    stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]] },
-  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943] },
-  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823] },
-  house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907] },
+    stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]], base: [0.15, 0.82] },
+  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943], base: [0.17, 0.83] },
+  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823], base: [0.13, 0.86] },
+  house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907], base: [0.11, 0.87] },
 
   // Nature
-  rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4" },
-  rock3: { tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "rock3" },
-  rock1: { tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "rock1" },
-  rock2: { tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "rock2" },
-  cactus1: { tab: "nature", name: "Cactus", price: 6, w: 1, h: 1, sprite: "cactus1" },
-  cactus2: { tab: "nature", name: "Wide cactus", price: 6, w: 1, h: 1, sprite: "cactus2" },
-  cactus3: { tab: "nature", name: "Tall cactus", price: 6, w: 1, h: 1, sprite: "cactus3" },
-  tree1: { tab: "nature", name: "Palm tree", price: 12, w: 2, h: 2, sprite: "tree1" },
-  tree2: { tab: "nature", name: "Young palm", price: 12, w: 2, h: 2, sprite: "tree2", scale: 0.7 },
-  tree3: { tab: "nature", name: "Small palm", price: 12, w: 2, h: 2, sprite: "tree3" },
+  rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4", base: [0.34, 0.81] },
+  rock3: { tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "rock3", base: [0.26, 0.8] },
+  rock1: { tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "rock1", base: [0.27, 0.85] },
+  rock2: { tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "rock2", base: [0.25, 0.89] },
+  cactus1: { tab: "nature", name: "Cactus", price: 6, w: 1, h: 1, sprite: "cactus1", base: [0.38, 0.72] },
+  cactus2: { tab: "nature", name: "Wide cactus", price: 6, w: 1, h: 1, sprite: "cactus2", base: [0.16, 0.58] },
+  cactus3: { tab: "nature", name: "Tall cactus", price: 6, w: 1, h: 1, sprite: "cactus3", base: [0.37, 0.58] },
+  tree1: { tab: "nature", name: "Palm tree", price: 12, w: 2, h: 2, sprite: "tree1", base: [0.29, 0.55] },
+  tree2: { tab: "nature", name: "Young palm", price: 12, w: 2, h: 2, sprite: "tree2", scale: 0.7, base: [0.44, 0.64] },
+  tree3: { tab: "nature", name: "Small palm", price: 12, w: 2, h: 2, sprite: "tree3", base: [0.42, 0.67] },
   water2: { tab: "nature", name: "Pond", price: 20, w: 2, h: 2, sprite: "water2", water: true },
   water1: { tab: "nature", name: "Oasis", price: 30, w: 3, h: 2, sprite: "water1", water: true },
   water3: { tab: "nature", name: "Big oasis", price: 34, w: 4, h: 3, sprite: "water1", water: true },
-  cliff5: { tab: "nature", name: "Sand hill", price: 16, w: 2, h: 2, sprite: "cliff5" },
-  cliff4: { tab: "nature", name: "Tall rock", price: 18, w: 2, h: 2, sprite: "cliff4" },
-  cliff1: { tab: "nature", name: "Rock arch", price: 26, w: 4, h: 2, sprite: "cliff1" },
+  cliff5: { tab: "nature", name: "Sand hill", price: 16, w: 2, h: 2, sprite: "cliff5", base: [0.24, 0.86] },
+  cliff4: { tab: "nature", name: "Tall rock", price: 18, w: 2, h: 2, sprite: "cliff4", base: [0.28, 0.78] },
+  cliff1: { tab: "nature", name: "Rock arch", price: 26, w: 4, h: 2, sprite: "cliff1", base: [0.13, 0.93] },
 
   // Props. The path is one block: each path cell takes the look its
   // neighbours give it (logic/paths.js), so paths join up on their own.
   path: { tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "path", flat: true },
   // no longer in the bar (Bayan, 9 December), kept so older saves still load
   patch: { tab: "props", name: "Stepping patch", price: 2, w: 1, h: 1, sprite: "patch", flat: true, hidden: true },
-  jar2: { tab: "props", name: "Vase", price: 4, w: 1, h: 1, sprite: "jar2" },
-  jar1: { tab: "props", name: "Pot", price: 6, w: 1, h: 1, sprite: "jar1" },
-  campfire: { tab: "props", name: "Campfire", price: 10, w: 2, h: 2, sprite: "campfire" },
-  well: { tab: "props", name: "Well", price: 26, w: 2, h: 2, sprite: "well" },
+  jar2: { tab: "props", name: "Vase", price: 4, w: 1, h: 1, sprite: "jar2", base: [0.25, 0.74] },
+  jar1: { tab: "props", name: "Pot", price: 6, w: 1, h: 1, sprite: "jar1", base: [0.21, 0.77] },
+  campfire: { tab: "props", name: "Campfire", price: 10, w: 2, h: 2, sprite: "campfire", base: [0.29, 0.82] },
+  well: { tab: "props", name: "Well", price: 26, w: 2, h: 2, sprite: "well", base: [0.23, 0.78] },
 };
 
 /**
@@ -97,6 +100,24 @@ export function pictureShift(def) {
 /** Where along a building's footprint its door is, in cells from its left edge: always the middle of a cell. */
 export function doorX(def) {
   return pictureDoorX(def) + pictureShift(def);
+}
+
+/**
+ * The rectangle an item stands on, for the placing square, in cells from the
+ * top left of its footprint: [left, top, width, height]. A pool or a path
+ * fills its whole footprint; anything standing shows its own base along its
+ * bottom edge, as wide as the base in its picture and less deep when narrow
+ * (a palm's trunk), never the rows above that hold only its picture.
+ */
+export function baseBox(def) {
+  if (def.flat || def.water) return [0, 0, def.w, def.h];
+  const [a, b] = def.base ?? [0.1, 0.9];
+  const pw = pictureWidth(def);
+  // kept on the footprint, the cells that block (a tent's picture sits half a cell over, to put its door mid-cell)
+  const left = Math.max(0, def.w / 2 + pictureShift(def) + (a - 0.5) * pw);
+  const width = Math.min(def.w, def.w / 2 + pictureShift(def) + (b - 0.5) * pw) - left;
+  const depth = Math.min(1, Math.max(0.35, width * 0.5));
+  return [left, def.h - depth, width, depth];
 }
 
 export function itemsInTab(tab) {
