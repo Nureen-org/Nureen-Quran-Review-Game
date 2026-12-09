@@ -1,10 +1,10 @@
 // Every line of English the game shows, in one place.
 
-// How to play, in Bayan's words (Feedback doc, 9 December).
+// How to play, in Bayan's words (Feedback doc, revised 9 December, 13:50).
 export const TUTORIAL = [
   {
     img: "/assets/ui/lantern_icon.png",
-    title: "Welcome to Nureen's world",
+    title: "Welcome to Nureen's world!",
     text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!",
     next: "Start",
   },
@@ -16,7 +16,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/flame10_1.png",
     title: "The darkness",
-    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Start battle whenever you are ready.",
+    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!",
   },
   {
     img: "/assets/ui/star.png",
@@ -26,7 +26,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/buff_6.png",
     title: "Recitation",
-    text: "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
+    text: "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it.",
     next: "Let's build",
   },
 ];

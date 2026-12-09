@@ -74,13 +74,13 @@ def fake_check(route):
                   headers={"access-control-allow-origin": "*"})
 
 
-# Bayan's How to play, from her Feedback doc of 9 December, with "Start battle".
+# Bayan's How to play, from her Feedback doc as revised on 9 December at 13:50 ("surahs" for "surah's").
 HOW_TO_PLAY = [
-    ("Welcome to Nureen's world", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
+    ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
-    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. You get stars, and there is new land to build on. You can also press Start battle whenever you are ready."),
+    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
     ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village."),
-    ("Recitation", "The words of each ayah start hidden. Recite from memory, and after the check every word pops up: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it."),
+    ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it."),
 ]
 
 
@@ -688,7 +688,19 @@ def dec9_8_9_10_11(browser, ok):
     ctx.close()
 
 
-DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5, "7": dec9_7, "8": dec9_8_9_10_11}
+
+def dec9_12(browser, ok):
+    # 12: How to play is Bayan's revised text, word for word
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800}, tutorial=False)
+    seen = []
+    for _ in range(len(HOW_TO_PLAY)):
+        seen.append((page.inner_text("#tut-title"), page.inner_text("#tut-text")))
+        page.click("[data-testid=tutorial-next]")
+    ok(f"12: How to play is Bayan's revised text word for word ({[t for t, _ in seen]})", seen == HOW_TO_PLAY)
+    ctx.close()
+
+
+DEC9 = {"6": dec9_6, "6b": dec9_6b, "4": dec9_4, "1": dec9_1, "2": dec9_2, "3": dec9_3, "5": dec9_5, "7": dec9_7, "8": dec9_8_9_10_11, "12": dec9_12}
 
 
 def dec9_run(browser, ok):
