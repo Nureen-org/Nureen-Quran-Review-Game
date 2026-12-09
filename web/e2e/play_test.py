@@ -510,12 +510,18 @@ def main() -> int:
         ok("the button says to recite the whole surah", page.inner_text("[data-testid=record]") == "Recite the surah")
         page.click("[data-testid=hint]")
         page.wait_for_timeout(500)
-        ok("hint shows Arabic and transliteration", page.inner_text("#hint-tr").strip() != "" and page.inner_text("#hint-ar").strip() != "")
+        hint = page.evaluate("""(() => { const w = document.querySelector('#ayah-words .w.hinted'), btn = document.querySelector('[data-testid=hint]');
+          const after = w && getComputedStyle(w, '::after'), before = getComputedStyle(btn, '::before');
+          return { tr: w && w.dataset.tr, shown: after && after.content, display: after && after.display, cloud: !!document.getElementById('hint-cloud'),
+                   btnBefore: before.content, btnClass: btn.className, sprites: window.__game.game.scene.getScene('battle').children.list.filter(o => o.texture && o.texture.key.startsWith('smoke')).length }; })()""")
+        ok(f"K: Hint shows the word in its own slot with its sounds in English letters under it, and nothing in the battle view ({hint})",
+           hint["tr"] and hint["shown"] == json.dumps(hint["tr"]) and hint["display"] == "block" and not hint["cloud"] and hint["sprites"] == 0)
+        ok("K: the Hint button is plain, with no cloud", hint["btnBefore"] in ("none", "normal") and "cloud" not in hint["btnClass"])
         words = page.evaluate(WORDS)
         shown = [w for w in words if w["color"] != TRANSPARENT]
         ok(f"word popup: Hint opens exactly one word, the first ({[w['text'] for w in shown]})",
-           len(shown) == 1 and shown[0]["i"] == 0 and shown[0]["text"] == ikhlas[0] and page.inner_text("#hint-ar").strip() == ikhlas[0])
-        page.screenshot(path=SHOTS / "04a_word_popup_hint.png")
+           len(shown) == 1 and shown[0]["i"] == 0 and shown[0]["text"] == ikhlas[0])
+        page.screenshot(path=SHOTS / "k_hint_in_slot.png")
         page.wait_for_timeout(3200)
         mix = music(page)
         ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)

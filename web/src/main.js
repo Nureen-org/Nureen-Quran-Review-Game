@@ -289,7 +289,6 @@ window.addEventListener("focus", () => sound.suspend(away()));
 // ---------- capture and battle ----------
 let battle = null;
 let current = null; // { surah, ayahs, from, words }; the rules keep their own count in battle.run
-let hintIndex = 0; // for the cloud once every word is showing
 const recorder = new Recorder();
 // Following along: every TICK_MS the last WINDOW_S seconds go to the checker.
 const TICK_MS = 2500;
@@ -404,13 +403,13 @@ function blankWords() {
     span.className = span.dataset.hinted ? "w hinted" : "w blank";
     span.style.animationDelay = "";
   }
+  showHint();
 }
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const arabicNumber = (n) => String(n).replace(/\d/g, (d) => ARABIC_DIGITS[Number(d)]);
 
 function showSurah() {
-  hintIndex = 0;
   const box = $("ayah-words");
   box.innerHTML = "";
   for (const w of current.words) {
@@ -429,6 +428,7 @@ function showSurah() {
     }
   }
   showRecordButton();
+  showHint();
   $("recite-status").textContent = BATTLE.popup;
 }
 
@@ -449,6 +449,7 @@ function openUpTo(upTo) {
     span.style.animationDelay = `${k * 70}ms`;
     k += 1;
   }
+  showHint();
   const lastOpen = wordSpans(true).filter((sp) => !sp.classList.contains("blank")).at(-1);
   lastOpen?.scrollIntoView?.({ block: "nearest" });
 }
@@ -563,6 +564,7 @@ async function onRecord() {
     span.className = `w pop ${status}`;
     span.style.animationDelay = `${Math.min(k, 30) * 50}ms`;
   });
+  showHint();
   // No reciting again after a mistake (Bayan, 9 December): every ayah up to the
   // last one she was heard saying counts, mistakes and all. An ayah counts as
   // heard when at least one of its words is right. Each wrong or missed word is
@@ -614,40 +616,23 @@ $("btn-other-surah").onclick = () => {
   if (!recorder.recording) showSurahList();
 };
 
-// Hint: opens the next hidden word and shows it in the cloud, which then puffs
-// away; a new cloud comes back after half a second. Once every word is showing,
-// the cloud goes through the words in turn.
+// Hint, kept simple (Bayan, 9 December): it opens the next hidden word in its
+// own slot, in Arabic with the sounds in English letters under it, and shows
+// nothing in the battle view. With no hidden word left it has nothing to open.
+function showHint() {
+  $("btn-hint").disabled = !current || !wordSpans(true).some((span) => span.classList.contains("blank"));
+}
+
 $("btn-hint").onclick = () => {
   if (!current) return;
   const next = wordSpans(true).find((span) => span.classList.contains("blank"));
-  let w;
-  if (next) {
-    w = current.words[Number(next.dataset.i)];
-    next.dataset.hinted = "1";
-    next.className = "w hinted pop";
-  } else {
-    const part = current.words.filter((x) => x.ayah >= current.from);
-    w = part[hintIndex % part.length];
-    hintIndex += 1;
-  }
+  if (!next) return showHint();
+  const w = current.words[Number(next.dataset.i)];
+  next.dataset.hinted = "1";
+  next.dataset.tr = simple(w.translit);
+  next.className = "w hinted pop";
   battle.hints += 1;
-  $("hint-ar").textContent = w.uthmani;
-  $("hint-tr").textContent = simple(w.translit);
-  const cloud = $("hint-cloud");
-  $("btn-hint").hidden = true;
-  cloud.hidden = false;
-  cloud.classList.remove("puff");
-  void cloud.offsetWidth;
-  cloud.classList.add("grow");
-  setTimeout(() => {
-    cloud.classList.remove("grow");
-    cloud.classList.add("puff");
-    setTimeout(() => {
-      cloud.hidden = true;
-      cloud.classList.remove("puff");
-      setTimeout(() => ($("btn-hint").hidden = false), 500);
-    }, 600);
-  }, 2600);
+  showHint();
 };
 
 function winBattle() {
