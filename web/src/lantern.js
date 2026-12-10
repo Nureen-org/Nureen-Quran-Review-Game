@@ -64,7 +64,7 @@ export const FACING = (() => {
 })();
 const POSES = ["down"];
 // Each pose sits 4 pixels into a 512 square, the ring into a 128 square (sizes printed by the script).
-const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6] };
+const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6], eyes: [[129.5, 351.5], [201, 351.5]] };
 
 export function preloadLantern(scene) {
   if (FACING !== null) {
@@ -122,14 +122,43 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   };
   c.tint = tint;
 
-  c.blinkTimer = scene.time.addEvent({
-    delay: 2600 + Math.random() * 2000,
-    loop: true,
-    callback: () => {
-      if (c.scared) return;
-      scene.tweens.add({ targets: c.eyes, scaleY: eyeScale * 0.1, duration: 80, yoyo: true });
-    },
-  });
+  // Seen from above her eyes are drawn in the picture, so a blink lays a lid of
+  // face colour over each (positions measured in the 512 square of down.png).
+  const lids = top
+    ? TOP.eyes.map(([ex, ey]) => {
+        const lid = scene.add.container((ex - MARGIN - TOP.frame[0] / 2) * k, (ey - MARGIN - TOP.frame[1]) * k).setVisible(false);
+        lid.add(scene.add.ellipse(0, 0, 38, 36, 0xfdf0c9));
+        lid.add(scene.add.rectangle(0, 3, 24, 4, 0x1a1110));
+        return lid;
+      })
+    : [];
+  c.lids = lids;
+  for (const l of lids) {
+    l.baseY = l.y;
+    c.add(l);
+  }
+  const blinkOnce = (done) => {
+    if (c.scared || !c.active) return done();
+    if (top && c.facing) {
+      lids.forEach((l) => l.setVisible(true));
+      scene.time.delayedCall(120, () => {
+        lids.forEach((l) => l.setVisible(false));
+        done();
+      });
+    } else {
+      scene.tweens.add({ targets: c.eyes, scaleY: eyeScale * 0.1, duration: 80, yoyo: true, onComplete: done });
+    }
+  };
+  // Each lantern blinks on its own clock: every 2.5 to 6 seconds, now and then twice in a row.
+  const scheduleBlink = () => {
+    c.blinkTimer = scene.time.delayedCall(2500 + Math.random() * 3500, () =>
+      blinkOnce(() => {
+        if (Math.random() < 0.2) scene.time.delayedCall(160, () => blinkOnce(scheduleBlink));
+        else scheduleBlink();
+      })
+    );
+  };
+  scheduleBlink();
 
   // While she is scared, a drop of sweat forms every so often at a spot on her
   // brow, swells, slides down the side of her face and fades; the next forms
