@@ -231,6 +231,16 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
   #surah-list { grid-template-columns: 1fr; }
   .surah { min-height: 48px; }
   .recite-head { flex-wrap: wrap; gap: 4px 12px; }
+  /* in a battle the stars and the sound symbol sit in the panel, at the right end of the line under the Darkness bar;
+     the text wraps round them, and whatever comes after clears them */
+  #battle-panel #hud { position: static; float: right; margin: 6px 0 2px 8px; padding: 0 2px; gap: 0; z-index: auto; box-shadow: 0 2px 0 var(--bar-shadow); }
+  #battle-panel #hud #stars { min-height: 32px; font-size: 0.95rem; padding: 0 4px 0 2px; }
+  #battle-panel #hud #stars img { width: 18px; height: 18px; }
+  #battle-panel #hud #btn-sound { min-width: 32px; min-height: 32px; }
+  #battle-panel #hud #btn-sound svg { width: 20px; height: 20px; }
+  #surah-list, #ayah-words, .recite-row { clear: both; }
+  #recite .recite-head { display: block; }
+  #recite .recite-head > * { margin-right: 12px; }
   #ayah-words { font-size: 1.55rem; }
   #btn-record { min-height: 48px; padding: 10px 20px; }
   #btn-hint { min-height: 48px; }

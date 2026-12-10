@@ -423,17 +423,26 @@ const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke=
 const SPEAKER_ON = `${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `${SPEAKER}<path d="M16 9l5 6M21 9l-5 6"/></svg>`;
 
+// On a phone (up to 700 px wide) the box leaves the top left, where it covered
+// the lantern, and sits in the battle panel at the right end of the line under
+// the Darkness bar, where the text wraps round it (Bayan, 10 December).
+const PHONE = window.matchMedia("(max-width: 700px)");
 function placeHud() {
   const box = $("hud"), battleOn = state.mode === "battle";
   const parts = [$("stars"), $("btn-sound")];
   if (battleOn) {
     box.append(...parts);
     box.hidden = false;
+    const panel = $("battle-panel");
+    if (PHONE.matches) panel.querySelector(".meter").after(box);
+    else if (box.parentElement !== document.body) document.body.append(box);
   } else {
     $("hud-town").append(...parts);
     box.hidden = true;
+    if (box.parentElement !== document.body) document.body.append(box);
   }
 }
+PHONE.addEventListener?.("change", () => placeHud());
 document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
 // All sound stops when the child leaves the page (another tab, another app,

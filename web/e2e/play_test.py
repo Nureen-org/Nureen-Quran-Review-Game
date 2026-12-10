@@ -1225,9 +1225,29 @@ def eve9_11(browser, ok):
         page.wait_for_timeout(500)
         fight = page.evaluate(HUD_CHECK)
         page.screenshot(path=SHOTS / f"hud_{tag}_battle.png")
-        ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-           fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
-           and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
+        if size["width"] <= 700:
+            # Bayan, 10 December: on a phone the money is in the way at the top left, so it sits in the battle panel at the right end of the line under the Darkness bar
+            ok(f"11 ({tag}): on a phone in a battle the stars and the sound symbol sit inside the panel at the right end of the line under the Darkness bar, 32 px or more ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
+               page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
+               and all(x and x["shown"] and x["w"] >= 32 and x["h"] >= 32 for x in (fight["stars"], fight["sound"]))
+               and fight["stars"]["r"] <= fight["panel"]["r"] and fight["panel"]["r"] - fight["sound"]["r"] < 20
+               and fight["stars"]["t"] > fight["panel"]["t"] and fight["sound"]["b"] <= fight["panel"]["b"])
+        else:
+            ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
+               fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
+               and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
+        if size["width"] <= 700:
+            # the text wraps round the box and never runs under it, short or long, and the list below starts under it
+            for label, text in (("short", "Pick a surah"), ("long", "The darkness is weaker. One more surah finishes it! Pick any surah you know well and recite it from the start.")):
+                page.evaluate("document.getElementById('btn-other-surah').click()")
+                page.wait_for_timeout(300)
+                page.evaluate("t => { document.getElementById('pick-title').textContent = t; }", text)
+                hit = page.evaluate("""(() => { const h = document.getElementById('hud').getBoundingClientRect(), t = document.getElementById('pick-title'), r = document.createRange(); r.selectNodeContents(t);
+                  const over = [...r.getClientRects()].filter(q => q.left < h.right - 0.5 && q.right > h.left + 0.5 && q.top < h.bottom - 0.5 && q.bottom > h.top + 0.5).length;
+                  return { over, listTop: document.getElementById('surah-list').getBoundingClientRect().top, hudBottom: h.bottom }; })()""")
+                ok(f"11 ({tag}): the {label} line under the Darkness bar does not run under the box, and the surah list starts below it ({hit})",
+                   hit["over"] == 0 and hit["listTop"] >= hit["hudBottom"] - 0.5)
+            page.screenshot(path=SHOTS / f"hud_{tag}_battle_long_line.png")
         ok(f"11 ({tag}): the battle panel keeps its width with the bar gone ({fight['panel']['w']:.0f} of {fight['w']} px)",
            fight["panel"]["w"] >= (0.5 if size["width"] > 700 and size["height"] <= 500 else 0.9) * fight["w"])
         page.click("#btn-sound")
