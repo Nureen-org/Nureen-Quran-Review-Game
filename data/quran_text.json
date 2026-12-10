@@ -1,6 +1,6 @@
 {
- "source": "Quran Foundation Content API (https://api.quran.com/api/v4)",
- "fetched": "2026-12-09",
+ "source": "Quran Foundation Content API (https://apis.quran.foundation/content/api/v4)",
+ "fetched": "2026-12-10",
  "surahs": {
   "1": {
    "name_simple": "Al-Fatihah",
@@ -3026,7 +3026,7 @@
      "text_uthmani": "أَنَّا صَبَبْنَا ٱلْمَآءَ صَبًّا",
      "words": [
       {
-       "uthmani": "اَنَّا",
+       "uthmani": "أَنَّا",
        "imlaei": "أَنَّا",
        "translit": "annā"
       },

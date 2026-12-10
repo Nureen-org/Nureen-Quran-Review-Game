@@ -12,7 +12,7 @@ The code in this repository that runs the model (audio features, decoding, compa
 
 ## Quran text and audio
 
-Quran Foundation's Content API, https://api.quran.com/api/v4 (Quran.com). The Uthmani and imlaei text and the English transliteration of every ayah and word in `data/quran_text.json` come from it, fetched by `scripts/fetch_quran_text.py`. The tests download reciters' ayah audio through its recitations endpoint.
+Quran Foundation's Content API, https://apis.quran.foundation/content/api/v4. The Uthmani and imlaei text and the English transliteration of every ayah and word in `data/quran_text.json` come from it, fetched by `scripts/fetch_quran_text.py` with the game's own registered Quran Foundation app (OAuth2 client credentials). The credentials are kept outside the repository. The tests download reciters' ayah audio through its recitations endpoint.
 
 ## Art
 
