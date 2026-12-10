@@ -4,7 +4,12 @@
 // the page is hidden or the window has lost focus (suspend).
 
 const BASE = "/assets/sounds/";
-const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5 };
+const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5, mushroom: 0.45, shipwreck: 0.45 };
+// Each world's song in the town (Bayan, 10 December 22:53: each world has its
+// own anasheed): the desert keeps its nasheed. The song of the world that fills
+// most of the view plays, crossfading over about SONG_FADE_S seconds.
+const SONGS = { desert: "nasheed", mushroom: "song_mushroom", shipwreck: "song_shipwreck" };
+const SONG_FADE_S = 2.5;
 
 function make(name, loop) {
   const a = new Audio(BASE + name + ".mp3");
@@ -20,6 +25,9 @@ export class Sound {
     this.unlocked = false;
     this.music = { nasheed: make("nasheed", true), battle: make("battle", true), growl: make("growl", true) };
     this.target = { nasheed: 0, battle: 0, growl: 0 };
+    // how much of the town's music is each world's song; the desert's alone until a new world opens
+    this.world = "desert";
+    this.mix = { desert: 1, mushroom: 0, shipwreck: 0 };
     this.silenced = false; // while the child recites
     this.held = false; // while the tutorial is open
     this.suspended = false; // while the child is away from the page
@@ -62,6 +70,35 @@ export class Sound {
     this.enabled = on;
   }
 
+  /**
+   * The new worlds have land: their songs are made now (not on every page
+   * load, as they are large) and started and stopped once in the next tap, as
+   * a phone allows music only from a tap.
+   */
+  worldSongs() {
+    if (this.music.mushroom) return;
+    for (const w of ["mushroom", "shipwreck"]) {
+      const a = new Audio(BASE + SONGS[w] + ".mp3");
+      a.loop = true;
+      a.preload = "none";
+      a.volume = 0;
+      this.music[w] = a;
+    }
+    const prime = () => {
+      for (const w of ["mushroom", "shipwreck"]) {
+        const a = this.music[w];
+        if (a.paused) a.play().then(() => this.mix[w] < 0.01 && a.pause()).catch(() => {});
+      }
+    };
+    if (typeof document !== "undefined") document.addEventListener("pointerdown", prime, { once: true, capture: true });
+  }
+
+  /** The world whose song the town plays now. */
+  setWorld(w) {
+    this.world = SONGS[w] ? w : "desert";
+    if (this.world !== "desert") this.worldSongs();
+  }
+
   /** City: nasheed, fading into growls as the view nears the darkness (0..1). */
   city(darkMix = 0) {
     this.target = { nasheed: 1 - darkMix, battle: 0, growl: darkMix };
@@ -81,6 +118,11 @@ export class Sound {
   }
 
   step() {
+    // by the clock, so a slow page fades in the same time
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const fade = Math.min(0.5, (now - (this.lastStep ?? now - 50)) / 1000) / SONG_FADE_S;
+    this.lastStep = now;
+    for (const w of Object.keys(this.mix)) this.mix[w] += Math.max(-fade, Math.min(fade, (w === this.world ? 1 : 0) - this.mix[w]));
     for (const [k, a] of Object.entries(this.music)) {
       if (this.suspended) continue;
       if (this.held) {
@@ -95,10 +137,15 @@ export class Sound {
         if (!a.paused) a.pause();
         continue;
       }
-      const want = this.enabled ? this.target[k] * MUSIC_VOL[k] : 0;
+      // the town's music is shared between the worlds' songs (all the nasheed in the desert)
+      const song = k === "mushroom" || k === "shipwreck";
+      const share = k === "nasheed" ? this.mix.desert : song ? this.mix[k] : 1;
+      const want = this.enabled ? (song ? this.target.nasheed : this.target[k]) * share * MUSIC_VOL[k] : 0;
       const v = a.volume + Math.max(-0.04, Math.min(0.04, want - a.volume));
       a.volume = Math.max(0, Math.min(1, v));
       if (this.unlocked && want > 0 && a.paused) a.play().catch(() => {});
+      // a world's song faded right out stops (a phone does not let a page turn a track down)
+      if (song && want === 0 && a.volume === 0 && !a.paused) a.pause();
     }
   }
 

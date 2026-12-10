@@ -10,6 +10,7 @@ import { placeProblem, moveProblem, place, cellsOf } from "../src/logic/grid.js"
 import { load, save, newWorld, openWorlds, SAVE_KEY, SAVE_VERSION, DEMO_STARS } from "../src/logic/world.js";
 import { scatterNewLand } from "../src/logic/scatter.js";
 import { lanternCount } from "../src/logic/lanterns.js";
+import { surahStars, setDemoStars, DEMO_STAR_TIMES, newBattle, startSurah, ayahRecited, wordsChecked, reward } from "../src/logic/battle.js";
 
 const memory = () => {
   const m = new Map();
@@ -254,4 +255,32 @@ test("new land in a new world gets that world's own nature", () => {
   for (const it of added) for (const [c, r] of cellsOf(it.kind, it.col, it.row)) assert.equal(worldAt(c, r), worldOf(it.kind), it.kind);
   assert.ok(added.some((it) => worldOf(it.kind) === "mushroom"));
   assert.ok(START_RECT.c0 > 0);
+});
+
+test("in the mode for filming a surah earns 20 times the stars; in normal play the same as before", () => {
+  const run = { words: 29, fresh: false, correct: 29, checked: 29 };
+  assert.equal(DEMO_STAR_TIMES, 20);
+  assert.equal(surahStars(run), 17);
+  assert.equal(surahStars(run, true), 340);
+  assert.equal(surahStars({ ...run, fresh: true, correct: 20 }, true), 20 * surahStars({ ...run, fresh: true, correct: 20 }));
+  // the switch the page sets for ?worlds=open, through a whole battle
+  const battleStars = () => {
+    const w = newWorld();
+    const b = newBattle();
+    startSurah(b, w, 112, 4, 15);
+    for (let k = 0; k < 4; k++) {
+      wordsChecked(b, 4, 4);
+      ayahRecited(b, w, true);
+    }
+    return reward(b);
+  };
+  const plain = battleStars();
+  setDemoStars(true);
+  try {
+    assert.equal(battleStars(), plain * 20);
+  } finally {
+    setDemoStars(false);
+  }
+  assert.equal(battleStars(), plain);
+  assert.ok(plain > 0);
 });

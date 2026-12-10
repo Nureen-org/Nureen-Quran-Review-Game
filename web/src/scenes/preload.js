@@ -12,7 +12,7 @@ export const CAMPFIRE_FRAME = [128, 155];
 const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111", "1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"];
 
 export function preloadAll(scene) {
-  for (const t of ["sand", "sand2", "path", "patch", "ash"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
+  for (const t of ["sand", "sand2", "path", "patch", "ash", "mushroom", "mushroom2", "shipwreck", "shipwreck2"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
   for (const sides of PATH_SIDES) scene.load.image(`path_${sides}`, `/assets/tiles/path_${sides}.png`);
   const sprites = new Set(Object.values(ITEMS).filter((it) => !it.flat).map((it) => it.sprite));
   for (const sprite of sprites) scene.load.image(sprite, `/assets/props/${sprite}.png`);

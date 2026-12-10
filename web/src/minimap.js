@@ -3,13 +3,16 @@
 // the world on screen above the bar marked. Clicking or dragging on it moves the
 // view there.
 import { ITEMS } from "./logic/catalogue.js";
-import { CELL, COLS, ROWS, isOpen } from "./logic/land.js";
+import { CELL, COLS, ROWS, MAP, isOpen, hasOuter, boundRect } from "./logic/land.js";
+import { worldAt } from "./logic/worlds.js";
 import { bus, state, visibleHeight } from "./state.js";
 
 const PX = 5; // minimap pixels per cell
 
 const COLOURS = {
   sand: "#f0c272",
+  mushroom: "#6fb3ad",
+  shipwreck: "#9a6440",
   dark: "#2b2236",
   edge: "#0d0814",
   path: "#cf9550",
@@ -29,6 +32,7 @@ function colourFor(kind) {
   if (def.flat) return COLOURS.path;
   if (def.tab === "buildings") return COLOURS.building;
   if (def.tab === "props") return COLOURS.prop;
+  if (def.world) return /rock/.test(kind) ? COLOURS.rock : COLOURS.tree;
   if (kind.startsWith("water")) return COLOURS.water;
   if (kind.startsWith("tree")) return COLOURS.tree;
   if (kind.startsWith("cactus")) return COLOURS.cactus;
@@ -57,9 +61,10 @@ export class Minimap {
     let dragging = false;
     const go = (e) => {
       const box = canvas.getBoundingClientRect();
-      const x = ((e.clientX - box.left) / box.width) * COLS * CELL;
-      const y = ((e.clientY - box.top) / box.height) * ROWS * CELL;
-      bus.emit("minimap-go", x, y);
+      const f = this.frame();
+      const x = (((e.clientX - box.left) / box.width) * COLS * PX - f.ox) / f.px + f.c0;
+      const y = (((e.clientY - box.top) / box.height) * ROWS * PX - f.oy) / f.px + f.r0;
+      bus.emit("minimap-go", x * CELL, y * CELL);
     };
     canvas.addEventListener("pointerdown", (e) => {
       dragging = true;
@@ -77,28 +82,52 @@ export class Minimap {
     requestAnimationFrame(frame);
   }
 
+  /**
+   * How the map sits in the minimap: the desert's map filling it, or once the
+   * land has grown past the desert, all the open land shrunk to fit the same box
+   * (so the bar keeps its size), in the middle. px is minimap pixels per cell.
+   */
+  frame() {
+    if (!hasOuter(state.world.land)) return { c0: 0, r0: 0, c1: COLS, r1: ROWS, px: PX, ox: 0, oy: 0 };
+    // the open land and a few cells of darkness round it, never less than the desert's map
+    const b = boundRect(state.world.land);
+    const c0 = Math.max(MAP.c0, Math.min(0, b.c0 - 3)), r0 = Math.max(MAP.r0, Math.min(0, b.r0 - 3));
+    const c1 = Math.min(MAP.c1, Math.max(COLS, b.c1 + 3)), r1 = Math.min(MAP.r1, Math.max(ROWS, b.r1 + 3));
+    const w = c1 - c0, h = r1 - r0;
+    const px = Math.min((COLS * PX) / w, (ROWS * PX) / h);
+    return { c0, r0, c1, r1, px, ox: (COLS * PX - w * px) / 2, oy: (ROWS * PX - h * px) / 2 };
+  }
+
   // Land, darkness and things built; redrawn only when the world changes.
+  // Past the desert, each world's open land shows in its own colour.
   drawBase() {
     const g = this.base.getContext("2d");
     const level = state.world.land;
-    for (let c = 0; c < COLS; c++) {
-      for (let r = 0; r < ROWS; r++) {
+    const f = this.frame();
+    const worlds = hasOuter(level);
+    const x = (c) => f.ox + (c - f.c0) * f.px, y = (r) => f.oy + (r - f.r0) * f.px;
+    // a hair wider when shrunk, so no seams show between cells
+    const size = f.px + (worlds ? 0.3 : 0);
+    g.fillStyle = COLOURS.dark;
+    g.fillRect(0, 0, COLS * PX, ROWS * PX);
+    for (let c = f.c0; c < f.c1; c++) {
+      for (let r = f.r0; r < f.r1; r++) {
         const open = isOpen(level, c, r);
-        let colour = open ? COLOURS.sand : COLOURS.dark;
+        let colour = open ? (worlds ? COLOURS[worldAt(c, r)] : COLOURS.sand) : COLOURS.dark;
         if (!open) {
           // the dark cells touching the land are the wall of flames
           for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (isOpen(level, c + dc, r + dr)) colour = COLOURS.edge;
         }
         g.fillStyle = colour;
-        g.fillRect(c * PX, r * PX, PX, PX);
+        g.fillRect(x(c), y(r), size, size);
       }
     }
     const items = [...state.world.items].sort((a, b) => Number(!ITEMS[a.kind].flat) - Number(!ITEMS[b.kind].flat));
     for (const it of items) {
       const def = ITEMS[it.kind];
       g.fillStyle = colourFor(it.kind);
-      const inset = def.flat ? 0 : 0.6;
-      g.fillRect(it.col * PX + inset, it.row * PX + inset, def.w * PX - 2 * inset, def.h * PX - 2 * inset);
+      const inset = def.flat ? 0 : 0.6 * (f.px / PX);
+      g.fillRect(x(it.col) + inset, y(it.row) + inset, def.w * f.px - 2 * inset, def.h * f.px - 2 * inset);
     }
   }
 
@@ -113,6 +142,8 @@ export class Minimap {
     // inside a house shows on that house. Each dot has a dark ring so it reads on
     // the sand, and stays at least two pixels across where the map is shown small.
     const shown = this.canvas.getBoundingClientRect().width / (COLS * PX) || 1;
+    const f = this.frame();
+    const mx = (x) => f.ox + (x - f.c0) * f.px, my = (y) => f.oy + (y - f.r0) * f.px;
     const radius = Math.max(2.5, 2.2 / shown);
     this.dots = []; // read by the browser test, in cells
     for (const l of city.lanterns || []) {
@@ -125,7 +156,7 @@ export class Minimap {
       if (!at) continue;
       this.dots.push(at);
       ctx.beginPath();
-      ctx.arc(at.x * PX, at.y * PX, radius, 0, Math.PI * 2);
+      ctx.arc(mx(at.x), my(at.y), radius, 0, Math.PI * 2);
       ctx.fillStyle = COLOURS.lantern;
       ctx.fill();
       ctx.lineWidth = Math.max(1, radius * 0.45);
@@ -138,9 +169,9 @@ export class Minimap {
     const r = { x: v.x, y: v.y, width: v.width, height: Math.min(v.height, visibleHeight(cam.height) / cam.zoom) };
     this.viewRect = r;
     ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
-    ctx.fillRect((r.x / CELL) * PX, (r.y / CELL) * PX, (r.width / CELL) * PX, (r.height / CELL) * PX);
+    ctx.fillRect(mx(r.x / CELL), my(r.y / CELL), (r.width / CELL) * f.px, (r.height / CELL) * f.px);
     ctx.strokeStyle = COLOURS.view;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect((r.x / CELL) * PX, (r.y / CELL) * PX, (r.width / CELL) * PX, (r.height / CELL) * PX);
+    ctx.strokeRect(mx(r.x / CELL), my(r.y / CELL), (r.width / CELL) * f.px, (r.height / CELL) * f.px);
   }
 }

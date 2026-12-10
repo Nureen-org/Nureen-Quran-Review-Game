@@ -4,14 +4,15 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist, layout, RES } from "./state.js";
-import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
+import { bus, state, persist, layout, RES, DEMO } from "./state.js";
+import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
-import { openRect, isOpen, isFull, growLand } from "./logic/land.js";
+import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
+import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
-import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
+import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked, setDemoStars } from "./logic/battle.js";
 import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
 import { isToday, refreshToday, todayLeft } from "./logic/today.js";
 import { simple } from "./logic/translit.js";
@@ -25,9 +26,11 @@ import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
 import { HANDOVER, Relay } from "./logic/handover.js";
-import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
+import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
+// the mode for filming (?worlds=open): 20 times the stars for a surah (Bayan, 10 December)
+setDemoStars(DEMO);
 const sound = new Sound();
 
 // The canvas has RES pixels for each CSS pixel and is shown at the window's
@@ -154,6 +157,47 @@ function showGrowth() {
 
 // ---------- build bar ----------
 let tab = "buildings";
+// The worlds' tabs (Bayan, 10 December 22:53): a row of Desert, Mushroom and
+// Shipwreck above Buildings, Nature and Props, shown only once a new world has
+// open land; before that the shop is as it always was. A world's tab is open
+// only while some of its open land is in view (CityScene tells which), else it
+// is greyed with a lock. shopWorld is the world whose items the shop shows.
+let shopWorld = "desert";
+let worldsSeen = { open: false, unlocked: [...WORLDS], main: "desert" };
+const LOCK = '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1.5" fill="currentColor"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+function renderWorldTabs() {
+  const row = $("world-tabs");
+  row.hidden = !worldsSeen.open;
+  row.innerHTML = "";
+  if (!worldsSeen.open) return;
+  for (const w of WORLDS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.role = "tab";
+    b.className = `world-tab world-${w}`;
+    b.dataset.testid = `world-${w}`;
+    const locked = !worldsSeen.unlocked.includes(w);
+    b.classList.toggle("locked", locked);
+    b.setAttribute("aria-disabled", String(locked));
+    b.setAttribute("aria-selected", String(w === shopWorld));
+    b.innerHTML = `${locked ? LOCK : ""}<span>${WORLD_TABS[w]}</span>`;
+    b.onclick = () => {
+      if (locked) return toast(MSG.worldLocked(WORLD_TABS[w]));
+      shopWorld = w;
+      renderInventory();
+    };
+    row.append(b);
+  }
+}
+bus.on("worlds-seen", (seen) => {
+  worldsSeen = seen;
+  // the shop shows a world the child can see: when hers goes out of view, the one filling most of the view
+  if (!seen.open) shopWorld = "desert";
+  else if (!seen.unlocked.includes(shopWorld) && seen.unlocked.length) shopWorld = seen.unlocked.includes(seen.main) ? seen.main : seen.unlocked[0];
+  sound.setWorld(seen.main);
+  // an item of a world now out of view stays in hand: the ghost shows red off its land
+  renderInventory();
+});
 const CARRY_ON_STARS = 10;
 
 // A line that explains something shows only the first time (Bayan, 9
@@ -202,6 +246,7 @@ function itemImage(it) {
 }
 
 function renderInventory() {
+  renderWorldTabs();
   const tabs = document.querySelector("#inventory .tabs");
   tabs.innerHTML = "";
   for (const t of TAB_ORDER) {
@@ -219,7 +264,9 @@ function renderInventory() {
   }
   const items = document.querySelector("#inventory .items");
   items.innerHTML = "";
-  for (const it of itemsInTab(tab)) {
+  const shopLocked = worldsSeen.open && !worldsSeen.unlocked.includes(shopWorld);
+  $("inventory").classList.toggle("shop-locked", shopLocked);
+  for (const it of itemsInTab(tab, shopWorld)) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "item";
@@ -237,6 +284,7 @@ function renderInventory() {
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {
       if (selected) return setTool(null);
+      if (!worldsSeen.unlocked.includes(worldOf(it.kind))) return toast(MSG.worldLocked(WORLD_TABS[worldOf(it.kind)]));
       if (state.world.stars < it.price) toast("noStars");
       setTool({ type: "place", kind: it.kind });
     };
@@ -283,7 +331,7 @@ bus.on("cell-clicked", (c, r) => {
   if (tool.type === "place") {
     const res = place(state.world, tool.kind, c, r);
     if (!res.ok) {
-      toast({ stars: "noStars", dark: "dark", taken: "taken" }[res.problem] ?? "taken");
+      toast(res.problem === "world" ? MSG.wrongWorld(WORLD_TABS[worldOf(tool.kind)]) : ({ stars: "noStars", dark: "dark", taken: "taken" }[res.problem] ?? "taken"));
       return;
     }
     sound.effect("coin", 0.7);
@@ -296,7 +344,7 @@ bus.on("cell-clicked", (c, r) => {
   } else if (tool.type === "move") {
     const res = moveItem(state.world, tool.id, c, r);
     if (!res.ok) {
-      toast({ dark: "dark", taken: "taken" }[res.problem] ?? "taken");
+      toast(res.problem === "world" ? MSG.wrongWorld(WORLD_TABS[worldOf(tool.kind)]) : ({ dark: "dark", taken: "taken" }[res.problem] ?? "taken"));
       return;
     }
     // put down where it stood: nothing changed, so nothing to undo
@@ -368,7 +416,7 @@ $("btn-undo").onclick = () => {
     toast("undone");
     persist();
   } else if (res.problem !== "empty") {
-    toast({ taken: "undoTaken", dark: "undoTaken", stars: "undoStars" }[res.problem] ?? "undoGone");
+    toast({ taken: "undoTaken", dark: "undoTaken", world: "undoTaken", stars: "undoStars" }[res.problem] ?? "undoGone");
   }
   showUndo();
 };
@@ -1178,16 +1226,19 @@ $("btn-hint").onclick = () => {
 
 function winBattle() {
   const stars = reward(battle);
-  const full = isFull(state.world.land);
+  // the whole map open: the desert, then the worlds round it, to the border
+  const full = isFull(state.world.land) && outerFull(state.world.land);
   state.world.stars += stars;
   // a battle won: back to the normal 7 minutes, and leaving is allowed again
   battleWon(state.world);
   locked = false;
   // every battle won pushes the land out a strip on the side the lantern was
-  // taken from (land.js), and a lantern is born for each 5% of the map opened
+  // taken from (land.js), and a lantern is born for each 5% of the map opened;
+  // once the desert is full the land grows on into the mushroom and shipwreck worlds
   if (!full) {
-    const before = { rects: state.world.land.rects.slice() };
-    growLand(state.world.land, state.world.captureSide);
+    const land = state.world.land;
+    const before = { rects: land.rects.slice(), outer: land.outer && land.outer.slice() };
+    growAny(land, state.world.captureSide);
     scatterNewLand(state.world, before, state.world.land);
     bornLanterns(state.world, Date.now());
   }
@@ -1307,6 +1358,10 @@ window.__game = {
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
   land: { openRect, isOpen },
+  worldAt,
+  newWorldsOpen: () => newWorldsOpen(state.world.land),
+  worldsSeen: () => worldsSeen,
+  shopWorld: () => shopWorld,
   blockedCells: (opts) => [...blockedCells(state.world, opts)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   doorOf: (it) => doorOf(it),

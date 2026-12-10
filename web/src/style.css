@@ -35,6 +35,11 @@
   --bar-shadow: rgba(0, 0, 0, 0.25);
   /* the ticks in Manage surahs, and the Arabic names there */
   --tick: #3a2550;
+  /* the worlds' tabs when chosen: the mushroom world's teal ground, the shipwreck's brown earth */
+  --world-mushroom: #b9e0dc;
+  --world-mushroom-edge: #3f8a85;
+  --world-shipwreck: #e6bf9c;
+  --world-shipwreck-edge: #8a5634;
   --font-arabic: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif;
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }
@@ -78,6 +83,16 @@ button { font: inherit; cursor: pointer; }
 #btn-sound svg { width: 26px; height: 26px; }
 #inventory .tabs button { border: 0; background: transparent; min-height: 40px; padding: 4px 14px; border-radius: 8px; font-weight: 700; color: #7a5a35; }
 #inventory .tabs button[aria-selected="true"] { background: var(--sand); color: var(--ink); }
+/* The worlds' tabs above the shop's tabs, once a new world has land (Bayan, 10 December 22:53).
+   A world's tab is greyed with a small lock while none of its land is in view. */
+#inventory .world-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.world-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 2px 14px; border: 2px solid var(--item-edge); border-radius: 999px; background: var(--button-bg); font-weight: 800; color: var(--tag-old); }
+.world-tab[aria-selected="true"] { color: var(--ink); border-color: var(--sand-deep); background: var(--sand); }
+.world-tab.world-mushroom[aria-selected="true"] { background: var(--world-mushroom); border-color: var(--world-mushroom-edge); }
+.world-tab.world-shipwreck[aria-selected="true"] { background: var(--world-shipwreck); border-color: var(--world-shipwreck-edge); }
+.world-tab.locked { opacity: 0.55; filter: grayscale(1); cursor: not-allowed; }
+.world-tab .lock { width: 14px; height: 14px; }
+#inventory.shop-locked .items .item:not(.help-tile) { opacity: 0.45; }
 .bar-tools { flex: 0 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 112px; }
 .bar-buttons { flex: 0 0 auto; display: grid; grid-auto-rows: 1fr; gap: 6px; width: 136px; }
 .bar-buttons button { min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; padding: 4px 8px; font-weight: 700; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
@@ -212,6 +227,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
   #inventory .tab-row { gap: 4px; }
   #inventory .tabs { gap: 0; }
   #inventory .tabs button { min-height: 44px; padding: 4px 8px; }
+  .world-tab { min-height: 44px; padding: 2px 10px; }
   #hud-town { gap: 4px; }
   #hud-town #stars { font-size: 1rem; padding: 2px 8px 2px 4px; min-height: 44px; }
   #hud-town #stars img { width: 20px; height: 20px; }

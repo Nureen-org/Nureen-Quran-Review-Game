@@ -35,12 +35,17 @@ export const TUTORIAL_HELP = "How to play";
 export const TUTORIAL_NEXT = "Next";
 
 export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };
+// the worlds' tabs above them, once a new world has land (Bayan, 10 December 22:53)
+export const WORLD_TABS = { desert: "Desert", mushroom: "Mushroom", shipwreck: "Shipwreck" };
 
 // shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
   noStars: "Not enough stars.",
   dark: "That land is dark.",
   taken: "Something is there.",
+  // an item put on another world's land, and a world's tab while none of its land is in view
+  wrongWorld: (name) => `This goes on ${name} land.`,
+  worldLocked: (name) => `Look at the ${name} land to build there.`,
   nothingToDig: "Nothing to dig up there.",
   refund: (n) => `+${n} ${n === 1 ? "star" : "stars"}`,
   shovelOn: "Tap a thing to dig it up.",

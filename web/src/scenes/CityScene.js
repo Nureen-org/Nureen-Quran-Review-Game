@@ -3,7 +3,8 @@
 // pans by dragging, with the arrow keys or WASD, or on the minimap.
 import Phaser from "phaser";
 import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
-import { CELL, COLS, ROWS, START_RECT, openRect, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
+import { CELL, COLS, ROWS, START_RECT, MAP, ARM, openRect, boundRect, hasOuter, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
+import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld } from "../logic/worlds.js";
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
@@ -15,7 +16,20 @@ import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, walkBlocked, pebbleCells, PEBBLE_SLOW } from "../logic/wander.js";
 
-const W = COLS * CELL;
+// The part of the map in play, in cells: the desert's map, or once the land
+// has grown past the desert, the whole map with the mushroom and shipwreck worlds.
+function extent() {
+  return hasOuter(state.world.land) ? MAP : { c0: 0, r0: 0, c1: COLS, r1: ROWS };
+}
+// Standing things and lanterns sort by their feet; the map reaches ARM cells
+// above the desert's top, so every such depth is raised past the layers below.
+const Y_DEPTH = 10 + (ARM + 8) * CELL;
+// Each world's ground (worlds.js says where each one lies); the desert keeps its sand.
+const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom", "tile_mushroom2"], shipwreck: ["tile_shipwreck", "tile_shipwreck2"] };
+// the plain colour of each world's ground tiles, for the small squares along an
+// edge, and how many such squares a cell is cut into each way
+const EDGE_SPLIT = 8;
+const GROUND_COLOUR = { desert: 0xefbd68, mushroom: 0x5c9394, shipwreck: 0xb1734c };
 
 // The cells from one cell to the next, joined side to side (never corner to
 // corner, so a painted path always joins up), the first cell left out.
@@ -30,7 +44,6 @@ function stepCells([c, r], [tc, tr]) {
 }
 // Holding an item: a new one from the bar, or one already placed being moved.
 const carrying = (tool) => Boolean(tool && (tool.type === "place" || tool.type === "move"));
-const H = ROWS * CELL;
 // How far past the map the ground is drawn, in cells.
 const MARGIN = 6;
 const LANTERN_H = 78;
@@ -276,11 +289,14 @@ export class CityScene extends Phaser.Scene {
    */
   minZoom() {
     const cam = this.cameras.main;
-    const r = openRect(state.world.land);
+    const r = boundRect(state.world.land);
     const pad = 2 * ZOOM_OUT_PAD;
     const land = Math.min(cam.width / ((r.c1 - r.c0 + pad) * CELL), visibleHeight(cam.height) / ((r.r1 - r.r0 + pad) * CELL));
     const b = 3 * CELL;
-    const bounds = Math.max(cam.width / (W + 2 * b), visibleHeight(cam.height) / (H + 2 * b));
+    const e = extent();
+    const fit = [cam.width / ((e.c1 - e.c0) * CELL + 2 * b), visibleHeight(cam.height) / ((e.r1 - e.r0) * CELL + 2 * b)];
+    // the whole map with the new worlds is taller than wide: there it may be seen whole, dark at the sides
+    const bounds = hasOuter(state.world.land) ? Math.min(...fit) : Math.max(...fit);
     return Math.min(MIN_ZOOM * RES, this.defaultZoom(), Math.max(land, bounds));
   }
 
@@ -290,7 +306,8 @@ export class CityScene extends Phaser.Scene {
     // the bar covers the bottom of the screen, so the camera may scroll that
     // far past the map's bottom to bring the last rows up above it
     const covered = cam.height - visibleHeight(cam.height);
-    cam.setBounds(-pad, -pad, W + 2 * pad, H + 2 * pad + covered / cam.zoom);
+    const e = extent();
+    cam.setBounds(e.c0 * CELL - pad, e.r0 * CELL - pad, (e.c1 - e.c0) * CELL + 2 * pad, (e.r1 - e.r0) * CELL + 2 * pad + covered / cam.zoom);
   }
 
   setZoom(z) {
@@ -327,8 +344,16 @@ export class CityScene extends Phaser.Scene {
 
   // ---- ground ----
   freeCells() {
-    const cells = openCells(state.world.land).filter(([c, r]) => !itemAt(state.world, c, r, { flat: false }));
-    return cells.length ? cells : openCells(state.world.land);
+    // every cell some standing thing covers, worked out once (itemAt for each cell is slow on a big map)
+    const covered = new Set();
+    for (const it of state.world.items) {
+      const def = ITEMS[it.kind];
+      if (!def || def.flat) continue;
+      for (let dc = 0; dc < def.w; dc++) for (let dr = 0; dr < def.h; dr++) covered.add(`${it.col + dc},${it.row + dr}`);
+    }
+    const all = openCells(state.world.land);
+    const cells = all.filter(([c, r]) => !covered.has(`${c},${r}`));
+    return cells.length ? cells : all;
   }
 
   // Sand everywhere, then the veil (a soft shadow, ash past the edge, the deep
@@ -339,29 +364,90 @@ export class CityScene extends Phaser.Scene {
     for (const f of this.flames) f.destroy();
     this.flames = [];
     const level = state.world.land;
-    const open = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && isOpen(level, c, r);
-    for (let c = -MARGIN; c < COLS + MARGIN; c++) {
-      for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
+    const open = (c, r) => isOpen(level, c, r);
+    const e = extent();
+    // past the desert, each cell takes its world's ground; until then it is all sand, as it always was
+    const worlds = hasOuter(level);
+    this.edgeGfx = worlds ? this.add.graphics() : null;
+    for (let c = e.c0 - MARGIN; c < e.c1 + MARGIN; c++) {
+      for (let r = e.r0 - MARGIN; r < e.r1 + MARGIN; r++) {
         // turn and flip each sand tile so its specks do not line up in a grid,
         // and use the second sand for about a third of the cells
         const h = hash2(c + 101, r + 37);
-        const sand = hash2(c * 3 + 17, r * 5 + 211) < 0.35 ? "tile_sand2" : "tile_sand";
-        const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, sand)
+        const second = hash2(c * 3 + 17, r * 5 + 211) < 0.35 ? 1 : 0;
+        const world = worlds ? worldAtPoint(c + 0.5, r + 0.5) : "desert";
+        const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, GROUND[world][second])
           .setDisplaySize(CELL + 2, CELL + 2)
           .setAngle(Math.floor(h * 4) * 90)
           .setFlipX(hash2(r + 5, c + 71) > 0.5);
         this.groundLayer.add(img);
+        if (worlds) this.groundEdge(c, r, world);
       }
+    }
+    if (worlds) {
+      this.groundLayer.add(this.edgeGfx);
+      this.drawSeams(e);
     }
     this.drawVeil(open);
     this.drawFlames(open);
+  }
+
+  // Where a cell lies across the edge between two worlds, the other world's
+  // ground colour is laid over the small squares of the cell that are in it, so
+  // the edge follows the worlds' curved, ragged line instead of the grid
+  // (Bayan, 10 December 23:08). The tiles are plain ground, so their own colour
+  // stands in for them in such small squares.
+  groundEdge(c, r, world) {
+    // a quick look at the corners and the middle first: most cells lie in one world
+    const k = EDGE_SPLIT;
+    const probe = [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.02], [0.02, 0.5], [0.98, 0.5], [0.5, 0.98]];
+    if (probe.every(([x, y]) => worldAtPoint(c + x, r + y) === world)) return;
+    for (let i = 0; i < k; i++) {
+      for (let j = 0; j < k; j++) {
+        const w = worldAtPoint(c + (i + 0.5) / k, r + (j + 0.5) / k);
+        if (w === world) continue;
+        // a pixel over on every side, so the tile under it does not show at its edge
+        this.edgeGfx.fillStyle(GROUND_COLOUR[w], 1).fillRect(c * CELL + (i * CELL) / k - 1, r * CELL + (j * CELL) / k - 1, CELL / k + 2, CELL / k + 2);
+      }
+    }
+  }
+
+  // A soft dark line along each edge between two worlds, so the two grounds read as separate land.
+  drawSeams(e) {
+    const g = this.add.graphics();
+    const step = 0.25;
+    const stroke = (pts) => {
+      if (pts.length < 2) return;
+      g.lineStyle(7, 0x1e140c, 0.16).strokePoints(pts, false);
+      g.lineStyle(2.5, 0x1e140c, 0.22).strokePoints(pts, false);
+    };
+    // along a line: where the worlds on its two sides differ, a stretch of seam
+    const along = (from, to, point, across) => {
+      let pts = [];
+      for (let t = from; t <= to; t += step) {
+        const [x, y] = point(t);
+        const [ax, ay, bx, by] = across(x, y);
+        if (worldAtPoint(ax, ay) !== worldAtPoint(bx, by)) pts.push({ x: x * CELL, y: y * CELL });
+        else {
+          stroke(pts);
+          pts = [];
+        }
+      }
+      stroke(pts);
+    };
+    along(e.c0, e.c1, (x) => [x, EDGES.top(x)], (x, y) => [x, y - 0.2, x, y + 0.2]);
+    along(e.c0, e.c1, (x) => [x, EDGES.bottom(x)], (x, y) => [x, y - 0.2, x, y + 0.2]);
+    along(e.r0, e.r1, (y) => [EDGES.left(y), y], (x, y) => [x - 0.2, y, x + 0.2, y]);
+    along(e.r0, e.r1, (y) => [EDGES.right(y), y], (x, y) => [x - 0.2, y, x + 0.2, y]);
+    this.groundLayer.add(g);
   }
 
   // Signed distance to the edge of the open land, in cells, for every veil
   // pixel: above zero in the dark, below zero on the sand (two-pass chamfer).
   distanceField(open) {
     const n = VEIL_RES;
-    const gw = (COLS + 2 * MARGIN) * n, gh = (ROWS + 2 * MARGIN) * n;
+    const e = extent();
+    const gw = (e.c1 - e.c0 + 2 * MARGIN) * n, gh = (e.r1 - e.r0 + 2 * MARGIN) * n;
     const chamfer = (seed) => {
       const d = new Float32Array(gw * gh);
       for (let i = 0; i < d.length; i++) d[i] = seed(i) ? 0 : 1e9;
@@ -379,7 +465,7 @@ export class CityScene extends Phaser.Scene {
     };
     const isOpenPx = new Uint8Array(gw * gh);
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      isOpenPx[y * gw + x] = open(Math.floor(x / n) - MARGIN, Math.floor(y / n) - MARGIN) ? 1 : 0;
+      isOpenPx[y * gw + x] = open(Math.floor(x / n) - MARGIN + e.c0, Math.floor(y / n) - MARGIN + e.r0) ? 1 : 0;
     }
     const toOpen = chamfer((i) => isOpenPx[i]);
     const toDark = chamfer((i) => !isOpenPx[i]);
@@ -429,16 +515,17 @@ export class CityScene extends Phaser.Scene {
     }
     ctx.putImageData(img, 0, 0);
     tex.refresh();
-    const veil = this.add.image(-MARGIN * CELL, -MARGIN * CELL, "veil").setOrigin(0).setScale(CELL / VEIL_RES);
+    const e = extent();
+    const veil = this.add.image((e.c0 - MARGIN) * CELL, (e.r0 - MARGIN) * CELL, "veil").setOrigin(0).setScale(CELL / VEIL_RES);
     this.veilLayer.add(veil);
-    this.field = { d, gw, gh };
+    this.field = { d, gw, gh, c0: e.c0 - MARGIN, r0: e.r0 - MARGIN };
   }
 
   // Flames packed along the outline so they read as one wall: four on every
   // dark cell that touches the open land, fewer further out.
   drawFlames(open) {
     const level = state.world.land;
-    const rand = new Phaser.Math.RandomDataGenerator([`flames-${level.rects.length}-${level.rects.at(-1).join(",")}`]);
+    const rand = new Phaser.Math.RandomDataGenerator([`flames-${level.rects.length}-${level.rects.at(-1).join(",")}${level.outer ? `-${level.outer.at(-1).join(",")}` : ""}`]);
     const near = (c, r, k) => {
       for (let dc = -k; dc <= k; dc++) for (let dr = -k; dr <= k; dr++) if (open(c + dc, r + dr)) return true;
       return false;
@@ -449,11 +536,12 @@ export class CityScene extends Phaser.Scene {
         .setScale(size / FLAME_TEX)
         .setAlpha(alpha)
         .play({ key: rand.frac() < 0.5 ? "flame_idle_a" : "flame_idle_b", startFrame: rand.between(0, 5) });
-      f.setDepth(10 + y);
+      f.setDepth(Y_DEPTH + y);
       this.flames.push(f);
     };
-    for (let c = -MARGIN; c < COLS + MARGIN; c++) {
-      for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
+    const e = extent();
+    for (let c = e.c0 - MARGIN; c < e.c1 + MARGIN; c++) {
+      for (let r = e.r0 - MARGIN; r < e.r1 + MARGIN; r++) {
         if (open(c, r)) continue;
         if (near(c, r, 1)) {
           // the front: lean the flames towards the open side
@@ -492,7 +580,7 @@ export class CityScene extends Phaser.Scene {
     img.setScale(((pictureWidth(def) * CELL) / img.width) * s);
     // Standing things sort by their bottom edge, so a lantern behind one is
     // hidden by it. A pool is flat, so a lantern beside it always shows whole.
-    img.setDepth(def.water ? WATER_DEPTH : 10 + img.y);
+    img.setDepth(def.water ? WATER_DEPTH : Y_DEPTH + img.y);
     if (item.kind === "campfire") this.lightFire(item, img);
     return img;
   }
@@ -924,12 +1012,12 @@ export class CityScene extends Phaser.Scene {
         // with the ?facing switch she turns to the way she is going
         if (l.face && (bx !== ax || by !== ay)) l.face(Math.abs(bx - ax) > Math.abs(by - ay) ? (bx > ax ? "right" : "left") : by > ay ? "down" : "up");
         l.setPosition((ax + (bx - ax) * k) * CELL, (ay + (by - ay) * k) * CELL);
-        l.setDepth(l.depthOver ?? 10 + l.y);
+        l.setDepth(l.depthOver ?? Y_DEPTH + l.y);
       },
       onComplete: () => {
         if (!l.active) return;
         const [ex, ey] = route.at(-1);
-        l.setPosition(ex * CELL, ey * CELL).setDepth(l.depthOver ?? 10 + ey * CELL);
+        l.setPosition(ex * CELL, ey * CELL).setDepth(l.depthOver ?? Y_DEPTH + ey * CELL);
         done();
       },
     });
@@ -1168,7 +1256,7 @@ export class CityScene extends Phaser.Scene {
     // the house was moved or dug up: no stairs to come down, she steps out at its old foot
     const stairs = there && inside.stairs ? [...inside.stairs].reverse() : null;
     const [x, y] = stairs ? stairs[0] : inside.stairs ? inside.stairs[0] : inside.door;
-    l.setPosition(x * CELL, y * CELL).setDepth(10 + y * CELL).setVisible(true).setAlpha(0);
+    l.setPosition(x * CELL, y * CELL).setDepth(Y_DEPTH + y * CELL).setVisible(true).setAlpha(0);
     // the door opens, she steps out, and it shuts after her
     const wait = there ? (2 * DOOR_STEP_MS) / this.walkSpeed : 0;
     if (there) {
@@ -1188,7 +1276,7 @@ export class CityScene extends Phaser.Scene {
       if (walkable(state.world, ...front, blocked)) {
         this.walkRoute(l, [[l.x / CELL, l.y / CELL], [front[0] + 0.5, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => {
           l.depthOver = null;
-          l.setDepth(10 + l.y);
+          l.setDepth(Y_DEPTH + l.y);
           this.wander(l);
         } });
       } else {
@@ -1261,12 +1349,41 @@ export class CityScene extends Phaser.Scene {
     const v = cam.worldView;
     let inside = 0;
     if (this.field) {
-      const { d, gw, gh } = this.field;
-      const x = Math.floor((v.centerX / CELL + MARGIN) * VEIL_RES), y = Math.floor((v.centerY / CELL + MARGIN) * VEIL_RES);
+      const { d, gw, gh, c0, r0 } = this.field;
+      const x = Math.floor((v.centerX / CELL - c0) * VEIL_RES), y = Math.floor((v.centerY / CELL - r0) * VEIL_RES);
       inside = -(x >= 0 && y >= 0 && x < gw && y < gh ? d[y * gw + x] : 99);
     }
     this.darkMix = Phaser.Math.Clamp(1 - inside / 2.5, 0, 1);
     if (state.mode === "city") bus.emit("dark-mix", this.darkMix);
+    this.watchWorlds(time);
+  }
+
+  /** The cells the child can see now: the camera's view above the bar. */
+  viewCells() {
+    const cam = this.cameras.main, v = cam.worldView;
+    const h = Math.min(v.height, visibleHeight(cam.height) / cam.zoom);
+    return { c0: v.x / CELL, r0: v.y / CELL, c1: (v.x + v.width) / CELL, r1: (v.y + h) / CELL };
+  }
+
+  // Once a new world has open land, a few times a second: which worlds have
+  // open land in view (their shop tabs open; Bayan: "the tab only opens the
+  // worlds that are visible on screen") and which has the most (its song
+  // plays). Told to the page only when it changes.
+  watchWorlds(time) {
+    if (time - (this.worldsAt ?? -1e9) < 250) return;
+    this.worldsAt = time;
+    const land = state.world.land;
+    let seen;
+    if (!newWorldsOpen(land)) seen = { open: false, unlocked: ["desert", "mushroom", "shipwreck"], main: "desert" };
+    else {
+      const view = this.viewCells();
+      seen = { open: true, unlocked: unlockedWorlds(land, view), main: mainWorld(land, view) };
+    }
+    const key = `${seen.open}|${seen.unlocked.join(",")}|${seen.main}`;
+    if (key === this.worldsKey) return;
+    this.worldsKey = key;
+    this.worldsSeen = seen; // read by the browser test
+    bus.emit("worlds-seen", seen);
   }
 
   /** How near a lantern's feet are to the darkness, in cells. */

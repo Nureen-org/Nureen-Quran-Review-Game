@@ -131,15 +131,24 @@ export function wordsChecked(battle, correct, checked, clean = correct) {
   battle.mistakes += checked - correct;
 }
 
+// Bayan, 10 December: in the mode for filming (?worlds=open, her
+// "acceleration mode") a surah earns DEMO_STAR_TIMES as many stars. The page
+// turns it on with setDemoStars; normal play never does.
+export const DEMO_STAR_TIMES = 20;
+let demoStars = false;
+export function setDemoStars(on) {
+  demoStars = Boolean(on);
+}
+
 /**
  * Stars for a surah: by its length, double when new, three times for the
  * surah of the day, and fewer for mistakes, down to half for a recitation with
- * every word wrong.
+ * every word wrong; 20 times that in the mode for filming.
  */
-export function surahStars({ words, fresh, daily = false, correct, checked }) {
+export function surahStars({ words, fresh, daily = false, correct, checked }, demo = demoStars) {
   const base = Math.max(MIN_SURAH_STARS, Math.round(words * STARS_PER_WORD)) * (daily ? TODAY_STARS : fresh ? 2 : 1);
   const right = checked > 0 ? correct / checked : 1;
-  return Math.max(1, Math.round(base * (0.5 + 0.5 * right)));
+  return Math.max(1, Math.round(base * (0.5 + 0.5 * right))) * (demo ? DEMO_STAR_TIMES : 1);
 }
 
 export function won(battle) {
