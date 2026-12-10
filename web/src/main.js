@@ -7,7 +7,7 @@ import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
-import { maxLevel, openRect, isOpen } from "./logic/land.js";
+import { maxLevel, openRect, isOpen, stepForWins, growthProgress } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
@@ -135,6 +135,21 @@ function showStars() {
     el.classList.add("bump");
   }
   shownStars = n;
+  showGrowth();
+}
+
+// A thin bar under the stars: battles won since the land last grew, out of
+// those the next step needs; gone once the map is full.
+function showGrowth() {
+  const p = growthProgress(state.world.wins ?? 0, state.world.landLevel);
+  const bar = $("grow");
+  bar.hidden = !p;
+  if (!p) return;
+  $("grow-fill").style.transform = `scaleX(${p.done / p.need})`;
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", String(p.need));
+  bar.setAttribute("aria-valuenow", String(p.done));
+  bar.title = `${p.done}/${p.need}`;
 }
 
 // ---------- build bar ----------
@@ -1150,7 +1165,10 @@ $("btn-hint").onclick = () => {
 
 function winBattle() {
   const stars = reward(battle);
-  const grew = state.world.landLevel < maxLevel();
+  // each battle won counts towards the next step of land (land.js)
+  state.world.wins = (state.world.wins ?? 0) + 1;
+  const full = state.world.landLevel >= maxLevel();
+  const grew = !full && stepForWins(state.world.wins) > state.world.landLevel;
   state.world.stars += stars;
   // a battle won: back to the normal 7 minutes, and leaving is allowed again
   battleWon(state.world);
@@ -1158,16 +1176,17 @@ function winBattle() {
   if (grew) {
     state.world.landLevel += 1;
     scatterNewLand(state.world, state.world.landLevel - 1, state.world.landLevel);
-    // and new lanterns, born now, so the town keeps as many lanterns for its land as at the start
+    // and one new lantern, born now
     bornLanterns(state.world, Date.now());
   }
   persist();
+  showGrowth();
   bus.emit("battle-won");
   sound.effect("cash", 0.8);
   // three times replaces double for a new surah that is also the surah of the day
   const doubled = battle.earned.some((e) => e.fresh && !e.daily);
   const tripled = battle.earned.some((e) => e.daily);
-  $("win-text").textContent = grew ? BATTLE.win(stars, doubled, tripled) : BATTLE.winTop(stars, doubled, tripled);
+  $("win-text").textContent = grew ? BATTLE.win(stars, doubled, tripled) : full ? BATTLE.winTop(stars, doubled, tripled) : BATTLE.winSoon(stars, doubled, tripled);
   setTimeout(() => ($("win").hidden = false), 1200);
 }
 

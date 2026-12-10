@@ -102,6 +102,8 @@ test("save then load gives the same world", () => {
   w.stars = 42;
   w.recited["112"] = 1;
   w.landLevel = 2;
+  w.wins = 15;
+  w.lanterns.push({ born: 1 }, { born: 2 });
   save(s, w);
   assert.deepEqual(load(s), w);
 });
@@ -136,16 +138,17 @@ test("transliteration letters become plain letters", () => {
 
 test("a town saved before the buildings grew still loads: each building keeps its bottom row and its door's place", async () => {
   const { doorOf } = await import("../src/logic/wander.js");
-  const { openRect } = await import("../src/logic/land.js");
+  const { legacyRect } = await import("../src/logic/land.js");
   const s = memory();
-  const o = openRect(1);
+  const o = legacyRect(1);
   const w = { ...newWorld(), version: 3, landLevel: 1, stars: 77 };
   // the old footprints: house1 3x3 with its door at 0.64, tent 2x2 at 0.5, house3 3x2 at 0.43
   const old = [["house1", o.c0 + 8, o.r0 + 6, 3, 3, 0.64], ["tent", o.c0 + 13, o.r0 + 7, 2, 2, 0.5], ["house3", o.c0 + 2, o.r0 + 12, 3, 2, 0.43]];
   for (const [kind, col, row] of old) w.items.push({ id: w.nextId++, kind, col, row });
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 9);
+  assert.equal(back.version, 10);
+  assert.equal(back.landLevel, 3, "old level 1 becomes the step that holds its land");
   assert.deepEqual(back.power, { day: "", seq: 0, surahs: {} });
   assert.equal(back.stars, 77);
   assert.equal(back.items.length, w.items.length);
@@ -154,7 +157,7 @@ test("a town saved before the buildings grew still loads: each building keeps it
     const def = ITEMS[kind];
     assert.equal(it.row + def.h, row + oh, `${kind} keeps its bottom row`);
     assert.ok(Math.abs(doorOf(it).spot[0] - (col + door * ow)) <= 0.5, `${kind} keeps its door's place`);
-    for (const [c, r] of cellsOf(kind, it.col, it.row)) assert.ok(isOpen(1, c, r), `${kind} stands on open land`);
+    for (const [c, r] of cellsOf(kind, it.col, it.row)) assert.ok(isOpen(back.landLevel, c, r), `${kind} stands on open land`);
   }
 });
 
@@ -184,7 +187,7 @@ test("A: a town saved before surahs had power (version 4) loads with full power 
   w.recited = { 108: 3, 112: 1 };
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 9);
+  assert.equal(back.version, 10);
   assert.equal(back.stars, 50);
   assert.deepEqual(back.recited, { 108: 3, 112: 1 });
   assert.deepEqual(back.items, w.items);

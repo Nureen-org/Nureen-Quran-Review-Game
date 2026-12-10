@@ -16,7 +16,7 @@ export const TUTORIAL = [
   {
     img: "/assets/fx/flame10_1.png",
     title: "The darkness",
-    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!",
+    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle you get stars, and after a few battles there is new land to build on. Want another round? You can press Start battle whenever you like!",
   },
   {
     img: "/assets/ui/star.png",
@@ -93,6 +93,7 @@ export const BATTLE = {
   leaveLocked: "Win this battle to leave",
   win: (stars, doubled, tripled) =>
     `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness pulls back: new land to build on!`,
+  winSoon: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
   winTop: (stars, doubled, tripled) =>
     `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness is as far back as it goes.`,
   // the surah of the day (Bayan, 10 December): its own spot at the top of the

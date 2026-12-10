@@ -13,16 +13,10 @@ const area = (level) => {
   return (r.c1 - r.c0) * (r.r1 - r.r0);
 };
 
-test("the town starts with four lanterns, and the lanterns for the land stay as at the start as it grows", () => {
+test("the town starts with four lanterns and gains exactly one at each step of land", () => {
   assert.equal(lanternCount(0), START_LANTERNS);
-  const start = START_LANTERNS / area(0);
-  for (let level = 1; level <= maxLevel(); level++) {
-    const n = lanternCount(level);
-    assert.ok(n > lanternCount(level - 1), `level ${level} adds at least one lantern`);
-    // within half a lantern of the starting ratio
-    assert.ok(Math.abs(n - start * area(level)) <= 0.5, `level ${level}: ${n} lanterns for ${area(level)} cells`);
-  }
-  assert.deepEqual([...Array(maxLevel() + 1).keys()].map(lanternCount), [4, 7, 10, 14, 16, 18]);
+  for (let level = 1; level <= maxLevel(); level++) assert.equal(lanternCount(level) - lanternCount(level - 1), 1, `step ${level}`);
+  assert.deepEqual([...Array(maxLevel() + 1).keys()].map(lanternCount), [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 });
 
 test("a new lantern is born at half size and grows to full over seven days, then stays full", () => {
@@ -45,42 +39,64 @@ test("a new lantern is born at half size and grows to full over seven days, then
   assert.equal(lanternSize(NaN, born), 1);
 });
 
-test("when the land grows, new lanterns are born now until the count fits the land", () => {
+test("when the land grows a step, one new lantern is born now", () => {
   const w = newWorld();
   assert.equal(w.lanterns.length, 4);
   assert.ok(w.lanterns.every((l) => l.born === null));
   w.landLevel = 1;
-  assert.equal(bornLanterns(w, 123), 3);
-  assert.equal(w.lanterns.length, 7);
-  assert.deepEqual(w.lanterns.slice(4), [{ born: 123 }, { born: 123 }, { born: 123 }]);
+  assert.equal(bornLanterns(w, 123), 1);
+  assert.equal(w.lanterns.length, 5);
+  assert.deepEqual(w.lanterns[4], { born: 123 });
   assert.equal(bornLanterns(w, 456), 0, "no more until the land grows again");
   w.landLevel = 2;
-  assert.equal(bornLanterns(w, 789), 3);
+  assert.equal(bornLanterns(w, 789), 1);
   // the first lanterns keep their places and sizes
   assert.ok(w.lanterns.slice(0, 4).every((l) => l.born === null));
 });
 
-test("an older save keeps its town and gets the lanterns its land has earned, at full size", () => {
+test("an older save keeps its town and gets the lanterns its land step has earned, at full size", () => {
   const st = memory();
   const old = { ...newWorld(), version: 8, landLevel: 2, stars: 77 };
   delete old.lanterns;
+  delete old.wins;
   st.setItem(SAVE_KEY, JSON.stringify(old));
   const w = load(st);
   assert.equal(w.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 9);
+  assert.equal(SAVE_VERSION, 10);
   assert.equal(w.stars, 77, "the town is kept, not replaced by a new one");
-  assert.equal(w.landLevel, 2);
-  assert.equal(w.lanterns.length, 10);
+  // old level 2 (24 x 20) is held by step 8 (29 x 20)
+  assert.equal(w.landLevel, 8);
+  assert.equal(w.lanterns.length, 12);
   assert.ok(w.lanterns.every((l) => l.born === null));
-  // a version 9 save keeps its lanterns as they are, the young ones young
-  const nine = { ...newWorld(), landLevel: 1, lanterns: [...Array(4)].map(() => ({ born: null })).concat([{ born: 5 }, { born: 5 }, { born: 5 }]) };
-  save(st, nine);
-  assert.deepEqual(load(st).lanterns, nine.lanterns);
+  // a version 10 save keeps its lanterns as they are, the young ones young
+  const ten = { ...newWorld(), landLevel: 1, wins: 4, lanterns: [...Array(4)].map(() => ({ born: null })).concat([{ born: 5 }]) };
+  save(st, ten);
+  assert.deepEqual(load(st).lanterns, ten.lanterns);
   // a broken list is replaced by the earned count
-  save(st, { ...nine, lanterns: "x" });
-  assert.equal(load(st).lanterns.length, 7);
+  save(st, { ...ten, lanterns: "x" });
+  assert.equal(load(st).lanterns.length, 5);
   // very old saves still load
   st.setItem(SAVE_KEY, JSON.stringify({ ...old, version: 7 }));
   assert.equal(load(st).stars, 77);
   assert.equal(withLanterns({ version: 8, landLevel: 0 }).lanterns.length, 4);
+});
+
+test("a saved town with more lanterns than its step earns loses the newest first", () => {
+  const st = memory();
+  // a version 9 town at old level 1 grew 3 lanterns at once under the old rule: 7 in all, step 3 earns 7
+  const nine = { ...newWorld(), version: 9, landLevel: 1, lanterns: [{ born: null }, { born: null }, { born: null }, { born: null }, { born: 30 }, { born: 10 }, { born: 20 }] };
+  delete nine.wins;
+  st.setItem(SAVE_KEY, JSON.stringify(nine));
+  let w = load(st);
+  assert.equal(w.landLevel, 3);
+  assert.equal(w.lanterns.length, 7);
+  // a version 10 town at step 1 holding 7 keeps the 5 oldest: the four first ones and the one born at 10
+  save(st, { ...w, landLevel: 1, wins: 3 });
+  w = load(st);
+  assert.deepEqual(w.lanterns, [{ born: null }, { born: null }, { born: null }, { born: null }, { born: 10 }]);
+  // of the same age, the last in the list goes first
+  const same = withLanterns({ version: 10, landLevel: 0, lanterns: [{ born: null, n: 1 }, { born: null, n: 2 }, { born: null, n: 3 }, { born: null, n: 4 }, { born: null, n: 5 }] });
+  assert.deepEqual(same.lanterns.map((l) => l.n), [1, 2, 3, 4]);
+  // too few: the missing ones are added at full size
+  assert.equal(withLanterns({ version: 10, landLevel: 5, lanterns: [{ born: 3 }] }).lanterns.length, 9);
 });

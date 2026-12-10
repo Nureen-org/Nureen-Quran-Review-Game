@@ -190,7 +190,7 @@ test("B: each finished recital is scored with its share of words right without a
   assert.equal(w.stats["2:255"].c, 1);
 });
 
-test("B: a version 6 save loads as version 9 with no pick and no scores, and keeps her recitals and power", () => {
+test("B: a version 6 save loads as version 10 with no pick and no scores, and keeps her recitals and power", () => {
   const s = memory();
   const w = newWorld();
   delete w.today;
@@ -202,7 +202,7 @@ test("B: a version 6 save loads as version 9 with no pick and no scores, and kee
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
   assert.equal(back.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 9);
+  assert.equal(SAVE_VERSION, 10);
   assert.equal(back.today, null);
   assert.deepEqual(back.stats, {});
   assert.deepEqual(back.recited, { 112: 3 });

@@ -110,9 +110,9 @@ test("the shovel gives back exactly half the price", () => {
   assert.equal(removeAt(w, r0.c0, r0.r0).ok, false);
 });
 
-test("land grows with each level and the darkness keeps the border", () => {
+test("land grows with each step and the darkness keeps the border", () => {
   const a = openRect(0), b = openRect(1);
-  assert.ok(b.c0 < a.c0 && b.r0 < a.r0 && b.c1 > a.c1 && b.r1 > a.r1);
+  assert.ok(b.c0 <= a.c0 && b.r0 <= a.r0 && b.c1 >= a.c1 && b.r1 >= a.r1 && (b.c1 - b.c0) * (b.r1 - b.r0) > (a.c1 - a.c0) * (a.r1 - a.r0));
   const top = openRect(maxLevel());
   assert.deepEqual(top, { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS - BORDER });
   assert.ok(isOpen(1, a.c0 - 1, a.r0 + 5));

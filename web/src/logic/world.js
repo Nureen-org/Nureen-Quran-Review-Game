@@ -1,7 +1,7 @@
 // A new world, and saving it in the browser.
 
 import { ITEMS, doorX } from "./catalogue.js";
-import { openRect, isOpen } from "./land.js";
+import { openRect, isOpen, stepForLegacyLevel, winsForStep, maxLevel } from "./land.js";
 import { newPower, validPower } from "./power.js";
 import { DEFAULT_CHOSEN, validChosen } from "./surahs.js";
 import { validStats, validToday } from "./today.js";
@@ -9,7 +9,7 @@ import { newLeave, validLeave } from "./leave.js";
 import { START_LANTERNS, withLanterns } from "./lanterns.js";
 
 export const SAVE_KEY = "lantern-game-world";
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 // The buildings' footprints before 9 December evening, when they grew (save
 // version 3): width, height and the door as a share of the width.
@@ -48,7 +48,7 @@ export const START_TOWN = [
 export const TOWN_CENTRE = [7, 6];
 
 export function newWorld() {
-  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN], today: null, stats: {}, leave: newLeave(), lanterns: Array.from({ length: START_LANTERNS }, () => ({ born: null })) };
+  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, wins: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN], today: null, stats: {}, leave: newLeave(), lanterns: Array.from({ length: START_LANTERNS }, () => ({ born: null })) };
   const r = openRect(0);
   for (const [kind, x, y] of START_TOWN) {
     world.items.push({ id: world.nextId++, kind, col: r.c0 + x, row: r.r0 + y });
@@ -58,7 +58,7 @@ export function newWorld() {
 
 function valid(w) {
   return (
-    w && [3, 4, 5, 6, 7, 8, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
+    w && [3, 4, 5, 6, 7, 8, 9, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
     Number.isInteger(w.landLevel) && w.landLevel >= 0 && Array.isArray(w.items) &&
     w.items.every((it) => ITEMS[it.kind] && Number.isInteger(it.col) && Number.isInteger(it.row) && Number.isInteger(it.id)) &&
     w.recited && typeof w.recited === "object" && Number.isInteger(w.nextId)
@@ -72,11 +72,30 @@ export function load(storage) {
     if (!raw) return newWorld();
     const w = JSON.parse(raw);
     if (!valid(w)) return newWorld();
+    steppedLand(w);
     if (w.version === 3) grownBuildings(w);
-    return withLanterns(withLeave(withToday(withSurahs(withPower(w)))));
+    withLanterns(withLeave(withToday(withSurahs(withPower(w)))));
+    w.version = SAVE_VERSION;
+    return w;
   } catch {
     return newWorld();
   }
+}
+
+/**
+ * A town saved before the land grew in steps (before version 10) keeps all the
+ * land it had: its old level becomes the smallest step whose open cells hold
+ * every cell open before, and its battles won are set to the first count that
+ * reaches that step. A newer save with no count of battles won gets the same.
+ */
+export function steppedLand(world) {
+  if (world.version < 10) {
+    world.landLevel = stepForLegacyLevel(world.landLevel);
+    world.wins = winsForStep(world.landLevel);
+  }
+  world.landLevel = Math.min(maxLevel(), world.landLevel);
+  if (!Number.isInteger(world.wins) || world.wins < winsForStep(world.landLevel)) world.wins = winsForStep(world.landLevel);
+  return world;
 }
 
 /**

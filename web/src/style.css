@@ -49,6 +49,12 @@ button { font: inherit; cursor: pointer; }
 
 #stars { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; padding: 2px 10px 2px 6px; font-size: 1.3rem; font-weight: 800; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #stars img { width: 28px; height: 28px; }
+/* how near the next step of land is: a thin bar along the bottom of the stars */
+#stars { position: relative; }
+#grow { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 4px; border-radius: 2px; background: var(--pow-off); overflow: hidden; }
+#grow[hidden], #hud #grow { display: none; }
+#grow-fill { display: block; height: 100%; width: 100%; border-radius: 2px; background: var(--pow-on); transform: scaleX(0); transform-origin: left center; transition: transform 0.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { #grow-fill { transition: none; } }
 #stars.bump { animation: bump 0.45s ease-out; }
 @keyframes bump { 40% { transform: scale(1.18); } }
 
