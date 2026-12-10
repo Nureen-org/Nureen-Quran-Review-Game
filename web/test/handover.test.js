@@ -215,6 +215,35 @@ test("a long surah in one go: each piece under the limit, every ayah counted onc
   }
 });
 
+test("a follow-along stuck on an ayah's end loses nothing: the next piece reaches back to when it got stuck", async () => {
+  // ayahs of 4 words; the follow-along hears up to the end of ayah 5 (word 19)
+  // by 30 s, then answers nothing new while she recites on to ayah 30
+  const words = surah(Array.from({ length: 30 }, () => 4));
+  const rec = new FakeRecorder();
+  const pieces = [];
+  const relay = new Relay({
+    recorder: rec, words, from: 1,
+    check: async (audio, from) => ({ audio, from }),
+    apply: (r, from, upTo) => pieces.push({ ...r.audio, from, upTo }),
+  });
+  let stop = false;
+  for (let s = 2.5; s <= 400 && !stop; s += 2.5) {
+    rec.seconds = s;
+    relay.heard(s, Math.min(19, Math.floor(s / 1.5)));
+    const r = relay.step();
+    if (r === "stop") stop = true;
+  }
+  await relay.finish();
+  assert.ok(stop, "the stuck piece stops the old way at HARD_S");
+  assert.equal(pieces.length, 1);
+  assert.equal(pieces[0].upTo, 5);
+  // the open piece reaches back to when the follow-along got stuck, so the audio from then on is checked from ayah 6
+  assert.ok(relay.piece.start <= 30, `next piece starts at ${relay.piece.start}`);
+  assert.equal(relay.piece.from, 6);
+  // and Stop sends it under the checker's limit
+  assert.ok(rec.seconds - relay.piece.start <= HANDOVER.HARD_S + 5, `${rec.seconds - relay.piece.start} s`);
+});
+
 test("slicing the recording by time, across chunks and after old chunks are let go", () => {
   const chunks = [Float32Array.from([0, 1, 2]), Float32Array.from([3, 4]), Float32Array.from([5, 6, 7, 8])];
   assert.deepEqual([...sliceChunks(chunks, 0, 2, 6)], [2, 3, 4, 5]);

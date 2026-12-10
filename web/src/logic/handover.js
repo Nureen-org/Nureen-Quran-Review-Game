@@ -53,9 +53,14 @@ export function planHandover(words, piece, ticks, now, h = HANDOVER) {
   if (upTo < piece.from || upTo >= total) return force ? { stop: true } : null;
   // before HARD_S, wait for the pause at the end of an ayah
   if (!force && words[last.reached]?.ayah !== upTo) return null;
+  // The next piece starts at the first answer that heard her as far as she was
+  // before the next ayah. A follow-along stuck there for a long while (she
+  // went on but it did not hear) then gives a long overlap, so nothing she
+  // said is lost; such a piece reaches HARD_S and stops the old way.
   const first = firstWordOf(words, upTo + 1);
   const before = mine.filter((t) => t.reached < first).at(-1);
-  const nextStart = Math.max(piece.start, (before ? before.at : piece.start) - h.MARGIN_S);
+  const since = before ? mine.find((t) => t.reached === before.reached) : null;
+  const nextStart = Math.max(piece.start, (since ? since.at : piece.start) - h.MARGIN_S);
   return { upTo, cutAt: now, nextStart, nextFrom: upTo + 1 };
 }
 

@@ -2115,7 +2115,34 @@ def leave_long_fail(browser, ok):
     ctx.close()
 
 
-LEAVE_PARTS = {"desk": leave_desk, "phone": leave_phone, "long": leave_long, "fail": leave_long_fail}
+def leave_long_stuck(browser, ok):
+    # the follow-along stops at the end of ayah 3 while she recites on: a piece
+    # is handed over, the next reaches back to then, and at the limit it stops
+    # the old way with every word she said still checked
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    w = page.evaluate("window.__game.state.world")
+    w["surahs"] = [78, 112, 113]
+    load_world(page, w)
+    page.evaluate("(() => { const s = window.__game.city(); s.calm = true; Object.assign(window.__game.handover, { SOFT_S: 4, HARD_S: 9, MARGIN_S: 1 }); })()")
+    end3 = sum(len(a["words"]) for a in QURAN["surahs"]["78"]["ayahs"][:3]) - 1
+    FAKE.update(step=4, cap=end3, heard_only=False, heard=-1, checks=[])
+    start_battle(page)
+    page.click("[data-testid=surah-78]")
+    total = page.eval_on_selector_all("#ayah-words .w", "els => els.length")
+    page.click("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=60000)
+    page.wait_for_timeout(2500)
+    res = page.evaluate("""(() => ({ words: [...document.querySelectorAll('#ayah-words .w')].map(e => e.className), mistakes: window.__game.battle() ? window.__game.battle().mistakes : null }))()""")
+    checks = list(FAKE["checks"])
+    FAKE.update(step=1, cap=None, heard=-1)
+    ok(f"stuck: a piece went at the limit, then the rest from ayah 4 when it stopped by itself ({checks})", checks[:1] == [1] and 4 in checks)
+    ok(f"stuck: nothing she said after the follow-along stuck was lost ({sum('correct' in x for x in res['words'])}/{total}, mistakes {res['mistakes']})",
+       all("correct" in x for x in res["words"]) and len(res["words"]) == total)
+    ok(f"stuck: no page errors {errors}", not errors)
+    ctx.close()
+
+
+LEAVE_PARTS = {"desk": leave_desk, "phone": leave_phone, "long": leave_long, "fail": leave_long_fail, "stuck": leave_long_stuck}
 
 
 def leave_run(browser, ok):

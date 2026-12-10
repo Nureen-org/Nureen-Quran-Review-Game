@@ -1026,8 +1026,6 @@ function takeBackLight() {
 // stops, the pieces already handed over still count, and she presses again
 // from where they got to.
 async function abortRecording(relay, text) {
-  // nothing handed over after this counts; set here, so onFail is not called again
-  relay.failed ??= new Error(text);
   const run = relay === rec ? current : null;
   if (relay === rec) {
     rec = null;
@@ -1037,7 +1035,9 @@ async function abortRecording(relay, text) {
     bus.emit("battle-recording", false);
     $("btn-record").classList.remove("live");
   }
+  // the pieces already sent are still counted; nothing after this one is
   await relay.chain;
+  relay.failed ??= new Error(text);
   if (!current || (run && current !== run)) return;
   $("recite-status").textContent = text;
   takeBackLight();
