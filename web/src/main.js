@@ -27,12 +27,6 @@ import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, MSG, BATTLE, BATTLE_BUTTO
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
-// The phone layout for the stars and sound picked with ?hud=a to e (see placeHud), or null.
-const hud = (() => {
-  const pick = new URLSearchParams(window.location.search).get("hud");
-  return /^[a-e]$/.test(pick ?? "") && window.innerWidth <= 700 ? pick : null;
-})();
-if (hud) document.body.classList.add("hud", `hud-${hud}`);
 
 // The canvas has RES pixels for each CSS pixel and is shown at the window's
 // size, and textures that are a power of two in size get mipmaps, so Nureen and
@@ -59,7 +53,6 @@ function measureBar() {
   if (state.mode === "battle") return;
   const top = $("bar").getBoundingClientRect().top;
   if (top > 0 && top < window.innerHeight) layout.barTop = top;
-  fitHud();
 }
 new ResizeObserver(measureBar).observe($("bar"));
 window.addEventListener("resize", measureBar);
@@ -194,7 +187,8 @@ function renderInventory() {
     };
     items.append(b);
   }
-  if (hud) {
+  {
+    // How to play as the last tile of the items; shown on a phone, where the bar has no room for the button
     const help = document.createElement("button");
     help.type = "button";
     help.className = "item help-tile";
@@ -358,57 +352,32 @@ $("btn-sound").onclick = () => {
 function showSoundButton() {
   const b = $("btn-sound");
   b.setAttribute("aria-pressed", String(sound.enabled));
-  if (!hud) {
-    b.textContent = sound.enabled ? SOUND.on : SOUND.off;
-    return;
-  }
   // a speaker symbol, crossed out when the sound is off
   b.innerHTML = sound.enabled ? SPEAKER_ON : SPEAKER_OFF;
   b.setAttribute("aria-label", sound.enabled ? SOUND.on : SOUND.off);
   b.title = sound.enabled ? SOUND.on : SOUND.off;
 }
 
-// ---------- the stars and sound on a phone: five layouts to choose from ----------
-// Bayan, 9 December evening: on a phone the floating How to play and Sound went
-// over the battle; she wants only the stars and a sound symbol, out of the way.
-// ?hud=a to e shows each option, on a phone only; without it nothing changes.
-//   a: in the bar, beside the shovel; in a battle a slim row under the panel
-//   b: the lower left corner, above the bar or the battle panel
-//   c: the lower right corner, likewise
-//   d: a slim strip along the very bottom, under the bar or the panel
-//   e: in the bar as in a; in a battle in the panel's own top row, by the darkness meter
-// How to play is then the last tile of the build items (and still opens on the first visit).
+// ---------- where the stars and the sound symbol go ----------
+// Bayan's drawing in the game doc (10 December), on a phone and on a computer:
+// in the town the stars and the sound symbol sit at the top right of the shop,
+// in its tab row after Buildings, Nature and Props; in a battle they sit in a
+// small box at the top left of the screen, above the lantern.
 const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
 const SPEAKER_ON = `${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `${SPEAKER}<path d="M16 9l5 6M21 9l-5 6"/></svg>`;
 
 function placeHud() {
-  if (!hud) return;
   const box = $("hud"), battleOn = state.mode === "battle";
   const parts = [$("stars"), $("btn-sound")];
-  if (!battleOn && (hud === "a" || hud === "e")) {
-    // in the bar's middle row, the stars then the sound, before the shovel
-    $("btn-shovel").before(...parts);
-    box.hidden = true;
-  } else if (battleOn && hud === "e") {
-    document.querySelector("#battle-panel .meter").append(...parts);
-    box.hidden = true;
-  } else {
+  if (battleOn) {
     box.append(...parts);
     box.hidden = false;
-    box.dataset.where = battleOn && hud === "a" ? "d" : hud;
+  } else {
+    $("hud-town").append(...parts);
+    box.hidden = true;
   }
-  fitHud();
 }
-// The corner options sit just above whatever is along the bottom.
-function fitHud() {
-  if (!hud) return;
-  const box = $("hud");
-  const under = state.mode === "battle" ? $("battle-panel") : $("bar");
-  box.style.bottom = box.dataset.where === "b" || box.dataset.where === "c" ? `${window.innerHeight - under.getBoundingClientRect().top + 8}px` : "";
-}
-window.addEventListener("resize", fitHud);
-new ResizeObserver(fitHud).observe($("battle-panel"));
 document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
 // All sound stops when the child leaves the page (another tab, another app,
@@ -1244,7 +1213,6 @@ window.__game = {
   bus,
   game,
   minimap,
-  hud,
   city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
   res: RES,

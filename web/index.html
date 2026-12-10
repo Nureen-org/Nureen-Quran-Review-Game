@@ -12,24 +12,22 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<!-- the stars and the sound button on a phone, in the layout the ?hud= switch picks (Bayan to choose) -->
-<div id="hud" hidden></div>
+<!-- the stars and the sound button in a battle, at the top left (Bayan's drawing, 10 December); in the town they sit in the shop's tab row -->
+<div id="hud" data-where="top" hidden></div>
 
 <footer id="bar">
   <canvas id="minimap" class="town-only" data-testid="minimap" aria-label="Map of the whole land. Click to look there."></canvas>
   <section id="inventory" class="town-only" aria-label="Build">
-    <div class="tabs" role="tablist"></div>
+    <div class="tab-row"><div class="tabs" role="tablist"></div><div id="hud-town"><div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span></div><button id="btn-sound" type="button" data-testid="sound" aria-pressed="true">Sound on</button></div></div>
     <div class="items"></div>
   </section>
   <div class="bar-tools">
-    <div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span></div>
     <button id="btn-shovel" class="town-only" type="button" data-testid="shovel" aria-label="Shovel" title="Shovel" aria-pressed="false"><img class="shovel-icon" src="/cursors/shovel.svg" alt=""></button>
     <button id="btn-undo" class="town-only" type="button" data-testid="undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
   </div>
   <div class="bar-buttons">
     <button id="btn-battle" class="town-only" type="button" data-testid="start-battle">Start battle</button>
     <button id="btn-help" type="button" data-testid="help">How to play</button>
-    <button id="btn-sound" type="button" data-testid="sound" aria-pressed="true">Sound on</button>
   </div>
 </footer>
 

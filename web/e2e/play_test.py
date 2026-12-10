@@ -1189,51 +1189,47 @@ HUD_CHECK = """(() => { const box = s => { const e = document.querySelector(s); 
 
 
 def eve9_11(browser, ok):
-    # 11: five phone layouts for the stars and a sound symbol (pictures for Bayan; behind ?hud=a..e, nothing changes without it)
-    overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] and b["l"] < a["r"] and a["t"] < b["b"] and b["t"] < a["b"]
-    for opt in "abcde":
-        ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
-        page = ctx.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.route(CHECKER_ROUTE, fake_check)
-        page.goto(URL + f"?hud={opt}")
-        page.wait_for_load_state("networkidle")
-        page.evaluate("localStorage.clear()")
-        page.reload()
-        page.wait_for_load_state("networkidle")
-        page.wait_for_timeout(1200)
-        for _ in range(5):
-            page.tap("[data-testid=tutorial-next]")
-        page.wait_for_timeout(400)
+    # 11: the stars and a sound symbol. The five ?hud options gave way to Bayan's drawing (game doc, 10 December):
+    # in the town at the top right of the shop, in its tab row; in a battle at the top left of the screen. Phone and computer.
+    overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] - 0.5 and b["l"] < a["r"] - 0.5 and a["t"] < b["b"] - 0.5 and b["t"] < a["b"] - 0.5
+    fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
+    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False)):
+        tag = f"{size['width']}x{size['height']}"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
         page.evaluate("window.__game.city().calm = true")
+        # a five-figure count must still fit
+        page.evaluate("(() => { window.__game.state.world.stars = 12345; window.__game.bus.emit('world-changed'); window.__game.bus.emit('stars-changed'); })()")
+        page.wait_for_timeout(300)
         town = page.evaluate(HUD_CHECK)
-        page.screenshot(path=SHOTS / f"hud_{opt.upper()}_town.png")
-        page.tap("[data-testid=start-battle]")
+        page.screenshot(path=SHOTS / f"hud_{tag}_town.png")
+        row = page.evaluate("""(() => { const b = s => document.querySelector(s).getBoundingClientRect(); const props = b('[data-testid=tab-props]'), tabs = b('#inventory .tabs');
+          const st = b('#stars'), snd = b('#btn-sound'), row = b('#inventory .tab-row'), shovel = b('#btn-shovel');
+          return { inRow: !!document.querySelector('#inventory .tab-row #stars') && !!document.querySelector('#inventory .tab-row #btn-sound'),
+            afterTabs: st.left >= props.right - 0.5 && snd.left >= st.right - 0.5, rightEdge: row.right - snd.right, clearOfShovel: snd.right <= shovel.left + 0.5 || snd.bottom <= shovel.top + 0.5,
+            tabsWhole: tabs.right - props.right >= -0.5, count: document.getElementById('star-count').textContent }; })()""")
+        ok(f"11 ({tag}): in the town the stars and the sound symbol sit at the top right of the shop, after Buildings, Nature and Props ({row})",
+           row["inRow"] and row["afterTabs"] and row["rightEdge"] < 2 and row["clearOfShovel"] and row["tabsWhole"] and row["count"] == "12345")
+        ok(f"11 ({tag}): both on screen and at least 40 px, the sound a speaker symbol ({town['stars']}, {town['sound']})",
+           fits(town, town["stars"]) and fits(town, town["sound"]) and town["icon"] and town["label"] == "Sound on")
+        if size["width"] <= 700:
+            ok(f"11 ({tag}): How to play is a tile at the end of the items, not a button in the bar ({town['tile']}, {town['help']})",
+               town["tile"] and town["tile"]["shown"] and not (town["help"] and town["help"]["shown"]))
+        else:
+            ok(f"11 ({tag}): How to play is a button in the bar, no tile ({town['help']})", town["help"]["shown"] and not (town["tile"] and town["tile"]["shown"]))
+        page.click("[data-testid=start-battle]")
         page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
         page.wait_for_timeout(700)
-        page.tap("[data-testid=surah-112]")
+        page.click("[data-testid=surah-112]")
         page.wait_for_timeout(500)
         fight = page.evaluate(HUD_CHECK)
-        page.screenshot(path=SHOTS / f"hud_{opt.upper()}_battle.png")
-        on_screen = lambda x: x and x["shown"] and x["l"] >= 0 and x["t"] >= 0 and x["r"] <= x and True
-        fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
-        ok(f"11 ({opt}): in the town the stars and a sound symbol show on screen, at least 40 px, How to play gone from the bar but a tile in the items ({town['stars']}, {town['sound']}, tile {town['tile'] and town['tile']['shown']})",
-           fits(town, town["stars"]) and fits(town, town["sound"]) and town["icon"] and town["label"] == "Sound on" and not (town["help"] and town["help"]["shown"]) and town["tile"])
-        clear = not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]) if opt != "e" else True
-        ok(f"11 ({opt}): in a battle the stars and the sound symbol show, clear of the battle panel (or in its own top row for e) ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-           fits(fight, fight["stars"]) or (opt == "e" and fight["stars"]["shown"]) and fight["sound"]["shown"] and clear)
-        page.tap("#btn-sound")
-        ok(f"11 ({opt}): the sound symbol still turns the sound off ({page.evaluate('window.__game.sound.enabled')})", not page.evaluate("window.__game.sound.enabled"))
-        ok(f"11 ({opt}): no page errors {errors}", not errors)
+        page.screenshot(path=SHOTS / f"hud_{tag}_battle.png")
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
+           fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
+           and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
+        page.click("#btn-sound")
+        ok(f"11 ({tag}): the sound symbol still turns the sound off ({page.evaluate('window.__game.sound.enabled')})", not page.evaluate("window.__game.sound.enabled"))
+        ok(f"11 ({tag}): no page errors {errors}", not errors)
         ctx.close()
-    # without the switch nothing changes: How to play and Sound on are in the bar as before
-    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
-    plain = page.evaluate(HUD_CHECK)
-    ok(f"11: without ?hud the phone bar is as before, How to play and Sound on in it ({page.inner_text('#btn-sound')})",
-       plain["help"]["shown"] and page.inner_text("#btn-sound") == "Sound on" and not plain["tile"] and page.evaluate("window.__game.hud") is None)
-    ctx.close()
-
 
 
 def eve9_13(browser, ok):
@@ -2433,11 +2429,11 @@ def main() -> int:
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
           const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
-          return { starsRight: innerWidth - stars.right, starsBottom: innerHeight - stars.bottom, panelRight: panel.right, starsLeft: stars.left,
+          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top,
                    build: getComputedStyle(document.getElementById('inventory')).display, minimap: getComputedStyle(document.getElementById('minimap')).display };
         }""")
-        ok(f"battle: stars stay at the bottom right, beside the battle panel ({layout})",
-           page.is_visible("[data-testid=stars]") and layout["starsRight"] < 200 and layout["starsBottom"] < 120 and layout["panelRight"] <= layout["starsLeft"])
+        ok(f"battle: the stars sit at the top left, above the battle panel (Bayan's drawing, 10 December) ({layout})",
+           page.is_visible("[data-testid=stars]") and layout["starsLeft"] < 40 and layout["starsTop"] < 40 and layout["starsBottom"] <= layout["panelTop"])
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         held = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), l = b.lantern;
           const shown = l.list.filter(o => o.visible).map(o => o.type);
@@ -2749,7 +2745,7 @@ def finger_tap(cdp, page, a):
 
 PHONE_BAR = """() => {
   const ids = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]',
-    '[data-testid=stars]', '[data-testid=start-battle]', '[data-testid=help]', '[data-testid=sound]'];
+    '[data-testid=stars]', '[data-testid=start-battle]', '[data-testid=sound]'];
   const out = ids.map(s => { const b = document.querySelector(s).getBoundingClientRect();
     return { s, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 }; });
   const sizes = [...document.querySelectorAll('#bar button, #bar .price')].filter(e => e.offsetParent)

@@ -59,22 +59,29 @@ button { font: inherit; cursor: pointer; }
 #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-10px); background: rgba(40, 28, 18, 0.92); color: #fff6df; padding: 10px 18px; border-radius: 12px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* One bar along the bottom holds every control: minimap, build tabs and items, stars, shovel and the three buttons. */
+/* One bar along the bottom holds every control: minimap, build tabs (with the stars and sound at their right) and items, shovel, Undo, Start battle and How to play. */
 #bar { position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 16px; padding: 8px 10px; display: flex; gap: 10px; align-items: stretch; box-shadow: 0 4px 0 rgba(0,0,0,0.25); }
 #inventory { flex: 1 1 auto; min-width: 0; display: grid; grid-template-rows: auto auto; gap: 6px; }
-#inventory .tabs { display: flex; gap: 4px; }
+#inventory .tab-row { display: flex; align-items: center; gap: 8px; }
+#inventory .tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* the stars and the sound symbol at the top right of the shop (Bayan's drawing, game doc 10 December) */
+#hud-town { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+#hud-town #stars { min-height: 40px; font-size: 1.15rem; }
+#hud-town #stars img { width: 24px; height: 24px; }
+#btn-sound { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; color: var(--ink); background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
+#btn-sound svg { width: 26px; height: 26px; }
 #inventory .tabs button { border: 0; background: transparent; min-height: 40px; padding: 4px 14px; border-radius: 8px; font-weight: 700; color: #7a5a35; }
 #inventory .tabs button[aria-selected="true"] { background: var(--sand); color: var(--ink); }
-.bar-tools { flex: 0 0 auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 6px; width: 112px; }
-.bar-tools #stars { grid-column: 1 / -1; }
+.bar-tools { flex: 0 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 112px; }
 .bar-buttons { flex: 0 0 auto; display: grid; grid-auto-rows: 1fr; gap: 6px; width: 136px; }
 .bar-buttons button { min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; padding: 4px 8px; font-weight: 700; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #btn-battle { background: #3a2550; color: #fff3d6; border-color: #120b1c; }
 #btn-battle:hover { background: #4b3166; }
-/* In a battle the bar keeps only the stars, How to play and Sound, in the same bottom-right place. */
-body.battle-mode #bar { left: auto; }
+/* In a battle the bar goes; the stars and the sound symbol move to the top left (#hud). */
+body.battle-mode #bar { display: none !important; }
 body.battle-mode .town-only { display: none !important; }
-body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; width: 92px; }
+/* How to play: a button in the bar on a computer, the last tile of the items on a phone */
+.help-tile { display: none !important; }
 #inventory .items { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .item { flex: 0 0 auto; width: 80px; height: 80px; display: grid; grid-template-rows: 52px auto; justify-items: center; align-items: center; background: #fffaf0; border: 2px solid #ead2a2; border-radius: 12px; padding: 4px; }
 .item > img { max-width: 64px; max-height: 50px; }
@@ -195,21 +202,24 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 @media (max-width: 700px) {
   #bar { left: 6px; right: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); padding: 6px; gap: 6px; flex-wrap: wrap; border-radius: 14px; }
   #inventory { order: 1; flex: 1 1 100%; gap: 4px; }
-  #inventory .tabs button { min-height: 44px; padding: 4px 12px; }
+  #inventory .tab-row { gap: 4px; }
+  #inventory .tabs { gap: 0; }
+  #inventory .tabs button { min-height: 44px; padding: 4px 8px; }
+  #hud-town { gap: 4px; }
+  #hud-town #stars { font-size: 1rem; padding: 2px 8px 2px 4px; min-height: 44px; }
+  #hud-town #stars img { width: 20px; height: 20px; }
+  .help-tile { display: grid !important; }
+  #btn-help { display: none; }
   #inventory .items { touch-action: pan-x; }
   .item { width: 68px; height: 70px; grid-template-rows: 44px auto; }
   .item > img { max-width: 52px; max-height: 42px; }
   .item { --fire-h: 41.6px; }
   #minimap { order: 2; width: 92px !important; height: 64px !important; border-width: 2px; }
   .bar-tools { order: 3; display: flex; width: auto; flex: 1 1 auto; align-items: stretch; }
-  .bar-tools #stars { flex: 1 1 auto; min-height: 44px; }
+  .bar-tools { justify-content: flex-end; }
   #btn-shovel, #btn-undo { flex: 0 0 52px; }
-  .bar-buttons { order: 4; flex: 1 1 100%; width: auto; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 44px; }
+  .bar-buttons { order: 4; flex: 1 1 100%; width: auto; grid-template-columns: 1fr; grid-auto-rows: 44px; }
   .bar-buttons button { min-height: 44px; font-size: 0.85rem; padding: 2px 4px; }
-  /* in a battle the stars, How to play and Sound sit at the top, and the panel takes the bottom */
-  body.battle-mode #bar { top: calc(6px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 6px; flex-wrap: nowrap; }
-  body.battle-mode .bar-buttons { flex: 0 0 auto; grid-template-columns: repeat(2, auto); }
-  body.battle-mode .bar-tools { flex: 0 0 auto; }
   #battle-panel { left: 6px; right: 6px !important; bottom: calc(6px + env(safe-area-inset-bottom)); height: min(56vh, 470px); padding: 8px 10px; touch-action: pan-y; }
   #surah-list { grid-template-columns: 1fr; }
   .surah { min-height: 48px; }
@@ -223,46 +233,24 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
    in a battle the panel takes the right side so the lantern shows on the left. */
 @media (max-height: 500px) and (min-width: 701px) {
   #bar { padding: 5px 8px; bottom: calc(5px + env(safe-area-inset-bottom)); }
-  .bar-tools #stars { min-height: 44px; }
-  #inventory .tabs button { min-height: 44px; }
+  #inventory .tabs button { min-height: 44px; padding: 4px 8px; }
+  #hud-town #stars { font-size: 1rem; padding: 2px 8px 2px 4px; min-height: 44px; }
+  #hud-town #stars img { width: 20px; height: 20px; }
   .item { height: 64px; grid-template-rows: 40px auto; width: 68px; }
   .item > img { max-height: 36px; }
   .item { --fire-h: 36px; }
   #minimap { width: 110px !important; height: 77px !important; }
-  .bar-buttons { width: 170px; grid-template-columns: 1fr 1fr; grid-auto-rows: 44px; }
-  .bar-buttons #btn-battle { grid-column: 1 / -1; }
+  .bar-buttons { width: 136px; grid-template-columns: 1fr; grid-auto-rows: 44px; }
   .bar-buttons button { font-size: 0.8rem; padding: 2px 4px; }
-  body.battle-mode #bar { top: 6px; bottom: auto; left: 6px; right: auto; }
   #battle-panel { left: 44%; right: 6px !important; top: 6px; bottom: 6px; height: auto; touch-action: pan-y; }
   #ayah-words { font-size: 1.45rem; }
     .card { max-height: 94vh; overflow: auto; padding: 12px 18px; }
   #tut-img { height: 60px; }
 }
 
-/* The stars and the sound symbol on a phone, in the layout ?hud=a..e picks (Bayan to choose). */
-#hud { position: fixed; z-index: 5; display: flex; gap: 6px; align-items: center; }
-body.hud #btn-help { display: none; }
-body.hud #btn-sound { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; }
-body.hud #btn-sound svg { width: 26px; height: 26px; }
-body.hud .bar-buttons { grid-template-columns: 1fr; }
-body.hud.battle-mode #bar { display: none !important; }
+/* In a battle the stars and the sound symbol sit in one small box at the top left of the screen (Bayan's drawing, game doc 10 December). */
+#hud { position: fixed; z-index: 5; display: flex; gap: 4px; align-items: center; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
+#hud #btn-sound, #hud #stars { border: 0; box-shadow: none; background: transparent; }
+/* a message in a battle shows below that box */
+body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .help-tile .q { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--sand); font-size: 1.5rem; font-weight: 800; }
-#hud[data-where="b"] { left: 10px; }
-#hud[data-where="c"] { right: 10px; }
-#hud[data-where="b"], #hud[data-where="c"] { padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
-#hud[data-where="b"] #btn-sound, #hud[data-where="c"] #btn-sound { border: 0; background: transparent; box-shadow: none; }
-#hud[data-where="b"] #stars, #hud[data-where="c"] #stars { border: 0; box-shadow: none; background: transparent; }
-/* d: a slim strip along the very bottom; the bar (or the battle panel) sits on it */
-#hud[data-where="d"] { left: 6px; right: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); height: 48px; justify-content: space-between; padding: 2px 6px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 12px; }
-body.hud-d #bar { bottom: calc(58px + env(safe-area-inset-bottom)); }
-body.hud-d #battle-panel, body.hud-a #battle-panel { bottom: calc(58px + env(safe-area-inset-bottom)); height: min(52vh, 440px); }
-#hud[data-where="d"] #stars { min-height: 40px; }
-#hud[data-where="d"] #btn-sound { background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; color: var(--ink); }
-body.hud #btn-sound { color: var(--ink); }
-/* a and e: in the bar's middle row */
-body.hud-a .bar-tools #stars, body.hud-e .bar-tools #stars { flex: 1 1 auto; }
-body.hud-a .bar-tools #btn-sound, body.hud-e .bar-tools #btn-sound { flex: 0 0 48px; background: var(--button-bg); border: 2px solid var(--item-edge); border-radius: 12px; }
-/* e in a battle: in the panel's top row, after the darkness meter */
-body.hud-e .meter #stars { min-height: 36px; font-size: 1.05rem; padding: 0 8px 0 4px; }
-body.hud-e .meter #stars img { width: 22px; height: 22px; }
-body.hud-e .meter #btn-sound { min-width: 40px; min-height: 40px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; }
