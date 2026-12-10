@@ -1979,14 +1979,17 @@ def leave_desk(browser, ok, size=None, tag="desktop"):
     st2 = page.evaluate(LEAVE_STATE)
     ok(f"{tag} forced 2: back to al-Falaq again, Leave still allowed ({st['surah']}, {st2['leave']})",
        st["recite"] and st["surah"].startswith("113.") and st2["leave"]["disabled"] is False)
+    # as if she had finished a surah in this battle before leaving it the third time
+    page.evaluate("(() => { const b = window.__game.battle(); b.darkness = 60; b.earned.push({ surah: 114, fresh: false, daily: false }); })()")
     page.click("#surah-list .leave")
     page.wait_for_timeout(900)
     st = page.evaluate(LEAVE_STATE)
     ok(f"{tag}: three battles left, all in the save ({st['count']}, {st['saved']})", st["count"] == 3 and st["saved"] == {"count": 3})
     wait_forced(page, ok, f"{tag} forced 3", 240)
     st = page.evaluate(LEAVE_STATE)
-    ok(f"{tag} forced 3: the battle opens fresh at the surah list, the half-done al-Falaq dropped ({st})",
-       st["list"] and not st["recite"] and st["run"] is None and abs(st["darkness"] - 100) < 0.5)
+    ok(f"{tag} forced 3: the battle starts over at the surah list, darkness full, nothing from the battle she left ({st})",
+       st["list"] and not st["recite"] and st["run"] is None and abs(st["darkness"] - 100) < 0.5
+       and page.evaluate("window.__game.battle().earned.length") == 0)
     ok(f"{tag} forced 3: Leave is disabled ({st['leave']})", st["leave"] == {"disabled": True, "text": "Win this battle to leave"})
     page.screenshot(path=SHOTS / f"leave_third_battle_locked_{tag}.png")
     # a tap on it does nothing

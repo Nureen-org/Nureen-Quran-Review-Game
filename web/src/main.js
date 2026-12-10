@@ -492,9 +492,9 @@ bus.on("captured", (tint) => {
 //
 // Each battle left part way is counted in the save (leave.js, Bayan 10
 // December): the darkness comes back after 4 minutes, not 7. After the third
-// leave the next battle opens at the surah list, the surah she left half done
-// is dropped (its push given back; surahs she finished in it still count),
-// and the leave button is disabled until she wins.
+// leave the next battle starts over at the surah list with the darkness full:
+// nothing from the battle she left counts (Bayan, 10 December: "just restart
+// by this point"), and the leave button is disabled until she wins.
 let paused = null;
 let lastSurah = null;
 let locked = false;
@@ -507,12 +507,7 @@ function startBattle() {
   locked = leaveLocked(state.world);
   let back = paused;
   paused = null;
-  if (back && locked) {
-    const b = back.battle;
-    if (b.run && !b.run.done) b.darkness = b.run.from;
-    b.run = null;
-    back = { battle: b, current: null };
-  }
+  if (back && locked) back = null;
   battle = back ? back.battle : newBattle();
   lastSurah = null;
   // the battle scene starts from where the darkness and the cracked ground were
