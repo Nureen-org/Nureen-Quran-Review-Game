@@ -9,6 +9,7 @@ import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
+import { lanternSize } from "../logic/lanterns.js";
 import { pathCells, pathLook } from "../logic/paths.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
@@ -136,13 +137,14 @@ export class CityScene extends Phaser.Scene {
     const free = this.freeCells().filter(([c, r]) => !unsafe.has(`${c},${r}`) && !blocked.has(`${c},${r}`));
     const safe = free.filter((cell) => room(cell) >= 10);
     const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : free.length ? free : this.freeCells());
-    this.lanterns = LANTERN_TINTS.map((tint, i) => {
+    // one for each lantern the town has earned (logic/lanterns.js); a young one is smaller
+    this.lanterns = state.world.lanterns.map((rec, i) => {
       const [c, r] = spots[i % spots.length];
-      const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint, height: LANTERN_H, turns: true });
-      l.phase = i * 1.7;
+      const l = this.addLantern(i, c, r);
       this.wander(l);
       return l;
     });
+    this.growTimer = this.time.addEvent({ delay: 10000, loop: true, callback: () => this.grow() });
 
     this.keys = this.input.keyboard.addKeys("UP,DOWN,LEFT,RIGHT,W,A,S,D");
     this.fitView();
@@ -170,6 +172,83 @@ export class CityScene extends Phaser.Scene {
       bus.off("minimap-go", this.centreOnWorld, this);
     });
     this.scale.on("resize", () => this.fitView());
+  }
+
+  // ---- lanterns ----
+  /** Lantern number i, standing in cell (c, r), at the size her age gives her. */
+  addLantern(i, c, r) {
+    const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint: LANTERN_TINTS[i % LANTERN_TINTS.length], height: LANTERN_H, turns: true });
+    l.phase = i * 1.7;
+    l.born = state.world.lanterns[i]?.born ?? null;
+    l.setScale(this.fullScale(l));
+    return l;
+  }
+
+  /** The scale a lantern is drawn at: full size, or smaller while she is young (Bayan, game doc 10 December: she grows over a week). */
+  fullScale(l, now = Date.now()) {
+    return (LANTERN_H * lanternSize(l.born, now)) / l.bodyH;
+  }
+
+  /** A young lantern grows a little: her size follows the clock. */
+  grow() {
+    for (const l of this.lanterns) {
+      if (l.born == null || l.captured || !l.visible || l.popping) continue;
+      const want = this.fullScale(l);
+      if (Math.abs(l.scaleY - want) > 1e-4) l.setScale(want);
+    }
+  }
+
+  /**
+   * After the land grew: each lantern the town has earned and not yet shown is
+   * born near the middle of the land, small, with a burst of light (Bayan, game
+   * doc 10 December: a celebration, a new lantern is born). Returns how many.
+   */
+  bornLanterns() {
+    const n = state.world.lanterns.length - this.lanterns.length;
+    if (n <= 0) return 0;
+    const r = openRect(state.world.landLevel);
+    const mid = [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)];
+    const blocked = blockedCells(state.world);
+    const near = reachable(state.world, nearestWalkable(state.world, mid, blocked) ?? mid, blocked)
+      .sort((a, b) => (a[0] - mid[0]) ** 2 + (a[1] - mid[1]) ** 2 - ((b[0] - mid[0]) ** 2 + (b[1] - mid[1]) ** 2));
+    const born = [];
+    for (let k = 0; k < n; k++) {
+      const i = this.lanterns.length;
+      const [c, rr] = near[(k * 3) % Math.max(1, near.length)] ?? mid;
+      const l = this.addLantern(i, c, rr);
+      this.lanterns.push(l);
+      born.push(l);
+      this.celebrate(l, k * 450);
+    }
+    this.centreOnWorld(born[0].x, born[0].y - 40);
+    this.newborn = born; // read by the browser test
+    return n;
+  }
+
+  /** A burst of warm light where a lantern is born; she pops up from nothing to her small size, then walks off. */
+  celebrate(l, delay) {
+    const size = l.scaleY;
+    l.popping = true;
+    l.setScale(0);
+    const glow = this.add.image(l.x, l.y - 30, "fire_glow").setBlendMode(Phaser.BlendModes.ADD).setDepth(l.depth + 1).setScale(0).setAlpha(0.95);
+    this.tweens.add({ targets: glow, scale: 3.2, alpha: 0, duration: 1400, delay, ease: "Cubic.easeOut", onComplete: () => glow.destroy() });
+    // little sparks flying out in a ring
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      const spark = this.add.image(l.x, l.y - 30, "fire_glow").setBlendMode(Phaser.BlendModes.ADD).setDepth(l.depth + 2).setScale(0.18).setAlpha(0);
+      this.tweens.add({ targets: spark, x: l.x + Math.cos(a) * 70, y: l.y - 30 + Math.sin(a) * 50, alpha: { from: 1, to: 0 }, duration: 900, delay: delay + 150, ease: "Quad.easeOut", onComplete: () => spark.destroy() });
+    }
+    this.tweens.add({
+      targets: l,
+      scale: size,
+      duration: 700,
+      delay: delay + 200,
+      ease: "Back.easeOut",
+      onComplete: () => {
+        l.popping = false;
+        this.wander(l);
+      },
+    });
   }
 
   // ---- camera ----
@@ -1411,7 +1490,7 @@ export class CityScene extends Phaser.Scene {
       this.captive = null;
       l.captured = false;
       l.setScared(false);
-      l.setAlpha(1).setVisible(true).setScale(LANTERN_H / l.bodyH);
+      l.setAlpha(1).setVisible(true).setScale(this.fullScale(l));
       // home to the dry cell nearest the middle of the land (a pond sits right in the middle)
       const r = openRect(state.world.landLevel);
       const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];
@@ -1419,6 +1498,9 @@ export class CityScene extends Phaser.Scene {
       this.wander(l);
     }
     this.fitView();
+    // the land grew: new lanterns are born, so the town keeps as many lanterns for its land as at the start
+    const born = wonIt ? this.bornLanterns() : 0;
+    if (born) bus.emit("lanterns-born", born);
     // Minutes of play in the town, the clock every catch is timed by: it stops
     // in a battle and runs faster when the browser test raises time.timeScale.
     this.playMs = 0;

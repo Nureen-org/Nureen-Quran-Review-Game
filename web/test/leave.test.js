@@ -80,13 +80,13 @@ test("the count is kept in the save, so a reload keeps the 4 minutes and the loc
   save(s, w);
   const back = load(s);
   assert.equal(back.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 8);
+  assert.equal(SAVE_VERSION, 9);
   assert.deepEqual(back.leave, { count: 3 });
   assert.equal(leaveLocked(back), true);
   assert.equal(catchAfterS(back, MOST), 240);
 });
 
-test("a version 7 save loads as version 8 with nothing left, and keeps the town", () => {
+test("a version 7 save loads as version 9 with nothing left, and keeps the town", () => {
   const s = memory();
   const w = newWorld();
   delete w.leave;
@@ -96,7 +96,7 @@ test("a version 7 save loads as version 8 with nothing left, and keeps the town"
   w.today = { day: "2026-12-10", id: 108, uses: 1 };
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 8);
+  assert.equal(back.version, 9);
   assert.deepEqual(back.leave, { count: 0 });
   assert.equal(back.stars, 321);
   assert.equal(back.items.length, w.items.length);

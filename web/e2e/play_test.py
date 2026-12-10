@@ -1004,7 +1004,7 @@ def eve9_3(browser, ok):
     rows = {i["kind"]: i["row"] + page.evaluate(f"window.__game.items['{i['kind']}'].h") for i in w["items"]}
     want = {"house1": 11, "tent": 11, "house2": 15, "house3": 18, "castle_round": 9}
     ok(f"3: a town saved before the buildings grew loads with every item, each building on its old bottom row ({rows})",
-       w["version"] == 8 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
+       w["version"] == 9 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
     page.evaluate("(() => { const s = window.__game.city(); s.centreInView(12 * 64, 11 * 64); })()")
     page.wait_for_timeout(2500)
     page.screenshot(path=SHOTS / "eve9_03_old_save_grown.png")
@@ -1351,7 +1351,7 @@ def power_2(browser, ok):
        pick["1"]["power"] == "normal" and pick["105"]["power"] == "normal" and not pick["105"]["disabled"]
        and pick["105"]["group"] == "normal")
     ok(f"A: the save is version 8 and remembers the new day ({saved['version']}, {saved['power']})",
-       saved["version"] == 8 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
+       saved["version"] == 9 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
     # an old save (version 4, no power) loads with every surah at normal power
     w = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
     w["version"] = 4
@@ -1361,7 +1361,7 @@ def power_2(browser, ok):
     load_world(page, w)
     back = page.evaluate("window.__game.state.world")
     ok(f"A: a version 4 save loads, every surah at normal power ({back['version']}, {back['power']}, {back['recited']})",
-       back["version"] == 8 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
+       back["version"] == 9 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
     ok(f"A: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1561,7 +1561,7 @@ def late9_2(browser, ok):
         ok(f"2 {tag}: the battle list shows only the ticked ones, in mushaf order ({ids})",
            ids == ["1", "2:255", "78", "105", "106", "107", "109", "110", "111", "112", "113", "114"])
         ok(f"2 {tag}: the choice is in the save, version 8 ({saved['version']}, {saved['surahs']})",
-           saved["version"] == 8 and saved["surahs"] == [1, "2:255", 78, 105, 106, 107, 109, 110, 111, 112, 113, 114])
+           saved["version"] == 9 and saved["surahs"] == [1, "2:255", 78, 105, 106, 107, 109, 110, 111, 112, 113, 114])
         kursi = page.evaluate("(() => { const b = document.querySelector(\"[data-testid='surah-2:255']\"); return { name: b.querySelector('.sname').textContent, ar: b.querySelector('.sar').textContent, power: b.dataset.power }; })()")
         ok(f"2 {tag}: Ayat al-Kursi shows with its number and as new, double power ({kursi})",
            kursi["name"] == "2:255 Ayat al-Kursi" and kursi["ar"] == "البقرة ٢٥٥" and kursi["power"] == "new")
@@ -1595,7 +1595,7 @@ def late9_2(browser, ok):
     load_world(page, w)
     back = page.evaluate("window.__game.state.world")
     ok(f"2: a version 5 save loads with the eleven surahs ticked ({back['version']}, {back['surahs']}, {back['recited']})",
-       back["version"] == 8 and back["surahs"] == [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114] and back["recited"] == {"112": 1})
+       back["version"] == 9 and back["surahs"] == [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114] and back["recited"] == {"112": 1})
     ok(f"2: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1672,7 +1672,7 @@ def late9_3(browser, ok):
     page.evaluate(f"""(() => {{ const s = window.__game.city(); s.calm = true;
       if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {{}}; s.retryStray = () => {{}}; s.catchAfter = Infinity;
       const r = window.__game.land.openRect(5);
-      s.lanterns.forEach((l, i) => {{ s.stopWalk(l); l.setPosition((r.c0 + 20 + i) * 64 + 32, (r.r0 + 14) * 64 + 45); }});
+      s.lanterns.forEach((l, i) => {{ s.stopWalk(l); l.setPosition((r.c0 + 14 + (i % 10)) * 64 + 32, (r.r0 + 12 + Math.floor(i / 10)) * 64 + 45); }});
       const w = s.lanterns[0]; w.setPosition({c} * 64 + 32, {r} * 64 + 45); s.stopWalk(w); w.wander = () => {{}};
       s.wander = (l) => {{}};
       s.centreOnCell({c}, {r} + 2); s.calm = false; }})()""")
@@ -1785,7 +1785,7 @@ def today_1(browser, ok):
         ok(f"1 {tag}: the power groups follow below it ({order[:4]})", order[:3] == ["today-head", "surah-108", "pgroup"] and "surah-108" not in order[3:])
         saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
         ok(f"1 {tag}: the pick is in the save, version 8 ({saved['version']}, {saved.get('today')})",
-           saved["version"] == 8 and saved["today"] == {"day": today, "id": 108, "uses": 0})
+           saved["version"] == 9 and saved["today"] == {"day": today, "id": 108, "uses": 0})
         page.screenshot(path=PICS / f"today_list_{tag}.png")
         if phone:
             fits = page.evaluate("(() => { const b = document.querySelector('.surah.today').getBoundingClientRect(); return b.height >= 44 && b.right <= innerWidth && b.left >= 0; })()")
@@ -1904,7 +1904,7 @@ def today_5(browser, ok):
     page.evaluate("window.__game.city().calm = true")
     back = page.evaluate("window.__game.state.world")
     ok(f"5: a version 6 save loads as version 8 with its recitals and no pick yet ({back['version']}, {back.get('today')})",
-       back["version"] == 8 and back["today"] is None and back["stats"] == {} and back["recited"]["112"] == 2)
+       back["version"] == 9 and back["today"] is None and back["stats"] == {} and back["recited"]["112"] == 2)
     start_battle(page)
     top = page.evaluate(TOP)
     ok(f"5: the one ticked surah never recited, al-Falaq, is the surah of the day ({top})", top and top["id"] == "113")
@@ -2219,7 +2219,62 @@ def doc10_3(browser, ok):
     ctx.close()
 
 
-DOC10 = {"2": doc10_2, "3": doc10_3}
+LANTERNS_NOW = """(() => { const s = window.__game.city(), w = window.__game.state.world;
+  return { shown: s.lanterns.length, saved: w.lanterns.length, level: w.landLevel, born: w.lanterns.map(l => l.born),
+    sizes: s.lanterns.map(l => +(l.scaleY * l.bodyH / 78).toFixed(3)), version: w.version }; })()"""
+
+
+def doc10_5(browser, ok):
+    # 5: as the land grows new lanterns are born, so lanterns to land stay as at the start; a new one starts small and grows over a week
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    start = page.evaluate(LANTERNS_NOW)
+    ok(f"5: a new world has 4 lanterns at full size, saved as version 9 ({start})", start["shown"] == 4 and start["saved"] == 4 and set(start["sizes"]) == {1.0} and start["version"] == 9)
+    page.evaluate("""window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent))
+      .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true })""")
+    page.evaluate("window.__fx = []; const s = window.__game.sound, e = s.effect.bind(s); s.effect = (n, v) => { window.__fx.push(n); return e(n, v); }")
+    start_battle(page)
+    t0 = page.evaluate("Date.now()")
+    win_new_surah(page, "112")
+    page.evaluate("window.__fx = window.__fx.slice(-3)")
+    page.wait_for_timeout(500)
+    page.screenshot(path=SHOTS / "doc10_5_born.png")
+    page.wait_for_timeout(1200)
+    page.screenshot(path=SHOTS / "doc10_5_born_after.png")
+    now = page.evaluate(LANTERNS_NOW)
+    ok(f"5: the land grew and 3 lanterns were born, 7 in all, as many for the land as at the start ({now})",
+       now["level"] == 1 and now["shown"] == 7 and now["saved"] == 7 and all(b is None for b in now["born"][:4])
+       and all(b is not None and abs(b - t0) < 60000 for b in now["born"][4:]))
+    ok(f"5: the new lanterns are half size, the first four full ({now['sizes']})", now["sizes"][:4] == [1.0] * 4 and all(abs(x - 0.5) < 0.01 for x in now["sizes"][4:]))
+    toasts = page.evaluate("window.__toasts")
+    ok(f"5: a few words and a chime greet them ({toasts}, {page.evaluate('window.__fx')})", "New lanterns!" in toasts and "coin" in page.evaluate("window.__fx"))
+    near = page.evaluate("""(() => { const s = window.__game.city(), v = s.cameras.main.worldView; return s.newborn.every(l => v.contains(l.x, l.y)); })()""")
+    ok("5: the view goes to where they are born", near)
+    # three and a half days on they are three quarters of full size; after a week, full size; a reload keeps them
+    page.evaluate("(() => { const w = window.__game.state.world; for (const l of w.lanterns) if (l.born) l.born = Date.now() - 3.5 * 864e5; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    mid = page.evaluate(LANTERNS_NOW)
+    ok(f"5: after three and a half days the new lanterns are three quarters of full size ({mid['sizes']})", mid["shown"] == 7 and all(abs(x - 0.75) < 0.01 for x in mid["sizes"][4:]))
+    page.evaluate("(() => { const w = window.__game.state.world; for (const l of w.lanterns) if (l.born) l.born = Date.now() - 8 * 864e5; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    full = page.evaluate(LANTERNS_NOW)
+    ok(f"5: after a week they are full size ({full['sizes']})", full["shown"] == 7 and set(full["sizes"]) == {1.0})
+    # an older save (version 8) at land level 2 keeps its town and gets its 10 lanterns, all full size
+    old = big_land([["tent", 18, 12]], version=8)
+    old["landLevel"] = 2
+    load_world(page, old)
+    olds = page.evaluate(LANTERNS_NOW)
+    ok(f"5: a version 8 save at land level 2 loads with 10 lanterns at full size and keeps its town ({olds})",
+       olds["shown"] == 10 and set(olds["sizes"]) == {1.0} and olds["level"] == 2 and page.evaluate("window.__game.state.world.items.length") == 1)
+    ok(f"5: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DOC10 = {"2": doc10_2, "3": doc10_3, "5": doc10_5}
 
 
 def doc10_run(browser, ok):

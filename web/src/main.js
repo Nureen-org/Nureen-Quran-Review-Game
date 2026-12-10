@@ -18,6 +18,7 @@ import { simple } from "./logic/translit.js";
 import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChosen, setGroup, shownEntries } from "./logic/surahs.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
+import { bornLanterns } from "./logic/lanterns.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
@@ -82,6 +83,11 @@ function toast(text) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 bus.on("toast", toast);
+// a new lantern is born when the land grows: a happy chime and a few words
+bus.on("lanterns-born", (n) => {
+  toast(MSG.newLantern(n));
+  sound.effect("coin", 0.7);
+});
 
 // ---------- stars ----------
 let shownStars = state.world.stars;
@@ -1114,6 +1120,8 @@ function winBattle() {
   if (grew) {
     state.world.landLevel += 1;
     scatterNewLand(state.world, state.world.landLevel - 1, state.world.landLevel);
+    // and new lanterns, born now, so the town keeps as many lanterns for its land as at the start
+    bornLanterns(state.world, Date.now());
   }
   persist();
   bus.emit("battle-won");

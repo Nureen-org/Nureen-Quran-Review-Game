@@ -53,6 +53,8 @@ export const MSG = {
   warning: "The darkness is reaching for a lantern! Quick, finish up.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
+  // the land grew and the town has a new lantern (Bayan, game doc 10 December)
+  newLantern: (n) => (n === 1 ? "A new lantern!" : "New lanterns!"),
 };
 
 export const BATTLE = {
