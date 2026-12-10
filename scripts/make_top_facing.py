@@ -4,8 +4,8 @@ Her picture (art/nureen_top_bayan.png) shows Nureen a little from above, on
 white. This cuts her out (no white, no sparkles, no ground shadow), takes the
 ring off her top into a picture of its own so the game can turn it, and makes
 four poses: facing down is her face as drawn; facing up is her back, the face
-painted out of the middle pane; facing left or right moves the face
-towards that side of the middle pane, squeezed as if seen at a slant.
+painted out of the middle pane; facing left or right puts the face on the edge pane of that side,
+squeezed narrow as if seen at a slant.
 
 Each pose is drawn into the top left of a 512 square (4 pixels in) and the
 ring into a 128 square, so WebGL makes mipmaps and she stays sharp when small.
@@ -30,10 +30,10 @@ RING_C, RING_R = (631, 114), (43, 66)  # the ring's centre, inner and outer radi
 KNOB_C, KNOB_R = (627, 147), 42  # the knob in front of the ring's foot
 FACE = (520, 742, 734, 850)  # the eyes, smile and cheeks, inside the middle pane's glass
 PANE_BOX = (519, 700, 735, 880)  # the middle pane's glass round the face, where it is painted out
-PANE_MID = (515, 735)  # the middle pane's glass, left and right edge
 SQUEEZE_H = 0.9
-SIDE_SQUEEZE = 0.7  # the face's width when she faces a side, as a share of its width in front
-SIDE_SHIFT = 0.2  # and how far it moves towards that side, as a share of the middle pane's width
+SIDE_SQUEEZE = 0.5  # the face's width on an edge pane, as a share of its width in front
+SIDE_SCALE_H = 1.05  # and its height
+EDGE_PANE = {"left": (427, 785), "right": (829, 785)}  # the edge panes' glass, centre where the face sits
 SQUARE, MARGIN = 512, 4
 
 
@@ -134,21 +134,12 @@ def face_layer(rgba, plain):
 
 
 def side(plain, layer, which):
-    """The face shifted towards the side she faces: squeezed as if seen at a slant, nearer that edge of the middle pane, seen only through the glass."""
+    """The face on the edge pane of the side she faces: squeezed narrow as if seen at a slant, centred on that pane. It is a little wider than the glass (the frame bar takes the overhang) so it still reads at game size; the middle pane is left empty."""
     im = Image.fromarray(plain, "RGBA")
-    x0, x1 = PANE_MID
     w = int(layer.width * SIDE_SQUEEZE)
-    squeezed = layer.resize((w, int(layer.height * SQUEEZE_H)), Image.LANCZOS)
-    centre = (x0 + x1) / 2 + (SIDE_SHIFT if which == "right" else -SIDE_SHIFT) * (x1 - x0)
-    over = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    over.alpha_composite(squeezed, (int(centre - w / 2), FACE[1] + 4))
-    # only where the glass is: the frame round the pane hides the rest
-    p = plain[:, :, :3].astype(int)
-    glass = (p[:, :, 0] > 215) & (p[:, :, 1] > 165) & (p[:, :, 0] - p[:, :, 2] > 10)
-    glass = ~grow(~glass, 2)
-    a = np.asarray(over).copy()
-    a[:, :, 3] = (a[:, :, 3] * glass).astype(np.uint8)
-    im.alpha_composite(Image.fromarray(a, "RGBA"))
+    squeezed = layer.resize((w, int(layer.height * SIDE_SCALE_H)), Image.LANCZOS)
+    cx, cy = EDGE_PANE[which]
+    im.alpha_composite(squeezed, (int(cx - w / 2), int(cy - squeezed.height / 2)))
     return im
 
 
