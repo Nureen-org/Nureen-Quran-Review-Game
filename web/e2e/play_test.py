@@ -1239,7 +1239,8 @@ def eve9_11(browser, ok):
 def eve9_13(browser, ok):
     # 13: Nureen faces the way she walks. Since the game doc of 10 December this is Bayan's picture seen from above,
     # on by default in the town; ?facing=off shows the old front picture. Bayan's mail of 10 December: "No just remove
-    # the sideway face, just front and back for now." So walking left or right she shows her front (the down pose).
+    # the sideway face, just front and back for now." Then, 18:40: "please just keep to the image of nureens face as the
+    # uploaded file... no need to have the backwards version". So whichever way she walks she shows her front (the down pose).
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
     page.evaluate("""(() => { const s = window.__game.city(); s.calm = true; window.__poses = new Set(); window.__ringW = new Set();
       s.events.on('postupdate', () => { const l = s.lanterns[0]; window.__poses.add(l.body.texture.key); window.__ringW.add(+(l.ring.scaleX / l.ring.scaleY).toFixed(2)); }); })()""")
@@ -1253,13 +1254,13 @@ def eve9_13(browser, ok):
       s.lanterns.forEach((l, i) => { s.stopWalk(l); l.setPosition((18.6 + i * 1.0) * 64, 15.6 * 64); l.setDepth(10 + l.y); l.face(['down', 'right', 'up', 'left'][i]); }); })()""")
     page.wait_for_timeout(500)
     page.screenshot(path=SHOTS / "nureen_facing_in_town.png")
-    ok(f"13: a lantern walking a square shows only her front and her back, never a side face ({poses})",
-       set(poses) == {"top_down", "top_up"})
+    ok(f"13: a lantern walking a square shows only her front, never a side face or her back ({poses})",
+       set(poses) == {"top_down"})
     ok(f"13: the ring on her top stays full width ({widths})", widths == [1.0])
     sides = page.evaluate("(() => { const l = window.__game.city().lanterns[1]; l.face('left'); const a = l.body.texture.key; l.face('up'); l.face('right'); return [a, l.body.texture.key, l.facing]; })()")
-    ok(f"13: told to face left or right she shows the front picture ({sides})", sides == ["top_down", "top_down", "down"])
-    loaded = page.evaluate("['top_left', 'top_right'].filter(k => window.__game.city().textures.exists(k))")
-    ok(f"13: the side pictures are not loaded ({loaded})", loaded == [])
+    ok(f"13: told to face left, up or right she shows the front picture ({sides})", sides == ["top_down", "top_down", "down"])
+    loaded = page.evaluate("['top_left', 'top_right', 'top_up'].filter(k => window.__game.city().textures.exists(k))")
+    ok(f"13: the side and back pictures are not loaded ({loaded})", loaded == [])
     # held by the darkness she shows her front picture, where her scared face is drawn, and turns back after
     scared = page.evaluate("""(() => { const l = window.__game.city().lanterns[1]; l.setScared(true); const a = { key: l.body.texture.key, ring: l.ring.visible, eyes: l.eyes[0].visible };
       l.setScared(false); return { ...a, after: l.body.texture.key, ringAfter: l.ring.visible }; })()""")

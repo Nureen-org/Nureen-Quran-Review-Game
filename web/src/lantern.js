@@ -49,7 +49,11 @@ function addFrames(scene) {
 // scripts/make_top_facing.py: facing down shows her face, facing up her back.
 // Bayan, 10 December mail: "No just remove the sideway face, just front and
 // back for now." So walking left or right shows the front (down) pose; the
-// left and right pictures stay in the repo, unused. The ring on top is a
+// left and right pictures stay in the repo, unused. Bayan, 10 December 18:40:
+// "please just keep to the image of nureens face as the uploaded file... no
+// need to have the backwards version since it looks strange when the face
+// suddenly disappears." So she shows the front (down) pose whichever way she
+// walks; the up picture stays in the repo, unused. The ring on top is a
 // picture of its own. On in the town by
 // default; ?facing=off shows the old front picture there instead. The battle
 // keeps the front picture, and a lantern the darkness holds shows it too, so
@@ -58,7 +62,7 @@ export const FACING = (() => {
   const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("facing") : null;
   return v === "off" ? null : "top";
 })();
-const POSES = ["down", "up"];
+const POSES = ["down"];
 // Each pose sits 4 pixels into a 512 square, the ring into a 128 square (sizes printed by the script).
 const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6] };
 
@@ -185,9 +189,8 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
     cover.setVisible(on);
     fear.setVisible(on);
   };
-  // Seen from above she turns to the way she walks: the body swaps for that
-  // pose (face and eyes drawn in it, so they do not blink then). Walking left
-  // or right she shows her front.
+  // Seen from above she shows her front pose whichever way she walks (face and
+  // eyes drawn in it, so they do not blink then).
   const front = () => {
     body.setTexture("lantern_body", "body").setScale(BODY.w / FRAMES.lantern_body[0]);
     for (const e of c.eyes) e.setVisible(true);
@@ -195,7 +198,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   };
   c.facing = null;
   c.face = (pose) => {
-    if (pose !== "up") pose = "down";
+    pose = "down";
     if (!top || c.scared || pose === c.facing) return;
     c.facing = pose;
     body.setTexture(`top_${pose}`, "body").setScale(k);
