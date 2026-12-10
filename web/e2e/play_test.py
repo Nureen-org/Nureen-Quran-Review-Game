@@ -2534,6 +2534,256 @@ def grew_on(land):
     return moved == [edge] and abs(land["last"][edge] - land["prev"][edge]) == 1
 
 
+# ---------- Bayan's mails of 10 December 22:53 and 23:08: the mushroom and shipwreck worlds (E2E_ONLY=worlds) ----------
+
+FULL_DESERT = [2, 2, 38, 26]
+WORLDS_STATE = """(() => { const g = window.__game, s = g.city(), cam = s.cameras.main, row = document.getElementById('world-tabs');
+  const tabs = [...row.querySelectorAll('button')].map(b => ({ id: b.dataset.testid, locked: b.classList.contains('locked'), disabled: b.getAttribute('aria-disabled'),
+    selected: b.getAttribute('aria-selected'), lock: !!b.querySelector('.lock'), text: b.textContent.trim() }));
+  const mm = document.getElementById('minimap').getBoundingClientRect(), bar = document.getElementById('bar').getBoundingClientRect();
+  return { rowHidden: row.hidden, tabs, shopWorld: g.shopWorld(), seen: s.worldsSeen || null, items: [...document.querySelectorAll('#inventory .items .item:not(.help-tile)')].map(b => b.dataset.testid),
+    shopTabs: [...document.querySelectorAll('#inventory .tabs button')].map(b => b.textContent), bounds: [cam._bounds.x, cam._bounds.y, cam._bounds.width, cam._bounds.height],
+    minimap: [Math.round(mm.width), Math.round(mm.height)], barTop: Math.round(bar.top), barH: Math.round(bar.height), stars: g.state.world.stars, world: g.sound.world,
+    mix: g.sound.mix, toast: document.getElementById('toast').textContent }; })()"""
+
+# a free cell of a world in the open land near (c, r) where `kind` fits, or None
+FIND_SPOT = """([kind, world, c, r]) => { const g = window.__game; let best = null;
+  for (let dc = -12; dc <= 12; dc++) for (let dr = -12; dr <= 12; dr++) { const x = c + dc, y = r + dr;
+    if (g.placeProblem(kind, x, y) === null && g.worldAt(x, y) === world && g.worldAt(x + g.items[kind].w - 1, y) === world) { const d = dc * dc + dr * dr; if (!best || d < best[2]) best = [x, y, d]; } }
+  return best && [best[0], best[1]]; }"""
+
+
+def press(page, phone, sel, force=False):
+    """A click, or on a phone a tap (force: on a tab marked aria-disabled, which a child can still tap)."""
+    if phone:
+        page.tap(sel, force=force)
+    else:
+        page.click(sel, force=force)
+
+
+def outer_land(north):
+    """A land with the desert full and the land beyond it grown `north` cells up."""
+    return {"rects": [[12, 8, 28, 20], FULL_DESERT], "outer": [FULL_DESERT, [2, 2 - north, 38, 26]]}
+
+
+def seed_land(page, land, stars=None):
+    js = f"(() => {{ const w = window.__game.state.world; w.land = {json.dumps(land)}; w.tutorialDone = true;"
+    if stars is not None:
+        js += f" w.stars = {stars};"
+    js += " localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()"
+    page.evaluate(js)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__game.city().calm = true")
+
+
+def look_at(page, c, r, zoom=None):
+    if zoom:
+        page.evaluate(f"window.__game.city().setZoom({zoom} * window.__game.res)")
+    page.evaluate(f"window.__game.city().centreInView(({c} + 0.5) * 64, ({r} + 0.5) * 64)")
+    page.wait_for_timeout(700)
+
+
+def worlds_desert(browser, ok, size, phone, tag):
+    # the desert is as it was: no world tabs, the same shop, map bounds and minimap, before and after the desert is full
+    ctx, page, errors = fresh_page(browser, size, phone=phone)
+    page.evaluate("window.__game.city().calm = true")
+    page.wait_for_timeout(600)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): a new town has no world tabs and the shop's three tabs as before ({st['rowHidden']}, {st['shopTabs']})",
+       st["rowHidden"] and st["tabs"] == [] and st["shopTabs"] == ["Buildings", "Nature", "Props"] and st["shopWorld"] == "desert")
+    ok(f"worlds ({tag}): the camera keeps to the desert's map ({st['bounds']})", st["bounds"][0] == -192 and st["bounds"][1] == -192 and st["bounds"][2] == 40 * 64 + 384)
+    ok(f"worlds ({tag}): the desert's shop shows only desert things ({st['items'][:8]})", st["items"][:6] == ["item-tent", "item-castle_square", "item-castle_round", "item-house3", "item-house2", "item-house1"]
+       and not any(i.startswith("item-m_") or i.startswith("item-s_") for i in st["items"]))
+    first = st
+    page.screenshot(path=SHOTS / f"w_{tag}_desert_as_before.png")
+    seed_land(page, {"rects": [[12, 8, 28, 20], FULL_DESERT]})
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): with the whole desert open and nothing beyond, still no world tabs, the same bar and minimap ({st['rowHidden']}, {st['barH']} vs {first['barH']}, {st['minimap']})",
+       st["rowHidden"] and st["barH"] == first["barH"] and st["minimap"] == first["minimap"] and st["bounds"][2] == 40 * 64 + 384 and not page.evaluate("window.__game.newWorldsOpen()"))
+    ok(f"worlds ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def worlds_tabs(browser, ok, size, phone, tag):
+    ctx, page, errors = fresh_page(browser, size, phone=phone)
+    seed_land(page, outer_land(6), stars=500)
+    real = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).land")
+    st = page.evaluate(WORLDS_STATE)
+    tabs = {t["id"]: t for t in st["tabs"]}
+    ok(f"worlds ({tag}): once the mushroom world has land the world tabs show above the shop's tabs: Desert, Mushroom, Shipwreck ({[t['text'] for t in st['tabs']]})",
+       not st["rowHidden"] and [t["text"] for t in st["tabs"]] == ["Desert", "Mushroom", "Shipwreck"] and st["shopTabs"] == ["Buildings", "Nature", "Props"])
+    above = page.evaluate("document.getElementById('world-tabs').getBoundingClientRect().bottom <= document.querySelector('#inventory .tabs').getBoundingClientRect().top + 0.5")
+    ok(f"worlds ({tag}): the world tabs sit above Buildings, Nature and Props", above)
+    ok(f"worlds ({tag}): looking at the middle of the desert, Mushroom and Shipwreck are locked, greyed with a lock ({tabs})",
+       not tabs["world-desert"]["locked"] and tabs["world-mushroom"]["locked"] and tabs["world-mushroom"]["lock"] and tabs["world-mushroom"]["disabled"] == "true"
+       and tabs["world-shipwreck"]["locked"] and tabs["world-desert"]["selected"] == "true")
+    page.screenshot(path=SHOTS / f"w_{tag}_shop_locked.png")
+    press(page, phone, "[data-testid=world-mushroom]", force=True)
+    page.wait_for_timeout(200)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): tapping a locked tab only says where to look ({st['toast']!r}, {st['shopWorld']})", st["shopWorld"] == "desert" and "Mushroom" in st["toast"])
+    # the shipwreck's land is still dark: looking at it keeps its tab locked
+    look_at(page, -1, 14)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): the shipwreck's tab stays locked while its land is dark, even in view ({st['seen']})", "shipwreck" not in st["seen"]["unlocked"])
+    # the top edge of the desert: the mushroom world's land in view opens its tab
+    look_at(page, 20, -1)
+    st = page.evaluate(WORLDS_STATE)
+    tabs = {t["id"]: t for t in st["tabs"]}
+    ok(f"worlds ({tag}): with mushroom land in view its tab opens ({st['seen']})", not tabs["world-mushroom"]["locked"] and "mushroom" in st["seen"]["unlocked"])
+    press(page, phone, "[data-testid=world-mushroom]")
+    page.wait_for_timeout(200)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): the Mushroom tab shows the mushroom world's own things ({st['items']})",
+       st["shopWorld"] == "mushroom" and st["items"] and all(i.startswith("item-m_") for i in st["items"]))
+    page.screenshot(path=SHOTS / f"w_{tag}_shop_three_tabs.png")
+    # put a mushroom house on mushroom land
+    spot = page.evaluate(FIND_SPOT, ["m_house_small", "mushroom", 20, -2])
+    stars0 = st["stars"]
+    press(page, phone, "[data-testid=item-m_house_small]")
+    page.wait_for_timeout(150)
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(300)
+    placed = page.evaluate(f"window.__game.state.world.items.filter(i => i.kind === 'm_house_small' && i.col === {spot[0]} && i.row === {spot[1]}).length")
+    ok(f"worlds ({tag}): a mushroom house goes on mushroom land for its price ({spot}, {stars0} -> {stars(page)})", placed == 1 and stars(page) == stars0 - 50)
+    look_at(page, spot[0] + 1, spot[1] + 1)
+    page.screenshot(path=SHOTS / f"w_{tag}_mushroom_item.png")
+    # a mushroom thing on desert land is refused, like dark land
+    press(page, phone, "[data-testid=tab-nature]")
+    page.wait_for_timeout(150)
+    press(page, phone, "[data-testid=item-m_rock2]")
+    page.wait_for_timeout(150)
+    before = len(page.evaluate("window.__game.state.world.items"))
+    page.evaluate("window.__game.bus.emit('cell-clicked', 20, 10)")
+    page.wait_for_timeout(200)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds ({tag}): a mushroom rock on the desert is refused and costs nothing ({st['toast']!r})",
+       len(page.evaluate("window.__game.state.world.items")) == before and st["stars"] == stars0 - 50 and st["toast"] == "This goes on Mushroom land.")
+    ghost = page.evaluate("(() => { const s = window.__game.city(); s.pointerCell = [20, 10]; s.updateGhost(); return s.ghost.tintTopLeft; })()")
+    ok(f"worlds ({tag}): its placing square shows red there ({ghost})", ghost == 0xff8080)
+    # and a desert tent on mushroom land too
+    page.keyboard.press("Escape")
+    page.evaluate("window.__game.bus.emit('tool-changed')")
+    spot2 = page.evaluate(FIND_SPOT, ["m_rock2", "mushroom", 24, -3])
+    ok("worlds: a desert tent is refused on mushroom land", page.evaluate(f"window.__game.placeProblem('tent', {spot2[0]}, {spot2[1]})") == "world")
+    # back over the desert's middle: the shop goes back to the desert, the Mushroom tab locks again
+    page.keyboard.press("Escape")
+    look_at(page, 20, 14)
+    st = page.evaluate(WORLDS_STATE)
+    tabs = {t["id"]: t for t in st["tabs"]}
+    ok(f"worlds ({tag}): away from the mushroom land its tab locks and the shop shows the desert again ({st['shopWorld']})",
+       tabs["world-mushroom"]["locked"] and st["shopWorld"] == "desert" and st["items"] and not any(i.startswith(("item-m_", "item-s_")) for i in st["items"]))
+    if not phone:
+        # the desert as before: a tent on the sand
+        ok("worlds: a tent still goes on desert sand", page.evaluate("window.__game.placeProblem('tent', 22, 16)") in (None, "taken"))
+    ok(f"worlds ({tag}): the real save holds the land as seeded ({real['outer'][-1]})", real["outer"][-1] == [2, -4, 38, 26])
+    ok(f"worlds ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def worlds_demo(browser, ok, size, phone, tag):
+    # ?worlds=open: the whole map open for Bayan's video, saved apart from the real town
+    if phone:
+        ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport=size)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear(); localStorage.setItem('lantern-game-world', JSON.stringify({ version: 10, stars: 31, land: { rects: [[12, 8, 28, 20]] }, items: [], recited: {}, nextId: 1, tutorialDone: true }))")
+    page.goto(URL + "?worlds=open")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(2500)
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.evaluate("window.__game.city().calm = true")
+    page.wait_for_timeout(600)
+    real = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds demo ({tag}): ?worlds=open opens the whole map with stars to build, and the real town is left as it was ({st['stars']}, real {real['stars']})",
+       st["stars"] >= 2000 and real["stars"] == 31 and real["land"] == {"rects": [[12, 8, 28, 20]]} and not st["rowHidden"]
+       and page.evaluate("window.__game.state.world.land.outer.at(-1).join(',')") == "-20,-20,60,48")
+    # the whole map, zoomed out
+    page.evaluate("(() => { const s = window.__game.city(); s.setZoom(s.minZoom()); s.centreInView(20 * 64, 14 * 64); })()")
+    page.wait_for_timeout(1500)
+    page.screenshot(path=SHOTS / f"w_{tag}_map_zoomed_out.png")
+    view = page.evaluate("window.__game.city().viewCells()")
+    ok(f"worlds demo ({tag}): zoomed right out the whole map fits in view ({view})", view["c0"] <= -20 and view["c1"] >= 60 or view["r0"] <= -20 and view["r1"] >= 48)
+    # a close look at a ragged edge where all three worlds meet
+    look_at(page, 40, 27, zoom=1.6)
+    page.screenshot(path=SHOTS / f"w_{tag}_border_close.png")
+    # the song follows the world filling the view, crossfading
+    look_at(page, 20, -12, zoom=1.2)
+    page.wait_for_timeout(3500)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds demo ({tag}): over the mushroom world its song plays, the desert's nasheed faded out ({st['world']}, {st['mix']})",
+       st["world"] == "mushroom" and st["mix"]["mushroom"] > 0.99 and st["mix"]["desert"] < 0.01)
+    look_at(page, 20, 40)
+    page.wait_for_timeout(1000)
+    mid = page.evaluate("window.__game.sound.mix")
+    page.wait_for_timeout(2500)
+    st = page.evaluate(WORLDS_STATE)
+    ok(f"worlds demo ({tag}): over the shipwreck its song takes over gently, not at once ({mid} then {st['mix']})",
+       st["world"] == "shipwreck" and 0.1 < mid["shipwreck"] < 0.9 and st["mix"]["shipwreck"] > 0.99)
+    music_now = page.evaluate("Object.fromEntries(Object.entries(window.__game.sound.music).map(([k, a]) => [k, a.volume]))")
+    press(page, phone, "[data-testid=sound]")
+    # the music fades out a step at a time, as the nasheed always has
+    try:
+        page.wait_for_function("Object.values(window.__game.sound.music).every(a => a.volume === 0)", timeout=8000)
+    except Exception:
+        pass
+    off = page.evaluate("Object.fromEntries(Object.entries(window.__game.sound.music).map(([k, a]) => [k, a.volume]))")
+    ok(f"worlds demo ({tag}): the sound button silences the world songs too ({music_now} then {off})", all(v == 0 for v in off.values()))
+    press(page, phone, "[data-testid=sound]")
+    # a shipwreck building on shipwreck land
+    spot = page.evaluate(FIND_SPOT, ["s_lighthouse", "shipwreck", 20, 36])
+    look_at(page, spot[0] + 1, spot[1] + 1, zoom=1.8 if not phone else 1.0)
+    page.wait_for_timeout(400)
+    press(page, phone, "[data-testid=world-shipwreck]")
+    page.wait_for_timeout(200)
+    press(page, phone, "[data-testid=tab-buildings]")
+    page.wait_for_timeout(150)
+    press(page, phone, "[data-testid=item-s_lighthouse]")
+    page.wait_for_timeout(150)
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(600)
+    placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 's_lighthouse' && i.col === {spot[0]} && i.row === {spot[1]})")
+    ok(f"worlds demo ({tag}): a lighthouse goes on shipwreck land ({spot})", placed)
+    page.screenshot(path=SHOTS / f"w_{tag}_shipwreck_item.png")
+    # and a mushroom house in the mushroom world, for the picture
+    spot = page.evaluate(FIND_SPOT, ["m_house_big", "mushroom", 50, 10])
+    look_at(page, spot[0] + 2, spot[1] + 1)
+    press(page, phone, "[data-testid=world-mushroom]")
+    page.wait_for_timeout(200)
+    press(page, phone, "[data-testid=item-m_house_big]")
+    page.wait_for_timeout(150)
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(600)
+    ok(f"worlds demo ({tag}): a big mushroom house goes on mushroom land ({spot})",
+       page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'm_house_big' && i.col === {spot[0]} && i.row === {spot[1]})"))
+    page.screenshot(path=SHOTS / f"w_{tag}_mushroom_house.png")
+    # the bar keeps its layout on this screen: everything inside it
+    bar = page.evaluate("""(() => { const bar = document.getElementById('bar').getBoundingClientRect(); const out = [];
+      for (const el of document.querySelectorAll('#bar button, #bar canvas')) { const b = el.getBoundingClientRect(); if (!b.width || getComputedStyle(el).display === 'none') continue;
+        if (b.left < bar.left - 0.5 || b.right > bar.right + 0.5 || b.bottom > bar.bottom + 0.5 || b.top < bar.top - 0.5) out.push(el.dataset.testid || el.id); }
+      return { out, top: bar.top, h: innerHeight }; })()""")
+    ok(f"worlds demo ({tag}): every control stays inside the bar, and most of the screen is still the town ({bar})", not bar["out"] and bar["top"] > bar["h"] * 0.5)
+    ok(f"worlds demo ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def worlds_run(browser, ok):
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
+        worlds_desert(browser, ok, size, phone, tag)
+        worlds_tabs(browser, ok, size, phone, tag)
+        worlds_demo(browser, ok, size, phone, tag)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -2555,9 +2805,9 @@ def main() -> int:
                 ctx.add_init_script("window.__noToday = true")
                 return ctx
             browser.new_context = no_today
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow"):
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds"):
             {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
