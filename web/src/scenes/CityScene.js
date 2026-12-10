@@ -865,8 +865,15 @@ export class CityScene extends Phaser.Scene {
   // start and out at the end, gliding faster along a path. speed is world
   // pixels a second; delay is a pause before she sets off.
   walkRoute(l, pts, { speed, delay = 0, done, toDark = false }) {
-    const route = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
-    if (route.length < 2) route.push([...route[0]]); // already there: a walk of no length
+    const smooth = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
+    if (smooth.length < 2) smooth.push([...smooth[0]]); // already there: a walk of no length
+    // cut into steps of at most a quarter cell, so the pace of each cell crossed (path, sand or pebble) counts for that cell alone
+    const route = [smooth[0]];
+    for (let i = 1; i < smooth.length; i++) {
+      const [ax, ay] = smooth[i - 1], [bx, by] = smooth[i];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.25));
+      for (let k = 1; k <= n; k++) route.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+    }
     const paths = pathCells(state.world);
     const pebbles = pebbleCells(state.world);
     // time along the route, in world pixels at walking pace: a path is quicker, gliding over a pebble slower

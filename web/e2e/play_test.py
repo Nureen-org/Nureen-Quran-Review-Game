@@ -2210,14 +2210,26 @@ def doc10_3(browser, ok):
     ring = page.evaluate("(() => { const r = window.__ring, avg = a => a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; return { out: r.out, still: r.still, slow: avg(r.slow), sand: avg(r.sand) }; })()")
     page.screenshot(path=SHOTS / "doc10_3_pebble_out.png")
     ok(f"3: shut in by a ring of pebbles, Nureen gets out in the end ({ring['out']} frames)", ring["out"] is not None)
-    ok(f"3: she glides over a pebble more slowly than she walks on sand (per frame {ring['slow']} on pebbles, {ring['sand']} on sand)",
-       ring["slow"] and ring["sand"] and ring["slow"] < 0.75 * ring["sand"])
     ok(f"3: she never stops on a pebble ({ring['still'][:5]})", not ring["still"])
     # a ring of rocks still holds her: only pebbles changed, so walls of houses and rocks still stall her
     page.evaluate(f"({RING_WORLD})('rock3')")
     page.wait_for_timeout(12000)
     rocks = page.evaluate("window.__ring.out")
     ok(f"3: a ring of rocks still holds her (out after {rocks} frames of 12 s at six times the speed)", rocks is None)
+    # the same straight walk of four cells, over sand and then over a pebble in the middle: the pebble walk takes longer
+    times = page.evaluate("""(async () => { const g = window.__game, s = g.city(), w = g.state.world, l = s.lanterns[1];
+      const r = g.land.openRect(w.landLevel), c = r.c0 + 3, row = r.r0 + 9;
+      const walk = () => new Promise(res => { s.stopWalk(l); l.setPosition((c + 0.5) * 64, (row + 0.6) * 64); const t0 = performance.now();
+        s.walkRoute(l, [[c + 0.5, row + 0.6], [c + 4.5, row + 0.6]], { speed: 160, done: () => res(performance.now() - t0) }); });
+      s.wander = () => {};
+      w.items = w.items.filter(i => i.row !== row); g.bus.emit('world-changed');
+      const sand = await walk();
+      w.items.push({ id: w.nextId++, kind: 'rock4', col: c + 2, row }); g.bus.emit('world-changed');
+      const pebble = await walk();
+      return { sand, pebble }; })()""")
+    # one pebble cell in four, crossed at a third of the pace: about one and a half times as long, not the whole walk slowed
+    ok(f"3: a walk over one pebble takes longer than the same walk on sand, by that cell alone ({times['pebble']:.0f} ms against {times['sand']:.0f} ms)",
+       1.3 * times["sand"] < times["pebble"] < 1.9 * times["sand"])
     ok(f"3: no page errors {errors}", not errors)
     ctx.close()
 
