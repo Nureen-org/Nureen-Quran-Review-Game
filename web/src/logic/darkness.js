@@ -2,6 +2,7 @@
 //
 // Bayan, 9 December evening: battles came too often to build in between; one
 // capture every 5 minutes of play on average is right, all causes together.
+// (Changed on 10 December 17:29, see the end of this comment.)
 // So one clock gates every cause. After a battle, or on opening the game,
 // nothing is caught for QUIET_S seconds of play in the town (time in a battle
 // does not count). Then one of these ends the wait, whichever comes first:
@@ -13,9 +14,9 @@
 //   - the stray: at a random time STRAY_MIN_S to STRAY_MAX_S seconds after the
 //     last battle, one lantern walks to the edge, whatever the child holds
 //     (tried again RETRY_S later when none can go).
-// The stray alone averages (STRAY_MIN_S + STRAY_MAX_S) / 2 = 300 seconds; a
-// path into the fire can bring a catch sooner, but never before QUIET_S, so a
-// town with one averages a little under 5 minutes and never under 3.5.
+// The stray alone averaged (STRAY_MIN_S + STRAY_MAX_S) / 2 = 300 seconds then
+// (210 s quiet, 240 to 360 s stray); since 10 December 17:29 it is 90 s (see
+// below). A path into the fire can bring a catch sooner, never before QUIET_S.
 // Ordinary walks keep off the cells beside the darkness, path or sand, so only
 // a lantern the darkness draws in goes there.
 //
@@ -28,15 +29,31 @@
 //
 // Bayan, 10 December: after a battle left part way the wait is 4 minutes, not
 // 7 (leave.js holds that rule and its numbers; CityScene passes the limit in).
+//
+// Bayan, 10 December 17:29: "Let the battle happen more often in the beginning
+// and that people have to build to keep the Nureen's from walking into the
+// fire. I think that's better to let it be the work of the child to prevent
+// her getting away to the fire. So leave it random just have that if for 7
+// minutes no battle has happened that it initiates automatically." So the
+// quiet time is QUIET_S (45 s) and the stray comes STRAY_MIN_S to STRAY_MAX_S
+// (1 to 2 minutes) after the last battle: in a town with nothing built a
+// lantern walks into the fire about every 2 minutes of play. The stray picks
+// any lantern, and when the one it picks is inside a building or walled off
+// from the edge she stays safe and the stray waits for its next time (no quick
+// retry with another lantern), so every lantern a child shelters makes the
+// battles rarer. The pull on a lantern already near the edge (NEAR_PULL) is
+// small, so that a lantern left out does not bring a battle every minute on
+// her own while the others are safe. The 9 December numbers are kept in the text above for
+// reference; the 7 minute rule stays as it was.
 import { isOpen } from "./land.js";
 
 export const DARKNESS = {
-  QUIET_S: 210,
-  STRAY_MIN_S: 240,
-  STRAY_MAX_S: 360,
+  QUIET_S: 45,
+  STRAY_MIN_S: 60,
+  STRAY_MAX_S: 120,
   RETRY_S: 15,
   PATH_PULL: 0.1,
-  NEAR_PULL: 0.1,
+  NEAR_PULL: 0.02,
   NEAR_DIST: 1.3,
   BATTLE_AT_MOST_S: 420,
 };

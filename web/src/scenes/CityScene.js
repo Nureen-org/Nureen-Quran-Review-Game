@@ -48,6 +48,8 @@ const PATH_PICK = 0.85; // how often a lantern out for a walk heads for a path, 
 // flames along the edge lean about a cell into the open land, so this is where
 // she looks to be touching them.
 const CATCH_DIST = 1.1;
+// how long a lantern the 7 minutes sent to the edge has to get there (play time) before another is tried
+const FORCED_WALK_MS = 40000;
 // How often a lantern setting off goes into a building, and how long she stays.
 const VISIT_CHANCE = 0.3;
 const INSIDE_MIN_MS = 4000;
@@ -1302,6 +1304,22 @@ export class CityScene extends Phaser.Scene {
     const limitS = catchAfterS(state.world, DARKNESS.BATTLE_AT_MOST_S);
     if (this.calm || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
     if (this.captive) return this.startCapture(null);
+    // Bayan, 10 December 18:40: "If the lantern gets close to the fire, let it
+    // get captured, let it feel more natural. Now it feels too forced." So the
+    // lantern nearest the darkness that can get there walks to the edge at her
+    // own pace and is caught there like any other. Only when none can get there
+    // (all walled in or indoors) does the darkness reach over a wall for one.
+    const walking = this.forcedWalk;
+    if (walking && walking.l.toDark && !walking.l.captured && this.playMs - walking.at < FORCED_WALK_MS) return;
+    this.forcedWalk = null;
+    const free = this.lanterns.filter((x) => !x.captured && !x.inside && x.visible !== false && (!walking || x !== walking.l));
+    const byDistance = free.map((x) => [this.darkDistance(x), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+    const goer = byDistance.find((x) => this.goToDark(x));
+    if (goer) {
+      this.forcedWalk = { l: goer, at: this.playMs };
+      this.forced = (this.forced ?? 0) + 1; // for the browser test
+      return;
+    }
     const l = nearestToDark(this.lanterns, (x) => this.darkDistance(x));
     if (!l) return;
     l.reached = true;
@@ -1368,10 +1386,18 @@ export class CityScene extends Phaser.Scene {
   stray(chosen) {
     if (this.calm || state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return this.retryStray();
     const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible && !l.toDark);
-    if (!free.length) return this.retryStray();
-    const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
+    if (chosen && free.includes(chosen)) {
+      if (!this.goToDark(chosen)) return this.retryStray();
+      return this.scheduleCapture();
+    }
+    // Any lantern may be the one (Bayan, 10 December 17:29: building keeps them
+    // from the fire). One inside a building or walled off from the edge stays
+    // safe, and the stray waits for its next time: the more lanterns the child
+    // shelters, the rarer the battles.
+    const all = this.lanterns.filter((l) => !l.captured && !l.toDark);
+    const l = Phaser.Utils.Array.GetRandom(all);
     // she wanders off at her normal pace; catchNearDark takes over near the edge
-    if (!this.goToDark(l)) return this.retryStray();
+    if (l && free.includes(l)) this.goToDark(l);
     this.scheduleCapture();
   }
 
@@ -1432,7 +1458,9 @@ export class CityScene extends Phaser.Scene {
     bus.emit("capture-begun");
     battleHappened(this.battleClock);
     this.siren = null;
-    const l = chosen && free.includes(chosen) ? chosen : Phaser.Utils.Array.GetRandom(free);
+    // with no lantern given (Start battle), the one nearest the darkness goes,
+    // so she has only a short way to the fire (Bayan, 10 December 18:40)
+    const l = chosen && free.includes(chosen) ? chosen : free.reduce((a, b) => (this.darkDistance(b) < this.darkDistance(a) ? b : a));
     const reached = Boolean(l.reached);
     for (const x of this.lanterns) x.reached = false;
     l.captured = true;

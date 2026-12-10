@@ -2,10 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DARKNESS, strayMean } from "../src/logic/darkness.js";
 
-test("the stray comes every 5 minutes on average, and nothing is caught in the quiet time before it", () => {
-  assert.equal(strayMean(), 300);
+test("the stray comes every 1 to 2 minutes, 90 s on average, and nothing is caught in the quiet time before it (Bayan, 10 December 17:29)", () => {
+  assert.equal(DARKNESS.STRAY_MIN_S, 60);
+  assert.equal(DARKNESS.STRAY_MAX_S, 120);
+  assert.equal(strayMean(), 90);
   assert.ok(DARKNESS.QUIET_S < DARKNESS.STRAY_MIN_S);
-  assert.ok(DARKNESS.QUIET_S >= 180);
+  assert.ok(DARKNESS.QUIET_S >= 30);
+  // the 7 minute rule is kept, well after the stray
+  assert.equal(DARKNESS.BATTLE_AT_MOST_S, 420);
+  assert.ok(DARKNESS.STRAY_MAX_S < DARKNESS.BATTLE_AT_MOST_S);
 });
 
 test("a path into the fire still draws a lantern in, but only now and then", () => {
@@ -67,7 +72,7 @@ test("at 420 s the darkness reaches the lantern nearest it even when barriers wa
   const middle = { name: "middle", x: r.c0 + 8.5, y: r.r0 + 6.7 };
   const inside = { name: "inside", x: home[0] + 0.5, y: home[1] - 0.5, inside: true };
   const caught = { name: "caught", x: r.c0 + 0.5, y: r.r0 + 0.5, captured: true };
-  const dist = (l) => distanceToDark(world.landLevel, l.x, l.y);
+  const dist = (l) => distanceToDark(world.land, l.x, l.y);
   const c = newBattleClock();
   tickClock(c, DARKNESS.BATTLE_AT_MOST_S * S);
   assert.ok(battleDue(c));

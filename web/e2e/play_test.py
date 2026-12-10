@@ -446,10 +446,10 @@ def dec9_4(browser, ok):
     page.click("[data-testid=tab-buildings]")
     page.click("[data-testid=item-tent]")
     timer = page.evaluate("(() => { const t = window.__game.city().captureTimer; return { delay: t.delay, live: !t.hasDispatched }; })()")
-    ok(f"4: the random stray is due within 240 to 360 s, set even while she holds something ({timer})", timer["live"] and 240000 <= timer["delay"] <= 360000)
+    ok(f"4: the random stray is due within 60 to 120 s, set even while she holds something ({timer})", timer["live"] and 60000 <= timer["delay"] <= 120000)
     gone = page.evaluate("""(() => { const s = window.__game.city(); s.catchAfter = 0; const l = s.lanterns.find(x => s.routeToEdge(x));
       s.captureTimer.remove(); s.captureTimer = null; s.stray(l); return { toDark: l.toDark, next: s.captureTimer && s.captureTimer.delay }; })()""")
-    ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 240000)
+    ok(f"4: with a tent in hand the stray still goes: the lantern heads for the fire and the next stray is set ({gone})", gone["toDark"] and gone["next"] and gone["next"] >= 60000)
     ok(f"4: no page errors {errors + errors2 + errors3}", not errors and not errors2 and not errors3)
     ctx.close()
 
@@ -915,8 +915,9 @@ def eve9_9(browser, ok):
 
 
 def eve9_8(browser, ok):
-    # 8: about one capture every 5 minutes of play, all causes together: 30 minutes of play at 30 times the speed, in the
-    # starting town and with a path laid into the fire; each catch is counted and the lantern sent home at once
+    # 8: since Bayan's mail of 10 December 17:29, about one capture every 1 to 2 minutes of play in a town with nothing built,
+    # all causes together: 30 minutes of play at 30 times the speed, in the starting town and with a path laid into the fire;
+    # each catch is counted and the lantern sent home at once
     numbers = None
     for with_path in (False, True):
         tag = "with a path into the fire" if with_path else "the starting town"
@@ -936,11 +937,11 @@ def eve9_8(browser, ok):
         res = page.evaluate("({ caught: window.__game.city().caught || [], play: window.__game.city().playMs })")
         mins = res["play"] / 60000
         gaps = [b - a for a, b in zip([0] + res["caught"], res["caught"])]
-        ok(f"8 ({tag}): {len(res['caught'])} captures in {mins:.1f} minutes of play, near 6 (3 to 9); at {[round(t / 60000, 1) for t in res['caught']]} min, none sooner than {numbers['QUIET_S']} s after the last",
-           29 <= mins <= 33 and 3 <= len(res["caught"]) <= 9 and all(g >= numbers["QUIET_S"] * 1000 - 50 for g in gaps))
+        ok(f"8 ({tag}): {len(res['caught'])} captures in {mins:.1f} minutes of play, one every 1 to 2.5 minutes (12 to 30); at {[round(t / 60000, 1) for t in res['caught']]} min, none sooner than {numbers['QUIET_S']} s after the last",
+           29 <= mins <= 33 and 12 <= len(res["caught"]) <= 30 and all(g >= numbers["QUIET_S"] * 1000 - 50 for g in gaps))
         ok(f"8 ({tag}): no page errors {errors}", not errors)
         ctx.close()
-    ok(f"8: the numbers are in one place, logic/darkness.js ({numbers})", numbers and numbers["STRAY_MIN_S"] + numbers["STRAY_MAX_S"] == 600 and 0 < numbers["PATH_PULL"] <= 0.2)
+    ok(f"8: the numbers are in one place, logic/darkness.js ({numbers})", numbers and numbers["STRAY_MIN_S"] + numbers["STRAY_MAX_S"] == 180 and numbers["BATTLE_AT_MOST_S"] == 420 and 0 < numbers["PATH_PULL"] <= 0.2)
 
 
 
@@ -1682,6 +1683,8 @@ def late9_3(browser, ok):
       if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {{}}; s.retryStray = () => {{}}; s.catchAfter = Infinity;
       const r = window.__game.land.openRect(5);
       s.lanterns.forEach((l, i) => {{ s.stopWalk(l); l.setPosition((r.c0 + 14 + (i % 10)) * 64 + 32, (r.r0 + 12 + Math.floor(i / 10)) * 64 + 45); }});
+      // the others indoors: with one free to walk, the 7 minutes would send her to the edge instead (late9_3b)
+      for (const o of s.lanterns.slice(1)) {{ o.setVisible(false); o.inside = {{ id: -1, col: 0, row: 0, door: [0, 0], front: [0, 0] }}; }}
       const w = s.lanterns[0]; w.setPosition({c} * 64 + 32, {r} * 64 + 45); s.stopWalk(w); w.wander = () => {{}};
       s.wander = (l) => {{}};
       s.centreOnCell({c}, {r} + 2); s.calm = false; }})()""")
@@ -1741,7 +1744,37 @@ def late9_3(browser, ok):
     ctx.close()
 
 
-LATE9 = {"1": late9_1, "2": late9_2, "2b": late9_2b, "3": late9_3}
+def late9_3b(browser, ok):
+    # 3b: Bayan, 10 December 18:40, "If the lantern gets close to the fire, let it get captured, let it feel more natural.
+    # Now it feels too forced." At 7 minutes with a lantern free to walk, the one nearest the darkness walks to the edge
+    # at her own pace and is caught there; no tendril reaches for her from afar
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("""(() => { const g = window.__game, s = g.city(); s.calm = false;
+      if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {};
+      g.darkness.PATH_PULL = 0; g.darkness.NEAR_PULL = 0; s.walkSpeed = 3; s.catchAfter = 0;
+      window.__walk = { start: null, toasts: [] };
+      new MutationObserver(() => window.__walk.toasts.push(document.getElementById('toast').textContent))
+        .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true });
+      const k = s.battleClock; k.lastBattleMs = k.playMs - 419500; })()""")
+    page.wait_for_function("window.__game.city().forced === 1", timeout=8000)
+    went = page.evaluate("""(() => { const s = window.__game.city(), l = s.forcedWalk && s.forcedWalk.l;
+      const d = s.lanterns.filter(x => !x.captured && !x.inside).map(x => s.darkDistance(x));
+      window.__walk.l = l; window.__walk.start = l && [l.x, l.y];
+      return { walker: !!l, toDark: !!(l && l.toDark), tendril: !!s.tendril, nearest: l ? Math.abs(s.darkDistance(l) - Math.min(...d)) < 0.01 : false, mode: window.__game.state.mode }; })()""")
+    ok(f"3b: at 7 minutes the lantern nearest the darkness sets off for the edge on foot, no tendril, no battle yet ({went})",
+       went["walker"] and went["toDark"] and not went["tendril"] and went["nearest"] and went["mode"] == "city")
+    page.wait_for_function("window.__game.state.mode !== 'city'", timeout=30000)
+    page.wait_for_timeout(300)
+    page.screenshot(path=SHOTS / "late9_3b_walked_to_fire.png")
+    got = page.evaluate("""(() => { const s = window.__game.city(), w = window.__walk, l = w.l;
+      return { same: s.captive === l || l.captured, walked: Math.hypot(l.x - w.start[0], l.y - w.start[1]) / 64, tendril: !!s.tendril, toasts: w.toasts }; })()""")
+    ok(f"3b: she is caught at the edge where she walked to, not reached for ({got})",
+       got["same"] and got["walked"] > 0.3 and not got["tendril"] and not any("reaches out" in t for t in got["toasts"]))
+    ok(f"3b: no page errors {errors}", not errors)
+    ctx.close()
+
+
+LATE9 = {"1": late9_1, "2": late9_2, "2b": late9_2b, "3": late9_3, "3b": late9_3b}
 
 
 def late9_run(browser, ok):
