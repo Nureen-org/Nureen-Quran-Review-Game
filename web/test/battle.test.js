@@ -13,9 +13,13 @@ function reciteAll(b, w, surah, count, words = 20) {
   return after;
 }
 
-test("both towers cost 90 stars", () => {
-  assert.equal(ITEMS.castle_round.price, 90);
-  assert.equal(ITEMS.castle_square.price, 90);
+test("the buildings cost Bayan's prices from the game doc of 10 December, cheapest first", () => {
+  assert.equal(ITEMS.tent.price, 30);
+  assert.equal(ITEMS.castle_square.price, 50);
+  assert.equal(ITEMS.castle_round.price, 60);
+  assert.equal(ITEMS.house3.price, 80);
+  assert.equal(ITEMS.house2.price, 90);
+  assert.equal(ITEMS.house1.price, 100);
 });
 
 test("a new surah has double power, a surah recited before normal power", () => {

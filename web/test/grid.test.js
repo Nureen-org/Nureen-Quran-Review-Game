@@ -9,10 +9,12 @@ const empty = (stars = 1000) => ({ version: 1, stars, landLevel: 0, items: [], r
 const o = openRect(0);
 const r0 = { c0: o.c0 + 4, r0: o.r0 + 3, c1: o.c1, r1: o.r1 };
 
-test("every tab has items and buildings cost the most, paths the least", () => {
+test("every tab has items, the buildings in the bar cheapest first, paths the least", () => {
   for (const tab of TABS) assert.ok(itemsInTab(tab).length > 0, tab);
   const prices = (tab) => itemsInTab(tab).map((i) => i.price);
-  assert.ok(Math.min(...prices("buildings")) > Math.max(...prices("nature"), ...prices("props")));
+  assert.deepEqual(prices("buildings"), [...prices("buildings")].sort((a, b) => a - b));
+  // every house but the tent costs more than anything in the other tabs
+  assert.ok(Math.min(...prices("buildings").slice(1)) > Math.max(...prices("nature"), ...prices("props")));
   // the path is the cheapest thing in the bar
   const all = TABS.flatMap(prices);
   assert.equal(ITEMS.path.price, Math.min(...all));
@@ -31,7 +33,7 @@ test("placing takes the price and snaps the item to its cells", () => {
   const w = empty(100);
   const res = place(w, "tent", r0.c0, r0.r0);
   assert.ok(res.ok);
-  assert.equal(w.stars, 64);
+  assert.equal(w.stars, 70);
   assert.equal(itemAt(w, r0.c0 + 1, r0.r0 + 1).kind, "tent");
   assert.equal(itemAt(w, r0.c0 + 2, r0.r0), null);
 });
@@ -100,8 +102,8 @@ test("the shovel gives back exactly half the price", () => {
   const w = empty(100);
   place(w, "tent", r0.c0, r0.r0);
   const res = removeAt(w, r0.c0 + 1, r0.r0);
-  assert.equal(res.refund, 18);
-  assert.equal(w.stars, 82);
+  assert.equal(res.refund, 15);
+  assert.equal(w.stars, 85);
   assert.equal(w.items.length, 0);
   assert.equal(refund("rock3"), 2);
   assert.equal(refund("path"), 1);
@@ -156,7 +158,7 @@ test("every sprite in the catalogue has a size", () => {
 
 test("a placed item moves for free onto open land, its own cells counting as free", async () => {
   const { moveItem, moveProblem } = await import("../src/logic/grid.js");
-  const w = empty(36);
+  const w = empty(30);
   const tent = place(w, "tent", r0.c0, r0.r0).item;
   assert.equal(w.stars, 0);
   // one cell to the right overlaps its own old footprint, which is allowed, and costs nothing

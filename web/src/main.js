@@ -179,8 +179,10 @@ function renderInventory() {
     const selected = state.tool?.type === "place" && state.tool.kind === it.kind;
     b.classList.toggle("selected", selected);
     b.classList.toggle("dear", state.world.stars < it.price);
-    b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="name"></span><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
-    b.querySelector(".name").textContent = it.name;
+    // just the picture and the price, the name only for a screen reader and on hover (game doc, 10 December: the less text the better)
+    b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
+    b.setAttribute("aria-label", `${it.name}, ${it.price} stars`);
+    b.title = it.name;
     // drawn smaller in the bar too, as in the town (the young palm)
     if (it.scale) b.querySelector("img").style.transform = `scale(${it.scale})`;
     // the campfire in the bar has its flame too
@@ -197,8 +199,9 @@ function renderInventory() {
     help.type = "button";
     help.className = "item help-tile";
     help.dataset.testid = "help-tile";
-    help.innerHTML = '<span class="q" aria-hidden="true">?</span><span class="name"></span>';
-    help.querySelector(".name").textContent = TUTORIAL_HELP;
+    help.innerHTML = '<span class="q" aria-hidden="true">?</span>';
+    help.setAttribute("aria-label", TUTORIAL_HELP);
+    help.title = TUTORIAL_HELP;
     help.onclick = () => openTutorial();
     items.append(help);
   }

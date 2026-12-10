@@ -19,11 +19,11 @@ test("undo takes back a place, a move and a dig, newest first", () => {
   remember(h, { type: "move", id: tent.id, from: mv.from, to: [c0, r0 + 3] });
   const dug = removeAt(w, c0 + 4, r0);
   remember(h, { type: "dig", item: dug.item, refund: dug.refund });
-  assert.equal(w.stars, 100 - 36 - 4 + 2);
+  assert.equal(w.stars, 100 - 30 - 4 + 2);
 
   assert.ok(undo(h, w).ok); // the rock comes back with its id
   assert.equal(itemAt(w, c0 + 4, r0).id, rock.id);
-  assert.equal(w.stars, 100 - 36 - 4);
+  assert.equal(w.stars, 100 - 30 - 4);
   assert.ok(undo(h, w).ok); // the tent goes back
   assert.equal(itemAt(w, c0, r0).id, tent.id);
   assert.ok(undo(h, w).ok); // the rock is unbought

@@ -13,7 +13,9 @@
 export const TABS = ["buildings", "nature", "props"];
 
 export const ITEMS = {
-  // Buildings: the dearest tab. Sizes (Bayan, 9 December evening): the tent as
+  // Buildings: the dearest tab, cheapest first. Prices from Bayan's picture in
+  // the game doc (10 December): tent 30, square tower 50, round tower 60, low
+  // house 80, house with stairs 90, big house 100. Sizes (Bayan, 9 December evening): the tent as
   // it was, the big house twice its old size and the biggest, the others in
   // between, sized so their doors are all about as tall as the big house's.
   // doorBox is the door leaf in the picture, as shares of its width and
@@ -21,13 +23,13 @@ export const ITEMS = {
   // front row, as a share of the picture's width (for the house with stairs,
   // the foot of the stairs). doorStyle: how the door is drawn opening (an
   // arched door, a tent's flap; else a square door on its left hinge).
-  tent: { tab: "buildings", name: "Tent", price: 36, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921], base: [0.15, 0.84] },
-  house3: { tab: "buildings", name: "Low house", price: 60, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
+  tent: { tab: "buildings", name: "Tent", price: 30, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921], base: [0.15, 0.84] },
+  castle_square: { tab: "buildings", name: "Square tower", price: 50, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943], base: [0.17, 0.83] },
+  castle_round: { tab: "buildings", name: "Round tower", price: 60, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823], base: [0.13, 0.86] },
+  house3: { tab: "buildings", name: "Low house", price: 80, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
   // stairs: the way up from their foot to the door, as shares of the picture
-  house2: { tab: "buildings", name: "House with stairs", price: 80, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
+  house2: { tab: "buildings", name: "House with stairs", price: 90, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
     stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]], base: [0.15, 0.82] },
-  castle_square: { tab: "buildings", name: "Square tower", price: 90, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943], base: [0.17, 0.83] },
-  castle_round: { tab: "buildings", name: "Round tower", price: 90, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823], base: [0.13, 0.86] },
   house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907], base: [0.11, 0.87] },
 
   // Nature

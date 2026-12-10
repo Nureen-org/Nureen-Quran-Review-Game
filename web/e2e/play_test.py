@@ -654,7 +654,7 @@ def dec9_8_9_10_11(browser, ok):
     page.click("[data-testid=item-tent]")
     page.wait_for_timeout(300)
     ok(f"9: picking an item shows no placing tip ({page.evaluate('window.__toasts')})", not any("tap it to put it down" in t for t, _ in page.evaluate("window.__toasts")))
-    # 8: after a tent (36 stars) the hand is empty
+    # 8: after a tent (30 stars) the hand is empty
     spot = page.evaluate(f"({free})('tent')")
     click_cell(page, spot[0] + 0.5, spot[1] + 0.5)
     page.wait_for_timeout(300)
@@ -2156,6 +2156,40 @@ def leave_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan's game doc, 10 December (E2E_ONLY=doc10, DOC10_ONLY=2,4 runs some) ----------
+
+
+def doc10_2(browser, ok):
+    # 2: the shop shows only each item's picture and price; the name stays for a screen reader. New house prices from her picture.
+    want = {"tent": 30, "castle_square": 50, "castle_round": 60, "house3": 80, "house2": 90, "house1": 100}
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        shop = page.evaluate("""(() => { const out = {}; for (const b of document.querySelectorAll('#inventory .item[data-testid^=item-]')) {
+            const k = b.dataset.testid.slice(5); out[k] = { text: b.innerText.trim(), label: b.getAttribute('aria-label'), title: b.title, price: +b.querySelector('.price').textContent }; }
+          return { items: out, order: [...document.querySelectorAll('#inventory .item[data-testid^=item-]')].map(b => b.dataset.testid.slice(5)) }; })()""")
+        items = shop["items"]
+        ok(f"2 ({tag}): each shop item shows only its price, no name ({ {k: v['text'] for k, v in items.items()} })",
+           items and all(v["text"] == str(v["price"]) for v in items.values()))
+        ok(f"2 ({tag}): the name is still there for a screen reader and on hover ({items.get('tent')})",
+           all(v["label"] and v["title"] and v["title"] in v["label"] for v in items.values()) and items["tent"]["title"] == "Tent")
+        ok(f"2 ({tag}): the houses cost her new prices, cheapest first ({shop['order']}, { {k: items[k]['price'] for k in want} })",
+           {k: items[k]["price"] for k in want} == want and shop["order"] == list(want))
+        ok(f"2 ({tag}): every new price is even, so the shovel gives back half in whole stars", all(p % 2 == 0 for p in want.values()))
+        ok(f"2 ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+DOC10 = {"2": doc10_2}
+
+
+def doc10_run(browser, ok):
+    only = os.environ.get("DOC10_ONLY")
+    for k, run in DOC10.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -2177,9 +2211,9 @@ def main() -> int:
                 ctx.add_init_script("window.__noToday = true")
                 return ctx
             browser.new_context = no_today
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave"):
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10"):
             {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -2585,7 +2619,7 @@ def main() -> int:
         page.wait_for_timeout(300)
         placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
         ok("tent placed where clicked in the zoomed view", placed)
-        ok("tent cost 36 stars", stars(page) == won_stars - 36)
+        ok("tent cost 30 stars", stars(page) == won_stars - 30)
         page.keyboard.press("Escape")
 
         # two paths side by side join up
@@ -2647,12 +2681,12 @@ def main() -> int:
         page.click("[data-testid=undo]")
         page.click("[data-testid=undo]")
         page.wait_for_timeout(200)
-        ok(f"two more take back the first path and the tent, full price ({stars(page)})", stars(page) == before + 4 + 36
+        ok(f"two more take back the first path and the tent, full price ({stars(page)})", stars(page) == before + 4 + 30
            and not page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
            and page.evaluate(saved_world) == page.evaluate(live_world))
         ok("Undo is greyed out once every step is taken back", page.is_disabled("[data-testid=undo]"))
         page.keyboard.press("Control+z")
-        ok("nothing changes on another undo", stars(page) == before + 4 + 36)
+        ok("nothing changes on another undo", stars(page) == before + 4 + 30)
         # a capture takes the shovel away, and its pointer with it
         page.click("[data-testid=shovel]")
         ok("shovel picked again", "shovel" in page.evaluate(cursor))
@@ -2718,7 +2752,7 @@ PHONE_BAR = """() => {
     '[data-testid=stars]', '[data-testid=start-battle]', '[data-testid=help]', '[data-testid=sound]'];
   const out = ids.map(s => { const b = document.querySelector(s).getBoundingClientRect();
     return { s, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 }; });
-  const sizes = [...document.querySelectorAll('#bar button, #bar .item .name, #bar .price')].filter(e => e.offsetParent)
+  const sizes = [...document.querySelectorAll('#bar button, #bar .price')].filter(e => e.offsetParent)
     .map(e => parseFloat(getComputedStyle(e).fontSize));
   const de = document.documentElement;
   return { controls: out, smallestText: Math.min(...sizes), scrollW: de.scrollWidth, scrollH: de.scrollHeight, w: innerWidth, h: innerHeight,
