@@ -2277,7 +2277,39 @@ def doc10_5(browser, ok):
     ctx.close()
 
 
-DOC10 = {"2": doc10_2, "3": doc10_3, "5": doc10_5}
+def doc10_7(browser, ok):
+    # 7: going to and coming down the stairs of the house with stairs, Nureen stays drawn in front of the house the whole way
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true; window.__game.city().walkSpeed = 2")
+    house = put_building(page, "house2")
+    page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({house['col']} + 2.5, {house['row']} + 3); s.cameras.main.setZoom(s.cameras.main.zoom * 1.3); }})()")
+    page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id), d = window.__game.items[it.kind];
+      for (const o of s.lanterns.slice(1)) {{ s.stopWalk(o); o.setVisible(false); }}
+      const w = window.__depth = {{ frames: 0, over: 0, behind: [], wentIn: false, out: false, foot: 0, shot: false }};
+      s.events.on('postupdate', () => {{
+        if (l.inside) w.wentIn = true;
+        if (!l.visible || l.alpha < 0.3) return;
+        const c = Math.floor(l.x / 64), r = Math.floor(l.y / 64);
+        if (c < it.col || c >= it.col + d.w || r < it.row || r >= it.row + d.h) {{ if (w.wentIn && !l.inside) w.out = true; return; }}
+        w.frames++;
+        if (w.wentIn && !l.climbing) w.foot++;
+        if (l.depth > spr.depth) w.over++; else if (w.behind.length < 10) w.behind.push([+(l.x / 64).toFixed(2), +(l.y / 64).toFixed(2), w.wentIn ? 'down' : 'up']);
+      }});
+      s.stopWalk(l); l.setPosition(({house['col']} + 1.5) * 64, ({house['row']} + 7.6) * 64); s.visit(l, it, undefined, 0); }})()""")
+    page.wait_for_function("window.__depth.wentIn", timeout=30000)
+    page.evaluate("(() => { const s = window.__game.city(), l = s.lanterns[0]; if (l.waitTimer) l.waitTimer.remove(); s.comeOut(l); })()")
+    page.wait_for_function("window.__depth.foot > 3", timeout=30000)
+    page.wait_for_timeout(150)
+    page.screenshot(path=SHOTS / "doc10_7_foot_of_stairs.png")
+    page.wait_for_function("window.__depth.out", timeout=30000)
+    w = page.evaluate("window.__depth")
+    ok(f"7: on the way up, on the stairs and back down to the foot and out, she is never behind the house ({w['over']} of {w['frames']} frames in front; behind at {w['behind']})",
+       w["frames"] > 20 and w["foot"] > 3 and not w["behind"])
+    ok(f"7: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DOC10 = {"2": doc10_2, "3": doc10_3, "5": doc10_5, "7": doc10_7}
 
 
 def doc10_run(browser, ok):

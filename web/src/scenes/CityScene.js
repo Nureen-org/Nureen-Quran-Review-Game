@@ -1095,7 +1095,8 @@ export class CityScene extends Phaser.Scene {
     const x = d.spot[0];
     const stairs = this.stairsOf(item);
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], [x, d.front[1] + 0.45]);
-    pts.push(stairs ? stairs[0] : [x, d.spot[1] - 0.04]);
+    // the foot of the stairs is a step inside the house's front row: she walks there after, already drawn in front of the house
+    if (!stairs) pts.push([x, d.spot[1] - 0.04]);
     l.visiting = item.id;
     const still = () => {
       const it = world.items.find((x2) => x2.id === item.id);
@@ -1130,13 +1131,16 @@ export class CityScene extends Phaser.Scene {
       done: () => {
         if (!stairs) return goIn(pts.at(-1));
         if (!still()) return this.wander(l);
-        // up the stairs, drawn in front of the house
+        // to the foot of the stairs and up them, drawn in front of the house all the way
         l.depthOver = this.itemSprites.get(item.id).depth + 0.3;
         l.setDepth(l.depthOver);
-        l.climbing = item.id; // read by the browser test
-        this.walkRoute(l, stairs, { speed: WALK_SPEED * CLIMB_PACE * this.walkSpeed, done: () => {
-          l.climbing = null;
-          goIn(stairs.at(-1));
+        this.walkRoute(l, [[l.x / CELL, l.y / CELL], stairs[0]], { speed: WALK_SPEED * this.walkSpeed, done: () => {
+          if (!still()) return this.wander(l);
+          l.climbing = item.id; // read by the browser test
+          this.walkRoute(l, stairs, { speed: WALK_SPEED * CLIMB_PACE * this.walkSpeed, done: () => {
+            l.climbing = null;
+            goIn(stairs.at(-1));
+          } });
         } });
       },
     });
@@ -1166,12 +1170,22 @@ export class CityScene extends Phaser.Scene {
     }
     this.tweens.add({ targets: l, alpha: 1, delay: wait, duration: 300 });
     const front = inside.front;
+    // Off the stairs she is still inside the house's front row until she
+    // steps out in front of it, so she stays drawn in front of the house till
+    // then (Bayan, game doc 10 December: going down the stairs she slipped
+    // behind the building for a moment).
     const out = () => {
-      l.depthOver = null;
       const blocked = blockedCells(state.world);
       if (walkable(state.world, ...front, blocked)) {
-        this.walkRoute(l, [[l.x / CELL, l.y / CELL], [front[0] + 0.5, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => this.wander(l) });
-      } else this.wander(l);
+        this.walkRoute(l, [[l.x / CELL, l.y / CELL], [front[0] + 0.5, front[1] + 0.6]], { speed: WALK_SPEED * this.walkSpeed, done: () => {
+          l.depthOver = null;
+          l.setDepth(10 + l.y);
+          this.wander(l);
+        } });
+      } else {
+        l.depthOver = null;
+        this.wander(l);
+      }
     };
     if (!stairs) return out();
     l.depthOver = this.itemSprites.get(it.id).depth + 0.3;
