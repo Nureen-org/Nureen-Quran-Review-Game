@@ -209,7 +209,13 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #manage-note { min-height: 1.4em; margin: 4px 0; text-align: center; font-weight: 700; color: var(--bad); }
 #btn-manage-done { align-self: center; min-height: 44px; }
 
-#win, #tutorial, #manage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
+/* the choice at the start of a new game: two big buttons */
+.mode-buttons { display: grid; gap: 12px; margin-top: 12px; }
+.card .mode-buttons button { display: grid; gap: 2px; min-height: 64px; padding: 10px 18px; border-radius: 16px; }
+.mode-buttons strong { font-size: 1.2rem; }
+.mode-buttons span { font-weight: 600; font-size: 0.9rem; opacity: 0.9; }
+.card .mode-buttons #mode-fast { background: var(--button-bg); color: var(--ink); border: 2px solid var(--sand-deep); box-shadow: 0 3px 0 var(--bar-shadow); }
+#win, #tutorial, #manage, #mode-pick { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
 .card { width: min(480px, 92vw); background: var(--panel); border: 3px solid var(--sand-deep); border-radius: 20px; padding: 22px 26px; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
 .card h2 { margin: 6px 0 8px; }
 .card p { line-height: 1.5; }

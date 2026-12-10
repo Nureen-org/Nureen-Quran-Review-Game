@@ -79,6 +79,8 @@ export function load(storage, key = SAVE_KEY) {
     landEdges(w);
     if (w.version === 3) grownBuildings(w);
     withLanterns(withLeave(withToday(withSurahs(withPower(w)))));
+    // a town saved before the two modes, or with a broken one, plays as normal
+    if (w.mode !== "fast" && w.mode !== "normal") delete w.mode;
     w.version = SAVE_VERSION;
     return w;
   } catch {
@@ -198,5 +200,8 @@ export function openWorlds(world, seed = 23) {
   scatterNewLand(world, before, land, seed);
   while (world.lanterns.length < lanternCount(land)) world.lanterns.push({ born: null });
   world.stars = Math.max(world.stars, DEMO_STARS);
+  // filming plays in the fast mode for judges (modes.js)
+  world.mode = "fast";
+  world.fastSurahs = Math.max(world.fastSurahs ?? 0, 3);
   return world;
 }

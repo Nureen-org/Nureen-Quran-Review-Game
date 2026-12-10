@@ -65,6 +65,7 @@ def long_surah() -> bool:
                 "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                 f"--use-file-for-fake-audio-capture={wav}%noloop"])
             page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page.add_init_script("window.__skipMode = true")  # no Normal or Fast choice at the start
             sent = []
             page.route(re.compile(r".*(:3945|/api)/check_surah$"), lambda route: (sent.append(route.request.post_data_buffer), route.continue_()))
             page.goto(URL)
@@ -133,6 +134,7 @@ def main() -> int:
                 "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                 f"--use-file-for-fake-audio-capture={wav}%noloop"])
             page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page.add_init_script("window.__skipMode = true")  # no Normal or Fast choice at the start
             heard = []
             page.on("response", lambda r: r.url.endswith("/check_surah") and heard.append(r.json().get("heard")))
             page.route(re.compile(r".*(:3945|/api)/check_surah$"), lambda route: (saved.append(route.request.post_data_buffer), route.continue_()))
