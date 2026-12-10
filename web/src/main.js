@@ -584,7 +584,7 @@ function refreshDay() {
 }
 
 // One surah in the battle list: its names and its power pips (double power has
-// two extra pips in blue), greyed with a short count while it recharges.
+// two extra pips, the same gold with a glow), greyed with a short count while it recharges.
 function surahButton(s, surah, first, last, power, today = false) {
   const info = quran.surahs[String(surah)];
   const b = document.createElement("button");

@@ -1290,7 +1290,8 @@ TODAY = "(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); ret
 GROUP_OF = """(id => { let e = document.querySelector(`[data-testid='surah-${id}']`); while (e && !e.matches('.pgroup')) e = e.previousElementSibling; return e && e.dataset.group; })"""
 PICKER = """(() => Object.fromEntries([...document.querySelectorAll('#surah-list .surah')].map(b => [b.dataset.testid.slice(6),
   { power: b.dataset.power, text: b.querySelector('.tag').innerText, disabled: b.disabled, group: (""" + GROUP_OF + """)(b.dataset.testid.slice(6)),
-    pips: [...b.querySelectorAll('.pow i')].map(i => getComputedStyle(i).backgroundColor) }])))()"""
+    pips: [...b.querySelectorAll('.pow i')].map(i => getComputedStyle(i).backgroundColor),
+    glow: [...b.querySelectorAll('.pow i')].map(i => getComputedStyle(i).boxShadow !== 'none') }])))()"""
 
 
 def power_world(page, recited, surahs, day=None, seq=3):
@@ -1329,8 +1330,9 @@ def power_1(browser, ok):
         heads = page.evaluate("[...document.querySelectorAll('#surah-list .pgroup')].map(h => h.textContent)")
         ok(f"A {tag}: the list is in groups by power, each under its heading, in order ({heads})",
            heads == ["Double power", "Normal power", "Half power", "Recharging"])
-        ok(f"A {tag}: double power shows two gold pips and two blue ones ({pick['107']['pips']})",
-           len(pick["107"]["pips"]) == 4 and pick["107"]["pips"][0] == pick["106"]["pips"][0] and pick["107"]["pips"][2:] == ["rgb(31, 95, 191)"] * 2
+        ok(f"A {tag}: double power shows four gold pips, the two extra ones with a glow ({pick['107']['pips']})",
+           len(pick["107"]["pips"]) == 4 and pick["107"]["pips"][0] == pick["106"]["pips"][0] and pick["107"]["pips"][2:] == pick["107"]["pips"][:2]
+           and pick["107"]["glow"] == [False, False, True, True] and not any(pick["106"]["glow"])
            and len(pick["106"]["pips"]) == 2)
         page.screenshot(path=SHOTS / f"power_picker_{tag}.png")
         page.click("[data-testid=surah-105]", force=True)

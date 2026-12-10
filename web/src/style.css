@@ -23,7 +23,7 @@
   /* a surah's power: pips full, half or empty, and the greyed recharging button */
   --pow-on: #e0a800;
   --pow-off: #e2d3b8;
-  --pow-double: #1f5fbf; /* the two extra pips of double power (Bayan, 9 December 23:34) */
+  --pow-double-glow: rgba(255, 196, 40, 0.85); /* the two extra pips of double power are the same gold with a warm glow (Bayan, 10 December) */
   --group-head: #6b5a48;
   --tag-spent: #5f5f5f;
   --spent-bg: #f1ece4;
@@ -126,7 +126,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .tag { display: flex; align-items: center; gap: 4px; }
 .pow { display: inline-flex; gap: 2px; flex: 0 0 auto; }
 .pow i { display: block; width: 7px; height: 12px; border-radius: 2px; border: 1.5px solid var(--pow-on); background: var(--pow-on); }
-.pow i.x { border-color: var(--pow-double); background: var(--pow-double); }
+.pow i.x { box-shadow: 0 0 5px 1px var(--pow-double-glow); }
 .tag.half .pow i + i { background: transparent; }
 .tag.spent .pow i { background: transparent; border-color: var(--tag-spent); border-style: dashed; }
 .surah.spent { background: var(--spent-bg); border-style: dashed; cursor: not-allowed; }
