@@ -7,6 +7,7 @@ come into the repo. Sources and licences are listed in CREDITS.md.
 
 Run: python3 -I scripts/prepare_assets.py [unzipped_dir] [nureen_art_dir]
      python3 -I scripts/prepare_assets.py --lantern nureen_art_dir   (Nureen only)
+     python3 -I scripts/prepare_assets.py --worlds worlds2_dir        (the mushroom and shipwreck worlds only)
 Needs Pillow.
 """
 
@@ -19,11 +20,12 @@ from PIL import Image, ImageEnhance, ImageOps
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "public" / "assets"
 ONLY_LANTERN = len(sys.argv) > 1 and sys.argv[1] == "--lantern"
-SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not ONLY_LANTERN else Path.home() / "projects/lantern-game-assets/x")
+ONLY_WORLDS = len(sys.argv) > 1 and sys.argv[1] == "--worlds"
+SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not (ONLY_LANTERN or ONLY_WORLDS) else Path.home() / "projects/lantern-game-assets/x")
 ART = Path(sys.argv[2]) if len(sys.argv) > 2 and not ONLY_LANTERN else None
 SOUND_SRC = SRC.parent / "raw" / "sound"
 
-TILESET = next(SRC.glob("City_building_*")) / "PNG"
+TILESET = next(SRC.glob("City_building_*"), SRC) / "PNG"
 FLAMES = SRC / "Capture_animation_see_number_9" / "PNG"
 
 
@@ -175,8 +177,68 @@ def main() -> None:
     print("assets written to", OUT)
 
 
+# The two worlds round the desert (Bayan, 10 December 22:53): craftpix packs
+# 703940 (giant mushrooms) and 821343 (ship graveyard), unzipped in one folder
+# with the two songs. Bayan: "If there is anything with a cross, exclude it, as
+# well as the pirate flag." So the black flag, the red flag, the grave crosses
+# (Graveyard 1 and 2), the tombstones with a cross, the wooden ruins with a
+# post and a plank across it, and the ship house with crossed beams on its mast
+# (Ship House 1) are never taken. Neither are the spikes, the cannon (Ship Part 1)
+# or the holes in the ground.
+# Each picture: (key, pack file name, footprint width in cells x picture scale).
+# Kept at about 1.8 times the width it is drawn at, never wider than the pack's own PNG.
+MUSHROOM_PROPS = [
+    ("house1", "Mushroom House 1", 5), ("house2", "Mushroom House 2", 4),
+    ("giant1", "Giant Mushroom 1", 3), ("giant2", "Giant Mushroom 2", 2), ("giant3", "Giant Mushroom 3", 2), ("giant4", "Giant Mushroom 4", 2),
+    ("mush1", "Mushroom 1", 1), ("mush2", "Mushroom 2", 1), ("mush3", "Mushroom 3", 1),
+    ("glow1", "Glowing Mushroom 1", 1.5), ("glow3", "Glowing Mushroom 3", 1.3),
+    ("bush1", "Bushes 1", 3), ("bush3", "Bushes 3", 2), ("bush5", "Bushes 5", 1),
+    ("rock1", "Rock 1", 3), ("rock2", "Rock 2", 1), ("rock4", "Rock 4", 1), ("rock6", "Rock 6", 1),
+    ("fence", "Fence", 2), ("lamp", "Lantern", 2), ("chest", "Treasure Chest", 2),
+    ("tower_short", "Watchtower Short", 2), ("tower_tall", "Watchtower Tall", 2),
+]
+SHIP_PROPS = [
+    ("cabin1", "Cabin 1", 2), ("cabin2", "Cabin 2", 3), ("lighthouse", "Lighthouse", 3),
+    ("house3", "Ship House 3", 4), ("house2", "Ship House 2", 5),
+    ("tree1", "Tree 1", 2), ("tree2", "Tree 2", 2), ("tree3", "Tree 3", 2),
+    ("bush1", "Bushes 1", 2), ("bush2", "Bushes 2", 1.2), ("bush3", "Bushes 3", 1),
+    ("rock1", "Rock 1", 1.2), ("rock2", "Rock 2", 1), ("rock3", "Rock 3", 1), ("rock4", "Rock 4", 1), ("rock5", "Rock 5", 1),
+    ("wreck", "Broken Ship", 4), ("chest", "Treasure Chest", 2), ("planks", "Wooden Ruins 1", 2),
+    ("bow", "Ship Part 2", 2), ("tower", "Watch Tower", 2),
+]
+SONGS = {
+    "mushroom_abdul2025-my-heart-belongs-to-allah-522291.mp3": "song_mushroom.mp3",
+    "PirateCity_abdul2025-greater-than-my-fears-509823.mp3": "song_shipwreck.mp3",
+}
+
+
+def worlds(src: Path) -> None:
+    import subprocess
+    packs = {
+        "mushroom": (src / "giant-mushroom" / "PNG", "Top-Down Field of Giant Mushrooms", MUSHROOM_PROPS),
+        "ship": (src / "ship-graveyard" / "PNG", "Top-Down Ship Graveyard", SHIP_PROPS),
+    }
+    for folder, (png, prefix, props) in packs.items():
+        for key, name, cells in props:
+            im = rgba(png / f"{prefix}_Prop - {name}.png")
+            save(im, f"props/{folder}/{key}.png", min(im.width, round(cells * 0.95 * 64 * 1.8)))
+    # each world's own ground, plain tiles in two looks: the mushroom world's
+    # light teal, the shipwreck's dark brown earth
+    save(rgba(packs["mushroom"][0] / "Top-Down Field of Giant Mushrooms_Ground 43.png"), "tiles/mushroom.png", 128)
+    save(rgba(packs["mushroom"][0] / "Top-Down Field of Giant Mushrooms_Ground 52.png"), "tiles/mushroom2.png", 128)
+    save(rgba(packs["ship"][0] / "Top-Down Ship Graveyard_Ground 14.png"), "tiles/shipwreck.png", 128)
+    save(rgba(packs["ship"][0] / "Top-Down Ship Graveyard_Ground 23.png"), "tiles/shipwreck2.png", 128)
+    # the songs at 128 kbit/s, half the pack's 256, so a phone loads them sooner
+    for name, out in SONGS.items():
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src / name), "-map_metadata", "-1", "-b:a", "128k",
+                        str(OUT / "sounds" / out)], check=True)
+    print("world assets written to", OUT)
+
+
 if __name__ == "__main__":
-    if ONLY_LANTERN:
+    if ONLY_WORLDS:
+        worlds(Path(sys.argv[2]))
+    elif ONLY_LANTERN:
         lantern(Path(sys.argv[2]))
     else:
         main()
