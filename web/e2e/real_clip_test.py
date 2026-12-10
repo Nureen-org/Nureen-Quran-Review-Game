@@ -66,7 +66,7 @@ def long_surah() -> bool:
                 f"--use-file-for-fake-audio-capture={wav}%noloop"])
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             sent = []
-            page.on("request", lambda r: r.url.endswith("/check_surah") and sent.append(r.post_data_buffer))
+            page.route(re.compile(r".*(:3945|/api)/check_surah$"), lambda route: (sent.append(route.request.post_data_buffer), route.continue_()))
             page.goto(URL)
             page.wait_for_load_state("networkidle")
             page.evaluate("localStorage.clear()")
@@ -100,7 +100,7 @@ def long_surah() -> bool:
     right = sum(w == "correct" for w in words)
     print(f"an-Naba: {secs:.0f} s of audio, pieces sent from ayahs {froms}, status: {status}")
     print(f"an-Naba: {right}/{total} words right; not right: {[(i, w) for i, w in enumerate(words) if w != 'correct']}")
-    ran_on = all(x["live"] for x in live) and max(x["handed"] for x in live) >= 1
+    ran_on = all(x["live"] for x in live) and max(x["handed"] for x in live) >= 1 and len(froms) >= 2 and froms[0] == 1 and froms == sorted(set(froms))
     print(("PASS" if ran_on else "FAIL") + f" the recording ran on by itself past the limit (handed over {max(x['handed'] for x in live)} times)")
     counted = status.startswith("Well done") and recited == 1 and len(words) == total
     # the reciter is fluent: allow the checker's usual odd word, never a whole ayah lost at a cut
