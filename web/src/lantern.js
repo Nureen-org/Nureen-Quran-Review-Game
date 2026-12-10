@@ -34,20 +34,40 @@ function addFrames(scene) {
     const name = key === "lantern_body" ? "body" : "eye";
     if (!tex.has(name)) tex.add(name, 0, MARGIN, MARGIN, w, h);
   }
+  if (FACING === null) return;
+  for (const pose of POSES) {
+    const tex = scene.textures.get(`top_${pose}`);
+    if (!tex.has("body")) tex.add("body", 0, MARGIN, MARGIN, ...TOP.frame);
+  }
+  const ring = scene.textures.get("top_ring");
+  if (!ring.has("ring")) ring.add("ring", 0, MARGIN, MARGIN, ...TOP.ring);
 }
 
-// Mock pictures of Nureen facing the way she walks, for Bayan to look at
-// (9 December evening; scripts/make_facing_mock.py): ?facing=1 shows them
-// flat, ?facing=top leant back as if seen a little more from above. Without
-// the switch nothing changes.
+// Nureen seen from above, turning to the way she walks (Bayan, game doc 10
+// December: "This is top bottom, use this image and shift the face. Let the
+// ring on top of nureen also turn."). Four poses made from her picture by
+// scripts/make_top_facing.py: facing down shows her face, facing up her back,
+// facing left or right the face on that side pane. The ring on top is a
+// picture of its own that narrows as she turns side on. On in the town by
+// default; ?facing=off shows the old front picture there instead. The battle
+// keeps the front picture, and a lantern the darkness holds shows it too, so
+// her scared face sits where it was drawn.
 export const FACING = (() => {
   const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("facing") : null;
-  return v === "1" ? "" : v === "top" ? "top_" : null;
+  return v === "off" ? null : "top";
 })();
 const POSES = ["down", "up", "left", "right"];
+// Each pose sits 4 pixels into a 512 square, the ring into a 128 square (sizes printed by the script).
+const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6] };
+// how wide the ring looks side on, as a share of its width face on, and how long it takes to turn
+const RING_SIDE = 0.28;
+const RING_TURN_MS = 240;
 
 export function preloadLantern(scene) {
-  if (FACING !== null) for (const pose of POSES) scene.load.image(`facing_${pose}`, `/assets/lantern/facing/${FACING}${pose}.png`);
+  if (FACING !== null) {
+    for (const pose of POSES) scene.load.image(`top_${pose}`, `/assets/lantern/top/${pose}.png`);
+    scene.load.image("top_ring", "/assets/lantern/top/ring.png");
+  }
   scene.load.image("lantern_body", "/assets/lantern/body.png");
   scene.load.image("eye_left", "/assets/lantern/eye_left.png");
   scene.load.image("eye_right", "/assets/lantern/eye_right.png");
@@ -82,8 +102,13 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   fear.fillStyle(0xffffff, 1).fillRect(mx - 10, my - 13, 20, 5);
   // drops of sweat form on her brow and slide down her face (see sweat below)
   const sweat = scene.add.container(0, 0);
-  // the body stays first in the list
-  const c = scene.add.container(x, y, [body, cover, ...whites, left, right, ...brows, fear, sweat]);
+  // seen from above, the ring on her top is its own picture, behind the body so the knob covers its foot
+  const top = FACING !== null && turns;
+  const k = BODY.h / TOP.frame[1];
+  const ring = top ? scene.add.image(TOP.ringAt[0] * k, TOP.ringAt[1] * k, "top_ring", "ring").setScale(k) : null;
+  const c = scene.add.container(x, y, [...(ring ? [ring] : []), body, cover, ...whites, left, right, ...brows, fear, sweat]);
+  c.body = body;
+  c.ring = ring;
   c.setScale(height / BODY.h);
   c.bodyW = BODY.w;
   c.bodyH = BODY.h;
@@ -142,6 +167,15 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
 
   c.setScared = (on) => {
     c.scared = on;
+    // seen from above she turns back to her front picture while scared, where the scared face was drawn
+    if (top) {
+      if (on) front();
+      else {
+        const pose = c.facing ?? "down";
+        c.facing = null;
+        c.face(pose);
+      }
+    }
     if (!on) sweat.removeAll(true);
     else if (!sweat.length) drop();
     // small pupils in wide whites
@@ -152,17 +186,29 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
     cover.setVisible(on);
     fear.setVisible(on);
   };
-  // With ?facing, she turns to the way she walks: the whole picture, face and
-  // eyes in it, swaps for the mock of that side (the eyes do not blink then).
+  // Seen from above she turns to the way she walks: the body swaps for that
+  // pose (face and eyes drawn in it, so they do not blink then) and the ring
+  // turns, narrowing side on and widening again face on or from behind.
+  const front = () => {
+    body.setTexture("lantern_body", "body").setScale(BODY.w / FRAMES.lantern_body[0]);
+    for (const e of c.eyes) e.setVisible(true);
+    if (ring) ring.setVisible(false);
+  };
   c.facing = null;
   c.face = (pose) => {
-    if (FACING === null || !turns || c.scared || pose === c.facing) return;
+    if (!top || c.scared || pose === c.facing) return;
+    const side = pose === "left" || pose === "right";
+    const wasSide = c.facing === "left" || c.facing === "right";
     c.facing = pose;
-    body.setTexture(`facing_${pose}`);
-    body.setScale(BODY.w / body.width);
+    body.setTexture(`top_${pose}`, "body").setScale(k);
     for (const e of c.eyes) e.setVisible(false);
+    ring.setVisible(true);
+    if (side !== wasSide || ring.scaleX === 0) {
+      scene.tweens.killTweensOf(ring);
+      scene.tweens.add({ targets: ring, scaleX: k * (side ? RING_SIDE : 1), duration: RING_TURN_MS, ease: "Sine.easeInOut" });
+    }
   };
-  if (FACING !== null && turns) c.face("down");
+  if (top) c.face("down");
   c.once("destroy", () => {
     c.blinkTimer.remove();
     c.sweatTimer.remove();

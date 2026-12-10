@@ -1236,39 +1236,40 @@ def eve9_11(browser, ok):
 
 
 def eve9_13(browser, ok):
-    # 13: mock pictures of Nureen facing the way she walks, behind ?facing=1 (flat) and ?facing=top; nothing changes without it
-    for switch, name in (("1", "nureen_facing_in_town.png"), ("top", "nureen_facing_from_above_in_town.png")):
-        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
-        page = ctx.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(URL + f"?facing={switch}")
-        page.wait_for_load_state("networkidle")
-        page.evaluate("localStorage.clear()")
-        page.reload()
-        page.wait_for_load_state("networkidle")
-        page.wait_for_timeout(1200)
-        for _ in range(5):
-            page.click("[data-testid=tutorial-next]")
-        page.evaluate("""(() => { const s = window.__game.city(); s.calm = true; window.__poses = new Set();
-          s.events.on('postupdate', () => { for (const l of s.lanterns) window.__poses.add(l.list[0].texture.key); }); })()""")
-        # one lantern walked a square, so she faces each way in turn
-        page.evaluate("""(() => { const s = window.__game.city(), l = s.lanterns[0]; s.stopWalk(l); l.setPosition(18.5 * 64, 14.6 * 64);
-          s.walkRoute(l, [[18.5, 14.6], [21.5, 14.6], [21.5, 16.6], [18.5, 16.6], [18.5, 14.6]], { speed: 120, done: () => {} }); })()""")
-        page.wait_for_timeout(6000)
-        poses = sorted(page.evaluate("[...window.__poses]"))
-        page.evaluate("""(() => { const s = window.__game.city(); s.centreOnCell(20, 15); s.cameras.main.setZoom(s.cameras.main.zoom * 1.3);
-          s.lanterns.forEach((l, i) => { s.stopWalk(l); l.setPosition((18 + i * 1.2) * 64, 15.6 * 64); l.setDepth(10 + l.y); l.face(['down', 'up', 'left', 'right'][i]); }); })()""")
-        page.wait_for_timeout(300)
-        page.screenshot(path=SHOTS / name)
-        ok(f"13 (?facing={switch}): a lantern walking a square turns to face down, up, left and right in turn ({poses})",
-           {"facing_down", "facing_up", "facing_left", "facing_right"} <= set(poses))
-        ok(f"13 (?facing={switch}): no page errors {errors}", not errors)
-        ctx.close()
+    # 13: Nureen faces the way she walks. Since the game doc of 10 December this is Bayan's picture seen from above,
+    # on by default in the town, with the ring on her top turning as she turns; ?facing=off shows the old front picture.
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("""(() => { const s = window.__game.city(); s.calm = true; window.__poses = new Set(); window.__ringW = new Set();
+      s.events.on('postupdate', () => { const l = s.lanterns[0]; window.__poses.add(l.body.texture.key); window.__ringW.add(+(l.ring.scaleX / l.ring.scaleY).toFixed(2)); }); })()""")
+    # one lantern walked a square, so she faces each way in turn
+    page.evaluate("""(() => { const s = window.__game.city(), l = s.lanterns[0]; s.stopWalk(l); l.setPosition(18.5 * 64, 14.6 * 64);
+      s.walkRoute(l, [[18.5, 14.6], [21.5, 14.6], [21.5, 16.6], [18.5, 16.6], [18.5, 14.6]], { speed: 120, done: () => {} }); })()""")
+    page.wait_for_timeout(6000)
+    poses = sorted(page.evaluate("[...window.__poses]"))
+    widths = sorted(page.evaluate("[...window.__ringW]"))
+    page.evaluate("""(() => { const s = window.__game.city(); s.centreOnCell(20, 15); s.cameras.main.setZoom(s.cameras.main.zoom * 1.6);
+      s.lanterns.forEach((l, i) => { s.stopWalk(l); l.setPosition((18.6 + i * 1.0) * 64, 15.6 * 64); l.setDepth(10 + l.y); l.face(['down', 'right', 'up', 'left'][i]); }); })()""")
+    page.wait_for_timeout(500)
+    page.screenshot(path=SHOTS / "nureen_facing_in_town.png")
+    ok(f"13: by default a lantern walking a square turns to face down, up, left and right in turn ({poses})",
+       {"top_down", "top_up", "top_left", "top_right"} <= set(poses))
+    ok(f"13: the ring on her top turns: narrow side on, full width face on, and in between while turning ({widths})",
+       widths and min(widths) < 0.35 and max(widths) > 0.95 and any(0.4 < w < 0.9 for w in widths))
+    # held by the darkness she shows her front picture, where her scared face is drawn, and turns back after
+    scared = page.evaluate("""(() => { const l = window.__game.city().lanterns[1]; l.setScared(true); const a = { key: l.body.texture.key, ring: l.ring.visible, eyes: l.eyes[0].visible };
+      l.setScared(false); return { ...a, after: l.body.texture.key, ringAfter: l.ring.visible }; })()""")
+    ok(f"13: a scared lantern shows her front picture with the scared face, then turns back ({scared})",
+       scared["key"] == "lantern_body" and not scared["ring"] and scared["eyes"] and scared["after"] == "top_right" and scared["ringAfter"])
+    ok(f"13: no page errors {errors}", not errors)
+    ctx.close()
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx.add_init_script("window.__noToday = true")
+    page = ctx.new_page()
+    page.goto(URL + "?facing=off")
+    page.wait_for_load_state("networkidle")
     page.wait_for_timeout(3000)
-    keys = page.evaluate("[...new Set(window.__game.city().lanterns.map(l => l.list[0].texture.key))]")
-    ok(f"13: without the switch Nureen is drawn as before ({keys})", keys == ["lantern_body"])
+    keys = page.evaluate("[...new Set(window.__game.city().lanterns.map(l => l.body.texture.key))]")
+    ok(f"13: with ?facing=off Nureen is drawn as before ({keys})", keys == ["lantern_body"] and page.evaluate("window.__game.city().lanterns.every(l => !l.ring)"))
     ctx.close()
 
 
