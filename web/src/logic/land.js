@@ -1,74 +1,123 @@
 // The map, and how much of it the darkness has let go of.
 //
-// The open land is a rectangle that grows in steps as battles are won, with its
-// corners rounded off and shallow bites taken out of its edges, so the darkness
-// has a natural outline. A cell that is open at one step stays open at every
-// later step (isOpen keeps the cells of the steps before).
-//
-// Bayan, 10 December mail: "Why doesnt the land increase in size much more
-// slowly? then after 10 battles or so then it gains a quarter. the game needs
-// to be more long term." So each step adds about a quarter of the starting land
-// (GROWTH_SHARE), the first after FIRST_GROWTH_WINS battles won and then one
-// every WINS_PER_GROWTH battles won.
+// Bayan, 10 December 19:26: "make the land grow in every battle, just a new
+// lantern spawn every extra 5% land found. The land expansion should be at the
+// side where the lantern was captured". So each battle won pushes the open
+// land GROW_CELLS_PER_WIN cell out along one side, the side the lantern was
+// taken from, the whole length of that side, up to the border; a side already
+// at the border passes the growth to the next side round (north, east, south,
+// west). The land is a rectangle that need not sit in the middle, with its
+// corners rounded off and shallow bites taken out of its edges, worked from
+// its actual edges. The save keeps every rectangle the land has been, and a
+// cell open in any of them stays open (isOpen), so growing never closes a cell.
+// lanterns.js gives one new lantern for each LANTERN_EVERY_SHARE of the whole
+// map opened beyond the start.
 
 export const COLS = 40;
 export const ROWS = 28;
 export const CELL = 64;
 // The darkness always keeps this many cells round the edge of the map.
 export const BORDER = 2;
-export const FIRST_GROWTH_WINS = 3;
-export const WINS_PER_GROWTH = 10;
-export const GROWTH_SHARE = 0.25;
+export const GROW_CELLS_PER_WIN = 1;
+export const LANTERN_EVERY_SHARE = 0.05;
+export const SIDES = ["north", "east", "south", "west"];
 
-// Width and height of the open land at each step, from 16 x 12 to the whole
-// map inside the border (36 x 24). Step k is as close as whole cells allow to
-// 192 x (1 + GROWTH_SHARE x k) cells, each step holds the one before, and the
-// width and height grow at about the same pace (picked by a search over every
-// chain of whole-cell sizes; test/land.test.js checks all three).
-export const STEPS = [
-  [16, 12], [17, 14], [19, 15], [21, 16], [24, 16], [24, 18], [27, 18], [28, 19],
-  [29, 20], [31, 20], [32, 21], [33, 22], [33, 23], [34, 24], [36, 24],
-];
+// The whole map inside the border, and the starting land in the middle of it.
+export const FULL_RECT = { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS - BORDER };
+export const START_RECT = { c0: 12, r0: 8, c1: 28, r1: 20 };
+export const FULL_AREA = (FULL_RECT.c1 - FULL_RECT.c0) * (FULL_RECT.r1 - FULL_RECT.r0);
+export const START_AREA = (START_RECT.c1 - START_RECT.c0) * (START_RECT.r1 - START_RECT.r0);
 
-/** The rectangle the open land sits in at a given step, as cells [c0, c1) x [r0, r1). */
-export function openRect(level) {
-  const [w, h] = STEPS[Math.max(0, Math.min(STEPS.length - 1, level | 0))];
-  const c0 = Math.floor((COLS - w) / 2);
-  const r0 = Math.floor((ROWS - h) / 2);
-  return { c0, r0, c1: c0 + w, r1: r0 + h };
-}
+const asArray = (r) => [r.c0, r.r0, r.c1, r.r1];
+const asRect = ([c0, r0, c1, r1]) => ({ c0, r0, c1, r1 });
+const holds = (a, b) => a.c0 <= b.c0 && a.r0 <= b.r0 && a.c1 >= b.c1 && a.r1 >= b.r1;
 
-/** The last step: the whole map inside the border. */
-export function maxLevel() {
-  return STEPS.length - 1;
-}
-
-/** The step a number of battles won has reached. */
-export function stepForWins(wins) {
-  if (!(wins >= FIRST_GROWTH_WINS)) return 0;
-  return Math.min(maxLevel(), 1 + Math.floor((wins - FIRST_GROWTH_WINS) / WINS_PER_GROWTH));
-}
-
-/** How many battles won reach a step. */
-export function winsForStep(step) {
-  return step <= 0 ? 0 : FIRST_GROWTH_WINS + WINS_PER_GROWTH * (step - 1);
-}
-
-/** How far the next step is: battles won since the last step out of those it needs, or null once the map is full. */
-export function growthProgress(wins, step) {
-  if (step >= maxLevel()) return null;
-  const need = winsForStep(step + 1) - winsForStep(step);
-  return { done: Math.max(0, Math.min(need - 1, wins - winsForStep(step))), need };
+/** A new town's land. world.land = { rects: [[c0, r0, c1, r1], ...] }, oldest first. */
+export function newLand() {
+  return { rects: [asArray(START_RECT)] };
 }
 
 // Before 10 December the land grew 2 cells on each side for each battle won,
-// over 5 levels. Kept to bring older saves to the step that holds their land.
+// over 5 levels, always in the middle.
 export function legacyRect(level) {
   const w = Math.min(COLS - 2 * BORDER, 16 + 4 * level);
   const h = Math.min(ROWS - 2 * BORDER, 12 + 4 * level);
   const c0 = Math.floor((COLS - w) / 2);
   const r0 = Math.floor((ROWS - h) / 2);
   return { c0, r0, c1: c0 + w, r1: r0 + h };
+}
+
+/** The land of a town saved with an old level: the same rectangle it had then. */
+export function landFromLevel(level) {
+  return { rects: [asArray(legacyRect(Math.max(0, Math.min(5, level | 0))))] };
+}
+
+/** A sound land record: rectangles of whole cells inside the border, each holding the one before. */
+export function validLand(land) {
+  if (!land || !Array.isArray(land.rects) || !land.rects.length) return false;
+  let before = null;
+  for (const a of land.rects) {
+    if (!Array.isArray(a) || a.length !== 4 || !a.every(Number.isInteger)) return false;
+    const r = asRect(a);
+    if (r.c1 <= r.c0 || r.r1 <= r.r0 || !holds(FULL_RECT, r) || (before && !holds(r, before))) return false;
+    before = r;
+  }
+  return true;
+}
+
+// a number is an old level (kept for tests and old callers)
+const legacyLands = [];
+const toLand = (land) => (typeof land === "number" ? (legacyLands[land] ??= landFromLevel(land)) : land);
+
+/** The rectangle the open land sits in now, as cells [c0, c1) x [r0, r1). */
+export function openRect(land) {
+  return asRect(toLand(land).rects.at(-1));
+}
+
+export function openArea(land) {
+  const r = openRect(land);
+  return (r.c1 - r.c0) * (r.r1 - r.r0);
+}
+
+export function isFull(land) {
+  const r = openRect(land);
+  return r.c0 === FULL_RECT.c0 && r.r0 === FULL_RECT.r0 && r.c1 === FULL_RECT.c1 && r.r1 === FULL_RECT.r1;
+}
+
+function canGrow(r, side) {
+  return side === "north" ? r.r0 > FULL_RECT.r0 : side === "east" ? r.c1 < FULL_RECT.c1 : side === "south" ? r.r1 < FULL_RECT.r1 : r.c0 > FULL_RECT.c0;
+}
+
+/** The side of the land a point (in cells) is nearest to: the edge a lantern there is taken across. */
+export function sideOf(land, x, y) {
+  const r = openRect(land);
+  const d = { north: y - r.r0, east: r.c1 - x, south: r.r1 - y, west: x - r.c0 };
+  return SIDES.reduce((a, b) => (d[b] < d[a] ? b : a));
+}
+
+/** The side a growth from `side` lands on: that side, or the next round from it that is not at the border; null when the map is full. */
+export function growthSide(land, side) {
+  const r = openRect(land);
+  const start = Math.max(0, SIDES.indexOf(side));
+  for (let k = 0; k < 4; k++) {
+    const s = SIDES[(start + k) % 4];
+    if (canGrow(r, s)) return s;
+  }
+  return null;
+}
+
+/** A battle won: the land grows GROW_CELLS_PER_WIN cells out along a side (see growthSide). Returns the side it grew on, or null. */
+export function growLand(land, side) {
+  const s = growthSide(land, side);
+  if (!s) return null;
+  const r = { ...openRect(land) };
+  const n = GROW_CELLS_PER_WIN;
+  if (s === "north") r.r0 = Math.max(FULL_RECT.r0, r.r0 - n);
+  if (s === "east") r.c1 = Math.min(FULL_RECT.c1, r.c1 + n);
+  if (s === "south") r.r1 = Math.min(FULL_RECT.r1, r.r1 + n);
+  if (s === "west") r.c0 = Math.max(FULL_RECT.c0, r.c0 - n);
+  land.rects.push(asArray(r));
+  return s;
 }
 
 // A fixed number from 0 to 1 for each whole number pair.
@@ -129,39 +178,48 @@ export function openInRect(r, col, row) {
   return near >= 2;
 }
 
-// One table of open cells for each step, made when first asked for.
-const tables = [];
-function table(step) {
-  if (tables[step]) return tables[step];
-  const before = step > 0 ? table(step - 1) : null;
-  const r = openRect(step);
-  const t = new Uint8Array(COLS * ROWS);
-  for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
-    const i = row * COLS + col;
-    t[i] = (before && before[i]) || openInRect(r, col, row) ? 1 : 0;
+// The open cells of a land, made when first asked for and again when it grows.
+const tables = new WeakMap();
+let lastLand = null, lastN = 0, lastTable = null;
+function table(land) {
+  // the same land as last time, not grown since: the quick way (isOpen is asked very often)
+  if (land === lastLand && land.rects.length === lastN) return lastTable;
+  const t = tableOf(land);
+  lastLand = land;
+  lastN = land.rects.length;
+  lastTable = t;
+  return t;
+}
+function tableOf(land) {
+  const got = tables.get(land);
+  if (got && got.n === land.rects.length) return got.t;
+  let t, from;
+  if (got && got.n < land.rects.length) {
+    t = got.t;
+    from = got.n;
+  } else {
+    t = new Uint8Array(COLS * ROWS);
+    from = 0;
   }
-  return (tables[step] = t);
+  for (let k = from; k < land.rects.length; k++) {
+    const r = asRect(land.rects[k]);
+    for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (openInRect(r, col, row)) t[row * COLS + col] = 1;
+  }
+  tables.set(land, { n: land.rects.length, t });
+  return t;
 }
 
-/** Can this cell be built on at a step? Open at this step's outline, or at any step before it. */
-export function isOpen(level, col, row) {
-  if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= COLS || row >= ROWS) return false;
-  return table(Math.max(0, Math.min(maxLevel(), level | 0)))[row * COLS + col] === 1;
+/** Can this cell be built on? Open in the land's outline now or in any outline it had before. */
+export function isOpen(land, col, row) {
+  if (!(col >= 0 && row >= 0 && col < COLS && row < ROWS) || (col | 0) !== col || (row | 0) !== row) return false;
+  return table(typeof land === "number" ? toLand(land) : land)[row * COLS + col] === 1;
 }
 
-/** The smallest step whose open cells hold every cell that was open at an old (before 10 December) level. */
-export function stepForLegacyLevel(level) {
-  const old = legacyRect(Math.max(0, Math.min(5, level | 0)));
-  const cells = [];
-  for (let row = old.r0; row < old.r1; row++) for (let col = old.c0; col < old.c1; col++) if (openInRect(old, col, row)) cells.push([col, row]);
-  for (let k = 0; k <= maxLevel(); k++) if (cells.every(([c, r]) => isOpen(k, c, r))) return k;
-  return maxLevel();
-}
-
-/** Every open cell at a level, as [col, row] pairs. */
-export function openCells(level) {
-  const r = openRect(level);
+/** Every open cell, as [col, row] pairs. */
+export function openCells(land) {
+  land = toLand(land);
+  const r = openRect(land);
   const out = [];
-  for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(level, col, row)) out.push([col, row]);
+  for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(land, col, row)) out.push([col, row]);
   return out;
 }

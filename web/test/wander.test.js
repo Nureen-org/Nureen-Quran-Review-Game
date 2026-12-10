@@ -249,7 +249,7 @@ test("G: a lantern stops clear of the sides of her cell that touch something sta
 });
 
 test("E: a route takes a path running its way, even round a corner", () => {
-  const w = { landLevel: 0, items: [] };
+  const w = { land: 0, items: [] };
   const o = openRect(0);
   const c = o.c0 + 3, r = o.r0 + 3;
   // a path in a U, two cells up, six across and two down; the straight way across has no path
@@ -269,7 +269,7 @@ test("a path that runs into the darkness draws a lantern along it; one that stay
   const o = openRect(0);
   let c = Math.floor((o.c0 + o.c1) / 2);
   while (!isOpen(0, c, o.r0) || isOpen(0, c, o.r0 - 1)) c += 1;
-  const w = { landLevel: 0, items: [] };
+  const w = { land: 0, items: [] };
   // a path from the top edge row six cells down into the land
   const paths = new Set();
   for (let r = o.r0; r < o.r0 + 6; r++) paths.add(key(c, r));
@@ -283,7 +283,7 @@ test("a path that runs into the darkness draws a lantern along it; one that stay
 
 test("sand by the darkness costs more to cross, a path through it does not, and nothing walls it off", async () => {
   const { findPath, unsafeCells, blockedCells, AVOID_COST } = await import("../src/logic/wander.js");
-  const w = { landLevel: 0, items: [] };
+  const w = { land: 0, items: [] };
   const o = openRect(0);
   const unsafe = unsafeCells(0, 2);
   assert.ok(AVOID_COST > 1);
@@ -320,7 +320,7 @@ test("a pebble blocks a walk 70% of the time and is glided over 30%, so a ring o
     const items = [];
     let id = 1;
     for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (dc || dr) items.push({ id: id++, kind, col: cc + dc, row: cr + dr });
-    return { version: 9, stars: 0, landLevel: 0, items, recited: {}, nextId: id };
+    return { version: 9, stars: 0, land: 0, items, recited: {}, nextId: id };
   };
   const pebbles = ring("rock4");
   assert.equal(pebbleCells(pebbles).size, 8);

@@ -7,7 +7,7 @@ import { BattleScene } from "./scenes/BattleScene.js";
 import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
-import { maxLevel, openRect, isOpen, stepForWins, growthProgress } from "./logic/land.js";
+import { openRect, isOpen, isFull, growLand } from "./logic/land.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
@@ -18,7 +18,7 @@ import { simple } from "./logic/translit.js";
 import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChosen, setGroup, shownEntries } from "./logic/surahs.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
-import { bornLanterns } from "./logic/lanterns.js";
+import { bornLanterns, lanternProgress } from "./logic/lanterns.js";
 import { speakable, pickVoice } from "./logic/speech.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
@@ -138,14 +138,14 @@ function showStars() {
   showGrowth();
 }
 
-// A thin bar under the stars: battles won since the land last grew, out of
-// those the next step needs; gone once the map is full.
+// A thin bar under the stars: new land opened since the last new lantern, out
+// of the 43 cells the next one needs; gone once no more lanterns can come.
 function showGrowth() {
-  const p = growthProgress(state.world.wins ?? 0, state.world.landLevel);
+  const p = lanternProgress(state.world.land);
   const bar = $("grow");
   bar.hidden = !p;
   if (!p) return;
-  $("grow-fill").style.transform = `scaleX(${p.done / p.need})`;
+  $("grow-fill").style.transform = `scaleX(${p.share})`;
   bar.setAttribute("aria-valuemin", "0");
   bar.setAttribute("aria-valuemax", String(p.need));
   bar.setAttribute("aria-valuenow", String(p.done));
@@ -1169,18 +1169,17 @@ $("btn-hint").onclick = () => {
 
 function winBattle() {
   const stars = reward(battle);
-  // each battle won counts towards the next step of land (land.js)
-  state.world.wins = (state.world.wins ?? 0) + 1;
-  const full = state.world.landLevel >= maxLevel();
-  const grew = !full && stepForWins(state.world.wins) > state.world.landLevel;
+  const full = isFull(state.world.land);
   state.world.stars += stars;
   // a battle won: back to the normal 7 minutes, and leaving is allowed again
   battleWon(state.world);
   locked = false;
-  if (grew) {
-    state.world.landLevel += 1;
-    scatterNewLand(state.world, state.world.landLevel - 1, state.world.landLevel);
-    // and one new lantern, born now
+  // every battle won pushes the land out a strip on the side the lantern was
+  // taken from (land.js), and a lantern is born for each 5% of the map opened
+  if (!full) {
+    const before = { rects: state.world.land.rects.slice() };
+    growLand(state.world.land, state.world.captureSide);
+    scatterNewLand(state.world, before, state.world.land);
     bornLanterns(state.world, Date.now());
   }
   persist();
@@ -1190,7 +1189,7 @@ function winBattle() {
   // three times replaces double for a new surah that is also the surah of the day
   const doubled = battle.earned.some((e) => e.fresh && !e.daily);
   const tripled = battle.earned.some((e) => e.daily);
-  $("win-text").textContent = grew ? BATTLE.win(stars, doubled, tripled) : full ? BATTLE.winTop(stars, doubled, tripled) : BATTLE.winSoon(stars, doubled, tripled);
+  $("win-text").textContent = full ? BATTLE.winTop(stars, doubled, tripled) : BATTLE.win(stars, doubled, tripled);
   setTimeout(() => ($("win").hidden = false), 1200);
 }
 

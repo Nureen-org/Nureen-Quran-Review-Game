@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ITEMS, itemsInTab, refund, TABS } from "../src/logic/catalogue.js";
-import { openRect, openCells, isOpen, maxLevel, COLS, ROWS, BORDER } from "../src/logic/land.js";
+import { openRect, openCells, isOpen, COLS, ROWS, BORDER } from "../src/logic/land.js";
+// the old levels 0 to 5, still read from saves made before 10 December (a number stands for one)
+const maxLevel = () => 5;
 import { place, placeProblem, removeAt, itemAt } from "../src/logic/grid.js";
 
-const empty = (stars = 1000) => ({ version: 1, stars, landLevel: 0, items: [], recited: {}, nextId: 1 });
+const empty = (stars = 1000) => ({ version: 1, stars, land: 0, items: [], recited: {}, nextId: 1 });
 // a corner well inside the open land, clear of the rounded corners and bites
 const o = openRect(0);
 const r0 = { c0: o.c0 + 4, r0: o.r0 + 3, c1: o.c1, r1: o.r1 };
@@ -110,7 +112,7 @@ test("the shovel gives back exactly half the price", () => {
   assert.equal(removeAt(w, r0.c0, r0.r0).ok, false);
 });
 
-test("land grows with each step and the darkness keeps the border", () => {
+test("the old levels grow and the darkness keeps the border", () => {
   const a = openRect(0), b = openRect(1);
   assert.ok(b.c0 <= a.c0 && b.r0 <= a.r0 && b.c1 >= a.c1 && b.r1 >= a.r1 && (b.c1 - b.c0) * (b.r1 - b.r0) > (a.c1 - a.c0) * (a.r1 - a.r0));
   const top = openRect(maxLevel());

@@ -46,21 +46,22 @@ function roomy(world, kind, col, row) {
 }
 
 /**
- * Add clumps of nature on the cells open at toLevel that were not open at
- * fromLevel. Returns the items added (already pushed into world.items).
+ * Add clumps of nature on the cells open in the land `after` that were not
+ * open in `before`. Returns the items added (already pushed into world.items).
  */
-export function scatterNewLand(world, fromLevel, toLevel, seed = 11) {
-  const rand = rng(seed * 7919 + toLevel * 104729);
-  const isNewCell = (c, r) => !isOpen(fromLevel, c, r);
+export function scatterNewLand(world, before, after, seed = 11) {
+  const rand = rng(seed * 7919 + (typeof after === "number" ? after : after.rects.length) * 104729);
+  const isNewCell = (c, r) => !isOpen(before, c, r);
   const fresh = [];
-  const r = openRect(toLevel);
-  for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(toLevel, col, row) && isNewCell(col, row)) fresh.push([col, row]);
+  const r = openRect(after);
+  for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(after, col, row) && isNewCell(col, row)) fresh.push([col, row]);
   const added = [];
   const clumps = Math.round(fresh.length / 18);
   for (let k = 0; k < clumps && fresh.length; k++) {
     const [cc, cr] = fresh[Math.floor(rand() * fresh.length)];
     const pick = Math.floor(rand() * CLUMPS.length);
-    const kinds = k === 0 ? PONDS[pick % PONDS.length] : CLUMPS[pick];
+    // a pond only on a broad piece of new land; a thin strip gets small things
+    const kinds = k === 0 && fresh.length >= 60 ? PONDS[pick % PONDS.length] : CLUMPS[pick];
     kinds.forEach((kind, i) => {
       // the centre first, then the others a cell or two away in any direction
       for (let tries = 0; tries < 24; tries++) {
@@ -69,7 +70,7 @@ export function scatterNewLand(world, fromLevel, toLevel, seed = 11) {
         const spread = i === 0 ? 0 : tries < 6 ? 1 : tries < 16 ? 2 : 3;
         const col = cc + (i === 0 ? 0 : Math.round((rand() * 2 - 1) * spread));
         const row = cr + (i === 0 ? 0 : Math.round((rand() * 2 - 1) * spread));
-        if (!fits(world, toLevel, kind, col, row, isNewCell)) continue;
+        if (!fits(world, after, kind, col, row, isNewCell)) continue;
         if (i === 0 && !roomy(world, kind, col, row)) break;
         const item = { id: world.nextId++, kind, col, row };
         world.items.push(item);

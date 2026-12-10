@@ -55,7 +55,7 @@ export function itemAt(world, col, row, { flat, ignore } = {}) {
 export function fitProblem(world, kind, col, row, ignore) {
   const def = ITEMS[kind];
   if (!def) return "unknown";
-  for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.landLevel, c, r)) return "dark";
+  for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.land, c, r)) return "dark";
   if (def.flat) {
     for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { flat: true, ignore })) return "taken";
     return null;

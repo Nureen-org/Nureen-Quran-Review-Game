@@ -98,7 +98,7 @@ def fake_check(route):
 HOW_TO_PLAY = [
     ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
-    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle you get stars, and after a few battles there is new land to build on. Want another round? You can press Start battle whenever you like!"),
+    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
     ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day."),
     ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint."),
 ]
@@ -2223,7 +2223,7 @@ def doc10_2(browser, ok):
 
 RING_WORLD = """(kind) => { const g = window.__game, s = g.city(), w = g.state.world, l = s.lanterns[0];
   // an empty land with lantern 0 in the middle of a ring of eight of the given kind
-  const r = g.land.openRect(w.landLevel), cc = Math.floor((r.c0 + r.c1) / 2) + 2, cr = Math.floor((r.r0 + r.r1) / 2) + 2;
+  const r = g.land.openRect(w.land), cc = Math.floor((r.c0 + r.c1) / 2) + 2, cr = Math.floor((r.r0 + r.r1) / 2) + 2;
   w.items = []; for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (dc || dr) w.items.push({ id: w.nextId++, kind, col: cc + dc, row: cr + dr });
   g.bus.emit('world-changed');
   s.stopWalk(l); l.setPosition((cc + 0.5) * 64, (cr + 0.7) * 64); s.wander(l, false);
@@ -2259,7 +2259,7 @@ def doc10_3(browser, ok):
     ok(f"3: a ring of rocks still holds her (out after {rocks} frames of 12 s at six times the speed)", rocks is None)
     # the same straight walk of four cells, over sand and then over a pebble in the middle: the pebble walk takes longer
     times = page.evaluate("""(async () => { const g = window.__game, s = g.city(), w = g.state.world, l = s.lanterns[1];
-      const r = g.land.openRect(w.landLevel), c = r.c0 + 3, row = r.r0 + 9;
+      const r = g.land.openRect(w.land), c = r.c0 + 3, row = r.r0 + 9;
       const walk = () => new Promise(res => { s.stopWalk(l); l.setPosition((c + 0.5) * 64, (row + 0.6) * 64); const t0 = performance.now();
         s.walkRoute(l, [[c + 0.5, row + 0.6], [c + 4.5, row + 0.6]], { speed: 160, done: () => res(performance.now() - t0) }); });
       s.wander = () => {};
@@ -2276,7 +2276,7 @@ def doc10_3(browser, ok):
 
 
 LANTERNS_NOW = """(() => { const s = window.__game.city(), w = window.__game.state.world;
-  return { shown: s.lanterns.length, saved: w.lanterns.length, level: w.landLevel, born: w.lanterns.map(l => l.born),
+  return { shown: s.lanterns.length, saved: w.lanterns.length, area: (w.land.rects.at(-1)[2] - w.land.rects.at(-1)[0]) * (w.land.rects.at(-1)[3] - w.land.rects.at(-1)[1]), born: w.lanterns.map(l => l.born),
     sizes: s.lanterns.map(l => +(l.scaleY * l.bodyH / 78).toFixed(3)), version: w.version }; })()"""
 
 
@@ -2286,8 +2286,8 @@ def doc10_5(browser, ok):
     page.evaluate("window.__game.city().calm = true")
     start = page.evaluate(LANTERNS_NOW)
     ok(f"5: a new world has 4 lanterns at full size, saved as version 10 ({start})", start["shown"] == 4 and start["saved"] == 4 and set(start["sizes"]) == {1.0} and start["version"] == 10)
-    # two battles won already: the third makes the land grow its first step
-    page.evaluate("window.__game.state.world.wins = 2")
+    # land already grown on the north, east and west: 42 cells beyond the start, just short of a lantern; any win opens 13 or more
+    page.evaluate("(() => { const g = window.__game, w = g.state.world; w.land = { rects: [[12, 8, 28, 20], [12, 7, 28, 20], [12, 7, 29, 20], [11, 7, 29, 20]] }; g.bus.emit('land-grew'); })()")
     page.evaluate("""window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent))
       .observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true })""")
     page.evaluate("window.__fx = []; const s = window.__game.sound, e = s.effect.bind(s); s.effect = (n, v) => { window.__fx.push(n); return e(n, v); }")
@@ -2300,8 +2300,8 @@ def doc10_5(browser, ok):
     page.wait_for_timeout(1200)
     page.screenshot(path=SHOTS / "doc10_5_born_after.png")
     now = page.evaluate(LANTERNS_NOW)
-    ok(f"5: the land grew one step on the third win and one lantern was born, 5 in all ({now})",
-       now["level"] == 1 and now["shown"] == 5 and now["saved"] == 5 and all(b is None for b in now["born"][:4])
+    ok(f"5: the win pushed the land past 43 new cells and one lantern was born, 5 in all ({now})",
+       now["area"] >= 192 + 43.2 and now["shown"] == 5 and now["saved"] == 5 and all(b is None for b in now["born"][:4])
        and all(b is not None and abs(b - t0) < 60000 for b in now["born"][4:]))
     ok(f"5: the new lanterns are half size, the first four full ({now['sizes']})", now["sizes"][:4] == [1.0] * 4 and all(abs(x - 0.5) < 0.01 for x in now["sizes"][4:]))
     toasts = page.evaluate("window.__toasts")
@@ -2321,13 +2321,13 @@ def doc10_5(browser, ok):
     page.wait_for_timeout(1200)
     full = page.evaluate(LANTERNS_NOW)
     ok(f"5: after a week they are full size ({full['sizes']})", full["shown"] == 5 and set(full["sizes"]) == {1.0})
-    # an older save (version 8) at old land level 2 keeps its town: step 8 holds its land, with 12 lanterns, all full size
+    # an older save (version 8) at old land level 2 keeps its town and its 24 x 20 land, with 10 lanterns, all full size
     old = big_land([["tent", 18, 12]], version=8)
     old["landLevel"] = 2
     load_world(page, old)
     olds = page.evaluate(LANTERNS_NOW)
-    ok(f"5: a version 8 save at old land level 2 loads at step 8 with 12 lanterns at full size and keeps its town ({olds})",
-       olds["shown"] == 12 and set(olds["sizes"]) == {1.0} and olds["level"] == 8 and page.evaluate("window.__game.state.world.items.length") == 1)
+    ok(f"5: a version 8 save at old land level 2 loads with its 24 x 20 land and 10 lanterns at full size and keeps its town ({olds})",
+       olds["shown"] == 10 and set(olds["sizes"]) == {1.0} and olds["area"] == 480 and page.evaluate("window.__game.state.world.items.length") == 1)
     ok(f"5: no page errors {errors}", not errors)
     ctx.close()
 
@@ -2444,26 +2444,27 @@ def doc10_run(browser, ok):
             run(browser, ok)
 
 
-# ---------- Bayan's mail of 10 December: the land grows slowly (E2E_ONLY=grow) ----------
+# ---------- Bayan's mail of 10 December 19:26: the land grows each win, a lantern each 5% (E2E_ONLY=grow) ----------
 
 GROW_STATE = """(() => { const g = document.getElementById('grow'), f = document.getElementById('grow-fill'), st = document.getElementById('stars');
   const b = g.getBoundingClientRect(), s = st.getBoundingClientRect(), n = document.getElementById('star-count').getBoundingClientRect();
+  const w = window.__game.state.world, r = w.land.rects.at(-1);
   return { hidden: g.hidden || getComputedStyle(g).display === 'none', share: b.width ? +(f.getBoundingClientRect().width / b.width).toFixed(3) : null,
     now: g.getAttribute('aria-valuenow'), max: g.getAttribute('aria-valuemax'), title: g.title, text: g.textContent.trim(),
     bar: [b.left, b.top, b.right, b.bottom], pill: [s.left, s.top, s.right, s.bottom], count: [n.left, n.top, n.right, n.bottom],
-    wins: window.__game.state.world.wins, step: window.__game.state.world.landLevel }; })()"""
+    area: (r[2] - r[0]) * (r[3] - r[1]), lanterns: w.lanterns.length }; })()"""
 
 
 def grow_1(browser, ok):
-    # a thin bar under the stars shows how near the next step of land is; no words; gone once the map is full
+    # a thin bar under the stars shows how near the next lantern is (new land since the last one, out of 43 cells); no words
     for size, phone in (({"width": 390, "height": 844}, True), ({"width": 1280, "height": 800}, False)):
         tag = "phone" if phone else "desktop"
         ctx, page, errors = fresh_page(browser, size, phone=phone)
         page.evaluate("window.__game.city().calm = true")
         st = page.evaluate(GROW_STATE)
         pill_h = st["pill"][3] - st["pill"][1]
-        ok(f"grow ({tag}): a new town shows an empty bar, 0 of 3, with no words ({st})",
-           not st["hidden"] and st["share"] == 0 and st["now"] == "0" and st["max"] == "3" and st["text"] == "" and st["wins"] == 0)
+        ok(f"grow ({tag}): a new town shows an empty bar, 0 of 43, with no words ({st})",
+           not st["hidden"] and st["share"] == 0 and st["now"] == "0" and st["max"] == "43" and st["text"] == "" and st["area"] == 192)
         b, p, n = st["bar"], st["pill"], st["count"]
         ok(f"grow ({tag}): the bar sits inside the stars, under the number, at most 5 px high",
            p[0] <= b[0] and b[2] <= p[2] and p[1] <= b[1] and b[3] <= p[3] and b[1] >= n[3] - 6 and b[3] - b[1] <= 5)
@@ -2471,34 +2472,35 @@ def grow_1(browser, ok):
         win_new_surah(page, "112")
         page.wait_for_timeout(900)
         st = page.evaluate(GROW_STATE)
-        ok(f"grow ({tag}): one battle won fills a third ({st['share']}, {st['title']})", abs(st["share"] - 1 / 3) < 0.02 and st["title"] == "1/3" and st["step"] == 0)
-        page.evaluate("(() => { const w = window.__game.state.world; w.wins = 2; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
-        page.reload()
-        page.wait_for_load_state("networkidle")
-        page.wait_for_timeout(1200)
-        page.screenshot(path=SHOTS / f"grow_{tag}_2_of_3.png")
-        st = page.evaluate(GROW_STATE)
-        ok(f"grow ({tag}): two won, two thirds ({st['share']})", abs(st["share"] - 2 / 3) < 0.02 and st["now"] == "2")
-        page.evaluate("window.__game.city().calm = true")
-        start_battle(page)
-        win_new_surah(page, "113")
-        page.wait_for_timeout(900)
-        st = page.evaluate(GROW_STATE)
-        ok(f"grow ({tag}): the third win grows the land and the bar starts again, 0 of 10 ({st['share']}, {st['max']}, step {st['step']})",
-           st["step"] == 1 and st["share"] == 0 and st["max"] == "10" and st["wins"] == 3)
+        cells = st["area"] - 192
+        ok(f"grow ({tag}): one battle won opens a strip of 12 or 16 cells and the bar fills that share of 43.2 ({cells} cells, {st['share']}, {st['title']})",
+           cells in (12, 16) and abs(st["share"] - cells / 43.2) < 0.02 and st["title"] == f"{cells}/43" and st["lanterns"] == 4)
+        page.screenshot(path=SHOTS / f"grow_{tag}_after_one_win.png")
         ok(f"grow ({tag}): the stars keep their size ({pill_h} then {st['pill'][3] - st['pill'][1]})", abs((st["pill"][3] - st["pill"][1]) - pill_h) < 0.5)
-        page.evaluate("(() => { const w = window.__game.state.world; w.wins = 133; w.landLevel = 14; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+        page.evaluate("(() => { const w = window.__game.state.world; w.land = { rects: [[2, 2, 38, 26]] }; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
         page.reload()
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(1200)
         st = page.evaluate(GROW_STATE)
-        ok(f"grow ({tag}): with the whole map open the bar is gone ({st['hidden']})", st["hidden"])
+        ok(f"grow ({tag}): with the whole map open the bar is gone and the town has 19 lanterns ({st['hidden']}, {st['lanterns']})", st["hidden"] and st["lanterns"] == 19)
         ok(f"grow ({tag}): no page errors {errors}", not errors)
         ctx.close()
 
 
 def grow_run(browser, ok):
     grow_1(browser, ok)
+
+
+LAND_NOW = "(() => { const w = window.__game.state.world, r = w.land.rects; return { n: r.length, last: r.at(-1), prev: r.at(-2) || null, side: (window.__sides || []).at(-1) || w.captureSide || null }; })()"
+
+
+def grew_on(land):
+    """The last growth moved only the edge of the side the lantern was taken from, by one cell."""
+    edge = {"north": 1, "east": 2, "south": 3, "west": 0}.get(land["side"])
+    if edge is None or not land["prev"]:
+        return False
+    moved = [k for k in range(4) if land["last"][k] != land["prev"][k]]
+    return moved == [edge] and abs(land["last"][edge] - land["prev"][edge]) == 1
 
 
 def main() -> int:
@@ -2750,6 +2752,8 @@ def main() -> int:
         ok(f"battle: the stars sit at the top left, above the battle panel (Bayan's drawing, 10 December) ({layout})",
            page.is_visible("[data-testid=stars]") and layout["starsLeft"] < 40 and layout["starsTop"] < 40 and layout["starsBottom"] <= layout["panelTop"])
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
+        # the side each won battle's lantern was taken from, kept at the win (the next capture sets a new one)
+        page.evaluate("window.__game.bus.on('battle-won', () => (window.__sides ??= []).push(window.__game.state.world.captureSide))")
         held = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), l = b.lantern;
           const shown = l.list.filter(o => o.visible).map(o => o.type);
           return { scared: l.scared, rects: shown.filter(t => t === 'Rectangle').length, whites: shown.filter(t => t === 'Ellipse').length,
@@ -2871,10 +2875,8 @@ def main() -> int:
         ok("picking another surah part way puts the darkness back", abs(darkness_bar(page) - 100) < 0.5)
         ok("al-Falaq not counted as recited", page.evaluate("window.__game.state.world.recited['113']") is None)
         max_id = page.evaluate("Math.max(...window.__game.state.world.items.map(i => i.id))")
-        ok(f"one battle won: the land waits for the third ({page.evaluate('window.__game.state.world.wins')}, step {page.evaluate('window.__game.state.world.landLevel')})",
-           page.evaluate("window.__game.state.world.wins") == 1 and page.evaluate("window.__game.state.world.landLevel") == 0)
-        # as if one more battle had been won: this win is the third
-        page.evaluate("window.__game.state.world.wins = 2")
+        land1 = page.evaluate(LAND_NOW)
+        ok(f"one battle won: the land grew one strip, on the side she was taken from ({land1})", land1["n"] == 2 and grew_on(land1))
         stars_before = stars(page)
         recite_surah(page, 3000, "Well done")
         page.screenshot(path=SHOTS / "04_battle_mid_surah.png")
@@ -2888,10 +2890,12 @@ def main() -> int:
         ok(f"H: an-Nas, new and without a mistake, pays its length in stars, doubled ({stars(page) - stars_before}; {nas} words)",
            stars(page) == stars_before + 2 * max(5, js_round(nas * 0.6)))
         ok("an-Nas now counts as recited", page.evaluate("window.__game.state.world.recited['114']") == 1)
-        ok("on the third win the land grew its first step", page.evaluate("window.__game.state.world.landLevel") == 1)
+        land2 = page.evaluate(LAND_NOW)
+        ok(f"the second win grew the land again, a strip on the side she was taken from ({land2})", land2["n"] == 3 and grew_on(land2))
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1200)
-        ok("the new land got natural scatter", page.evaluate(f"window.__game.state.world.items.filter(i => i.id > {max_id}).length") >= 4)
+        ok("anything new the land brought sits on the new strip", page.evaluate(f"""(() => {{ const w = window.__game.state.world, g = window.__game, before = {{ rects: w.land.rects.slice(0, -1) }};
+          return w.items.filter(i => i.id > {max_id}).every(i => !g.land.isOpen(before, i.col, i.row)); }})()"""))
         page.screenshot(path=SHOTS / "06_after_win.png")
 
         # battle three: a half-power surah takes half, then a new one finishes it

@@ -1,110 +1,139 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BORDER, COLS, ROWS, FIRST_GROWTH_WINS, WINS_PER_GROWTH, GROWTH_SHARE, STEPS,
-  openRect, maxLevel, isOpen, openCells, openInRect, legacyRect, stepForLegacyLevel, stepForWins, winsForStep, growthProgress,
+  BORDER, COLS, ROWS, GROW_CELLS_PER_WIN, LANTERN_EVERY_SHARE, FULL_RECT, START_RECT, FULL_AREA, START_AREA,
+  newLand, landFromLevel, legacyRect, validLand, openRect, openArea, openCells, isOpen, isFull, sideOf, growthSide, growLand,
 } from "../src/logic/land.js";
-import { load, newWorld, SAVE_KEY } from "../src/logic/world.js";
+import { lanternCount, lanternProgress, CELLS_PER_LANTERN } from "../src/logic/lanterns.js";
+import { load, newWorld, save, SAVE_KEY } from "../src/logic/world.js";
 
-const area = (r) => (r.c1 - r.c0) * (r.r1 - r.r0);
+const memory = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+};
 const holds = (a, b) => a.c0 <= b.c0 && a.r0 <= b.r0 && a.c1 >= b.c1 && a.r1 >= b.r1;
 
-test("Bayan's numbers are named: the first growth after 3 wins, then one every 10, a quarter of the start each time", () => {
-  assert.equal(FIRST_GROWTH_WINS, 3);
-  assert.equal(WINS_PER_GROWTH, 10);
-  assert.equal(GROWTH_SHARE, 0.25);
+test("Bayan's numbers are named: one cell per win, a lantern for each 5% of the map", () => {
+  assert.equal(GROW_CELLS_PER_WIN, 1);
+  assert.equal(LANTERN_EVERY_SHARE, 0.05);
+  assert.equal(FULL_AREA, 864);
+  assert.equal(START_AREA, 192);
+  assert.ok(Math.abs(CELLS_PER_LANTERN - 43.2) < 1e-9);
+  assert.deepEqual(openRect(newLand()), START_RECT);
+  assert.deepEqual(FULL_RECT, { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS - BORDER });
 });
 
-test("each step's land is about the start plus a quarter of it per step, and holds the step before", () => {
-  assert.equal(area(openRect(0)), 192);
-  for (let k = 1; k <= maxLevel(); k++) {
-    const want = 192 * (1 + GROWTH_SHARE * k);
-    const got = area(openRect(k));
-    assert.ok(Math.abs(got - want) / want <= 0.015, `step ${k}: ${got} cells against ${want}`);
-    assert.ok(holds(openRect(k), openRect(k - 1)), `step ${k} holds step ${k - 1}`);
-    assert.ok(got > area(openRect(k - 1)), `step ${k} is bigger`);
+test("a win grows the land one cell deep along the side the lantern was taken from, the whole length of that side", () => {
+  for (const [side, edge, cells] of [["north", "r0", 16], ["east", "c1", 12], ["south", "r1", 16], ["west", "c0", 12]]) {
+    const land = newLand();
+    const before = openRect(land);
+    assert.equal(growLand(land, side), side);
+    const after = openRect(land);
+    assert.equal(Math.abs(after[edge] - before[edge]), 1, side);
+    for (const k of ["c0", "r0", "c1", "r1"]) if (k !== edge) assert.equal(after[k], before[k], `${side} moves only its own edge`);
+    assert.equal(openArea(land) - START_AREA, cells, `${side}: ${cells} cells`);
   }
-  // the whole map inside the border at the end, step 14
-  assert.equal(maxLevel(), 14);
-  assert.equal(area(openRect(14)), 864);
-  assert.deepEqual(openRect(14), { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS - BORDER });
 });
 
-test("the land grows on every side about evenly and stays in the middle of the map", () => {
-  for (let k = 1; k <= maxLevel(); k++) {
-    const a = openRect(k - 1), b = openRect(k);
-    // no side moves out more than 2 cells in one step, and opposite sides differ by at most one
-    for (const d of [a.c0 - b.c0, b.c1 - a.c1, a.r0 - b.r0, b.r1 - a.r1]) assert.ok(d >= 0 && d <= 2, `step ${k}`);
-    assert.ok(Math.abs(b.c0 - (COLS - b.c1)) <= 1 && Math.abs(b.r0 - (ROWS - b.r1)) <= 1, `step ${k} is centred`);
+test("the side a lantern is taken from is the edge nearest where she is grabbed", () => {
+  const land = newLand();
+  const r = openRect(land);
+  const mx = (r.c0 + r.c1) / 2, my = (r.r0 + r.r1) / 2;
+  assert.equal(sideOf(land, mx, r.r0 + 0.6), "north");
+  assert.equal(sideOf(land, r.c1 - 0.4, my), "east");
+  assert.equal(sideOf(land, mx, r.r1 - 0.3), "south");
+  assert.equal(sideOf(land, r.c0 + 0.5, my), "west");
+});
+
+test("a side at the border passes the growth to the next side round, and a full map does not grow", () => {
+  const land = newLand();
+  while (openRect(land).r0 > FULL_RECT.r0) growLand(land, "north");
+  assert.equal(openRect(land).r0, BORDER);
+  assert.equal(growthSide(land, "north"), "east");
+  assert.equal(growLand(land, "north"), "east");
+  // every side but west at the border: whatever the side, west grows
+  while (openRect(land).c1 < FULL_RECT.c1) growLand(land, "east");
+  while (openRect(land).r1 < FULL_RECT.r1) growLand(land, "south");
+  assert.equal(growLand(land, "east"), "west");
+  while (!isFull(land)) growLand(land, "west");
+  assert.equal(growLand(land, "north"), null);
+  assert.deepEqual(openRect(land), FULL_RECT);
+  assert.equal(land.rects.length - 1, 32, "32 wins from the start to the whole map");
+  // a missing side (a battle started before the side was kept) starts from north
+  assert.equal(growthSide(newLand(), undefined), "north");
+});
+
+test("a cell once open stays open as the land grows, on any side, and the outline keeps rounded corners", () => {
+  const sides = ["east", "east", "south", "west", "north", "north", "east", "south", "south", "west", "west", "west"];
+  const land = newLand();
+  let before = new Set(openCells(land).map(([c, r]) => c + "," + r));
+  for (const side of sides) {
+    growLand(land, side);
+    const now = new Set(openCells(land).map(([c, r]) => c + "," + r));
+    for (const k of before) assert.ok(now.has(k), `${k} closes after growing ${side}`);
+    const r = openRect(land);
+    for (const [c, rr] of [[r.c0, r.r0], [r.c1 - 1, r.r0], [r.c0, r.r1 - 1], [r.c1 - 1, r.r1 - 1]]) assert.ok(!isOpen(land, c, rr), "corner");
+    assert.ok(now.size > openArea(land) * 0.85, "mostly open");
+    before = now;
   }
-  // width and height keep near the same share of the way from 16 x 12 to 36 x 24
-  for (const [w, h] of STEPS) assert.ok(Math.abs((w - 16) / 20 - (h - 12) / 12) <= 0.15, `${w} x ${h}`);
+  assert.ok(!isOpen(land, -1, 3) && !isOpen(land, 2.5, 3));
 });
 
-test("a cell open at one step stays open at every later step, and the outline keeps its rounded corners", () => {
-  for (let k = 1; k <= maxLevel(); k++) {
-    const now = new Set(openCells(k).map(([c, r]) => c + "," + r));
-    for (const [c, r] of openCells(k - 1)) assert.ok(now.has(c + "," + r), `${c},${r} closes at step ${k}`);
-    const r = openRect(k);
-    for (const [c, rr] of [[r.c0, r.r0], [r.c1 - 1, r.r0], [r.c0, r.r1 - 1], [r.c1 - 1, r.r1 - 1]]) assert.ok(!isOpen(k, c, rr), `step ${k} corner`);
+test("lanterns: 4 at the start and one more for each 43.2 cells opened, 19 at the whole map", () => {
+  const land = newLand();
+  assert.equal(lanternCount(land), 4);
+  const counts = [];
+  while (!isFull(land)) {
+    growLand(land, "east");
+    counts.push(lanternCount(land));
   }
-  assert.equal(isOpen(3, -1, 5), false);
-  assert.equal(isOpen(3, 5.5, 5), false);
-});
-
-test("wins per step: the first growth at 3 wins, then at 13, 23 and so on, the map full at 133", () => {
-  assert.deepEqual([0, 1, 2].map(stepForWins), [0, 0, 0]);
-  assert.deepEqual([3, 12, 13, 22, 23].map(stepForWins), [1, 1, 2, 2, 3]);
-  assert.deepEqual([...Array(15).keys()].map(winsForStep), [0, 3, 13, 23, 33, 43, 53, 63, 73, 83, 93, 103, 113, 123, 133]);
-  for (let k = 0; k <= maxLevel(); k++) {
-    assert.equal(stepForWins(winsForStep(k)), k);
-    if (k > 0) assert.equal(stepForWins(winsForStep(k) - 1), k - 1);
+  for (let k = 0; k < counts.length; k++) {
+    const area = openArea({ rects: land.rects.slice(0, k + 2) });
+    assert.equal(counts[k], 4 + Math.floor((area - 192) / 43.2 + 1e-9), `after win ${k + 1}`);
+    if (k) assert.ok(counts[k] - counts[k - 1] <= 1, "never more than one lantern for one win");
   }
-  assert.equal(stepForWins(500), 14);
-  assert.equal(stepForWins(undefined), 0);
+  assert.equal(counts.at(-1), 19);
 });
 
-test("the progress bar: wins since the last growth out of those the next one needs, none once the map is full", () => {
-  assert.deepEqual(growthProgress(0, 0), { done: 0, need: 3 });
-  assert.deepEqual(growthProgress(2, 0), { done: 2, need: 3 });
-  assert.deepEqual(growthProgress(3, 1), { done: 0, need: 10 });
-  assert.deepEqual(growthProgress(11, 1), { done: 8, need: 10 });
-  assert.deepEqual(growthProgress(25, 3), { done: 2, need: 10 });
-  assert.equal(growthProgress(133, 14), null);
-  assert.equal(growthProgress(140, 14), null);
+test("the progress bar: cells opened since the last lantern out of 43, gone when no more lanterns can come", () => {
+  const land = newLand();
+  assert.deepEqual(lanternProgress(land), { done: 0, need: 43, share: 0 });
+  growLand(land, "north"); // 16 cells
+  assert.equal(lanternProgress(land).done, 16);
+  growLand(land, "east"); // 13 more
+  growLand(land, "south"); // 17 more: 46 in all, one lantern and 2.8 towards the next
+  assert.equal(lanternCount(land), 5);
+  assert.ok(Math.abs(lanternProgress(land).share - 2.8 / 43.2) < 1e-9);
+  while (!isFull(land)) growLand(land, "west");
+  assert.equal(lanternProgress(land), null);
 });
 
-test("an old save keeps all its land: each old level goes to the smallest step that holds every cell it had open", () => {
-  const want = [0, 3, 8, 13, 13, 14];
+test("the land record is checked: rectangles inside the border, each holding the one before", () => {
+  assert.ok(validLand(newLand()));
+  assert.ok(!validLand(null) && !validLand({ rects: [] }) && !validLand({ rects: [[0, 0, 40, 28]] }));
+  assert.ok(!validLand({ rects: [[12, 8, 28, 20], [13, 8, 28, 20]] }), "an outline that shrinks");
+  assert.ok(!validLand({ rects: [[12, 8, 28, 20.5]] }));
+});
+
+test("an old save keeps exactly its land: old level L opens the same rectangle and the same cells as before", () => {
+  const st = memory();
   for (let level = 0; level <= 5; level++) {
-    const k = stepForLegacyLevel(level);
-    assert.equal(k, want[level], `old level ${level}`);
-    const old = legacyRect(level);
-    assert.ok(holds(openRect(k), old));
-    for (let r = old.r0; r < old.r1; r++) for (let c = old.c0; c < old.c1; c++) if (openInRect(old, c, r)) assert.ok(isOpen(k, c, r), `old level ${level}: ${c},${r}`);
-    if (k > 0) assert.ok(!holds(openRect(k - 1), old), "no smaller step holds it");
-  }
-});
-
-test("the migration: an old save gets its step and the first win count of that step; a new one keeps its count", () => {
-  const m = new Map();
-  const st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
-  for (const [level, step, wins] of [[0, 0, 0], [1, 3, 23], [2, 8, 73], [5, 14, 133]]) {
     const old = { ...newWorld(), version: 9, landLevel: level, stars: 5 };
-    delete old.wins;
+    delete old.land;
     st.setItem(SAVE_KEY, JSON.stringify(old));
     const w = load(st);
     assert.equal(w.version, 10);
-    assert.equal(w.landLevel, step, `old level ${level}`);
-    assert.equal(w.wins, wins, `old level ${level}`);
-    assert.equal(w.lanterns.length, 4 + step);
-    // every item the old town had still stands on open land
-    for (const it of w.items) assert.ok(isOpen(w.landLevel, it.col, it.row), `${it.kind} at ${it.col},${it.row}`);
+    assert.equal(w.landLevel, undefined);
+    assert.deepEqual(openRect(w.land), legacyRect(level), `old level ${level}`);
+    assert.deepEqual(openCells(w.land), openCells(level), `old level ${level} keeps its cells`);
+    assert.equal(w.lanterns.length, lanternCount(landFromLevel(level)));
   }
-  // a version 10 save keeps its wins; a broken count becomes the step's first
-  st.setItem(SAVE_KEY, JSON.stringify({ ...newWorld(), landLevel: 1, wins: 7 }));
-  assert.equal(load(st).wins, 7);
-  st.setItem(SAVE_KEY, JSON.stringify({ ...newWorld(), landLevel: 2, wins: "x" }));
-  assert.equal(load(st).wins, 13);
-  assert.equal(newWorld().wins, 0);
+  // the land is saved and read back with its history; a broken record with no level falls back to the start
+  const w = newWorld();
+  growLand(w.land, "west");
+  save(st, w);
+  assert.deepEqual(load(st).land, w.land);
+  st.setItem(SAVE_KEY, JSON.stringify({ ...newWorld(), land: { rects: "x" }, landLevel: 2 }));
+  assert.deepEqual(openRect(load(st).land), legacyRect(2));
+  assert.ok(holds(openRect(newWorld().land), START_RECT));
 });

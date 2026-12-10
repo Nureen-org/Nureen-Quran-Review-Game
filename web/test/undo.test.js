@@ -4,7 +4,7 @@ import { openRect } from "../src/logic/land.js";
 import { place, removeAt, moveItem, itemAt } from "../src/logic/grid.js";
 import { newHistory, remember, undo, UNDO_DEPTH } from "../src/logic/undo.js";
 
-const empty = (stars = 1000) => ({ version: 3, stars, landLevel: 0, items: [], recited: {}, nextId: 1 });
+const empty = (stars = 1000) => ({ version: 3, stars, land: 0, items: [], recited: {}, nextId: 1 });
 const o = openRect(0);
 const c0 = o.c0 + 4, r0 = o.r0 + 3;
 

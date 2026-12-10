@@ -80,7 +80,7 @@ export class Minimap {
   // Land, darkness and things built; redrawn only when the world changes.
   drawBase() {
     const g = this.base.getContext("2d");
-    const level = state.world.landLevel;
+    const level = state.world.land;
     for (let c = 0; c < COLS; c++) {
       for (let r = 0; r < ROWS; r++) {
         const open = isOpen(level, c, r);

@@ -22,7 +22,7 @@ export function waterCells(world) {
 
 /** A lantern may stand here: open land with no water on it. */
 export function walkable(world, c, r, water = waterCells(world)) {
-  return isOpen(world.landLevel, c, r) && !water.has(key(c, r));
+  return isOpen(world.land, c, r) && !water.has(key(c, r));
 }
 
 // The cells one step away. A diagonal step is allowed only when both cells it
@@ -110,7 +110,7 @@ export function findPath(world, from, to, water = waterCells(world), paths = nul
 /** The walkable cell nearest to a cell (itself if it is walkable), or null. */
 export function nearestWalkable(world, from, water = waterCells(world)) {
   let best = null;
-  for (const [c, r] of openCells(world.landLevel)) {
+  for (const [c, r] of openCells(world.land)) {
     if (water.has(key(c, r))) continue;
     const d = (c - from[0]) ** 2 + (r - from[1]) ** 2;
     if (!best || d < best[1]) best = [[c, r], d];
@@ -120,7 +120,7 @@ export function nearestWalkable(world, from, water = waterCells(world)) {
 
 /** Walkable cells on the edge of the open land, where the darkness can grab a lantern. */
 export function edgeCells(world, water = waterCells(world)) {
-  const level = world.landLevel;
+  const level = world.land;
   return openCells(level).filter(
     ([c, r]) => !water.has(key(c, r)) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !isOpen(level, c + dc, r + dr)),
   );
@@ -176,7 +176,7 @@ export function pathToDark(world, from, paths, gap = 2) {
   let best = null;
   for (let i = 0; i < queue.length; i++) {
     const [c, r] = queue[i];
-    const d = distanceToDark(world.landLevel, c + 0.5, r + 0.5, gap + 1);
+    const d = distanceToDark(world.land, c + 0.5, r + 0.5, gap + 1);
     if (d < gap + 0.5 && (!best || d < best[1])) best = [[c, r], d];
     for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const k = key(c + dc, r + dr);

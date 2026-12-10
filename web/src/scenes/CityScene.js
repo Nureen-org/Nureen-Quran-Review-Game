@@ -3,7 +3,7 @@
 // pans by dragging, with the arrow keys or WASD, or on the minimap.
 import Phaser from "phaser";
 import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
-import { CELL, COLS, ROWS, openRect, isOpen, openCells, hash2 } from "../logic/land.js";
+import { CELL, COLS, ROWS, START_RECT, openRect, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
 import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
@@ -124,7 +124,7 @@ export class CityScene extends Phaser.Scene {
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
 
-    const unsafe = unsafeCells(state.world.landLevel, WALK_GAP);
+    const unsafe = unsafeCells(state.world.land, WALK_GAP);
     // start somewhere with room to walk, never shut in by trees and rocks
     const blocked = new Set([...blockedCells(state.world), ...unsafe]);
     const roomy = new Map();
@@ -208,7 +208,7 @@ export class CityScene extends Phaser.Scene {
   bornLanterns() {
     const n = state.world.lanterns.length - this.lanterns.length;
     if (n <= 0) return 0;
-    const r = openRect(state.world.landLevel);
+    const r = openRect(state.world.land);
     const mid = [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)];
     const blocked = blockedCells(state.world);
     const near = reachable(state.world, nearestWalkable(state.world, mid, blocked) ?? mid, blocked)
@@ -276,7 +276,7 @@ export class CityScene extends Phaser.Scene {
    */
   minZoom() {
     const cam = this.cameras.main;
-    const r = openRect(state.world.landLevel);
+    const r = openRect(state.world.land);
     const pad = 2 * ZOOM_OUT_PAD;
     const land = Math.min(cam.width / ((r.c1 - r.c0 + pad) * CELL), visibleHeight(cam.height) / ((r.r1 - r.r0 + pad) * CELL));
     const b = 3 * CELL;
@@ -312,7 +312,7 @@ export class CityScene extends Phaser.Scene {
 
   centreOnTown() {
     // the camp and oasis of the starting town
-    const r = openRect(0);
+    const r = START_RECT;
     this.centreInView((r.c0 + TOWN_CENTRE[0]) * CELL, (r.r0 + TOWN_CENTRE[1]) * CELL);
   }
 
@@ -327,8 +327,8 @@ export class CityScene extends Phaser.Scene {
 
   // ---- ground ----
   freeCells() {
-    const cells = openCells(state.world.landLevel).filter(([c, r]) => !itemAt(state.world, c, r, { flat: false }));
-    return cells.length ? cells : openCells(state.world.landLevel);
+    const cells = openCells(state.world.land).filter(([c, r]) => !itemAt(state.world, c, r, { flat: false }));
+    return cells.length ? cells : openCells(state.world.land);
   }
 
   // Sand everywhere, then the veil (a soft shadow, ash past the edge, the deep
@@ -338,7 +338,7 @@ export class CityScene extends Phaser.Scene {
     this.veilLayer.removeAll(true);
     for (const f of this.flames) f.destroy();
     this.flames = [];
-    const level = state.world.landLevel;
+    const level = state.world.land;
     const open = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && isOpen(level, c, r);
     for (let c = -MARGIN; c < COLS + MARGIN; c++) {
       for (let r = -MARGIN; r < ROWS + MARGIN; r++) {
@@ -437,8 +437,8 @@ export class CityScene extends Phaser.Scene {
   // Flames packed along the outline so they read as one wall: four on every
   // dark cell that touches the open land, fewer further out.
   drawFlames(open) {
-    const level = state.world.landLevel;
-    const rand = new Phaser.Math.RandomDataGenerator([`flames-${level}`]);
+    const level = state.world.land;
+    const rand = new Phaser.Math.RandomDataGenerator([`flames-${level.rects.length}-${level.rects.at(-1).join(",")}`]);
     const near = (c, r, k) => {
       for (let dc = -k; dc <= k; dc++) for (let dr = -k; dr <= k; dr++) if (open(c + dc, r + dr)) return true;
       return false;
@@ -967,10 +967,10 @@ export class CityScene extends Phaser.Scene {
     // (a path there is fine) and goes round that sand where she can.
     // The cells that touch the darkness, path or sand, are left out of a walk
     // altogether, so only a lantern the fire draws in goes there.
-    const unsafe = unsafeCells(world.landLevel, WALK_GAP);
+    const unsafe = unsafeCells(world.land, WALK_GAP);
     const avoid = new Set([...unsafe].filter((k) => !paths.has(k)));
     // the cells beside the darkness, path or sand: only a lantern the fire draws in goes there
-    const rim = unsafeCells(world.landLevel, 1);
+    const rim = unsafeCells(world.land, 1);
     // pebbles are a wall for this walk 70% of the time; 30% she glides over them (walkBlocked)
     const pass = walkBlocked(world);
     const walls = new Set([...pass, ...rim]);
@@ -1209,7 +1209,7 @@ export class CityScene extends Phaser.Scene {
   // How far along a route (in world pixels at walking pace, as `at` counts) her
   // feet first come within CATCH_DIST of the darkness, or null if they never do.
   catchAlong(route, at) {
-    const level = state.world.landLevel;
+    const level = state.world.land;
     for (let i = 1; i < route.length; i++) {
       const [ax, ay] = route[i - 1], [bx, by] = route[i];
       for (let k = 0; k <= 8; k++) {
@@ -1271,7 +1271,7 @@ export class CityScene extends Phaser.Scene {
 
   /** How near a lantern's feet are to the darkness, in cells. */
   darkDistance(l) {
-    return distanceToDark(state.world.landLevel, l.x / CELL, l.y / CELL);
+    return distanceToDark(state.world.land, l.x / CELL, l.y / CELL);
   }
 
   // A lantern that comes close to the fire is grabbed, wherever she was going.
@@ -1333,7 +1333,7 @@ export class CityScene extends Phaser.Scene {
   // the darkness to her over TENDRIL_MS, with small flames along it, then
   // `done`. It goes when she has gone.
   reachTendril(l, done) {
-    const [dx, dy] = nearestDarkPoint(state.world.landLevel, l.x / CELL, l.y / CELL) ?? [l.x / CELL, l.y / CELL];
+    const [dx, dy] = nearestDarkPoint(state.world.land, l.x / CELL, l.y / CELL) ?? [l.x / CELL, l.y / CELL];
     const sx = dx * CELL, sy = dy * CELL;
     const g = this.add.graphics().setDepth(9400);
     const tongues = [0.25, 0.5, 0.75].map((u, k) =>
@@ -1474,6 +1474,8 @@ export class CityScene extends Phaser.Scene {
     const route = reached || this.darkDistance(l) < CATCH_DIST ? null : this.routeToEdge(l);
     const pts = route ? route.pts : [[l.x / CELL, l.y / CELL]];
     const [tx, ty] = pts.at(-1).map((v) => v * CELL);
+    // the land will grow on the side she is taken from (Bayan, 10 December 19:26)
+    state.world.captureSide = sideOf(state.world.land, tx / CELL, ty / CELL);
     let length = 0;
     for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
@@ -1525,7 +1527,7 @@ export class CityScene extends Phaser.Scene {
     if (l) {
       this.stopWalk(l);
       l.toDark = false;
-      const r = openRect(state.world.landLevel);
+      const r = openRect(state.world.land);
       const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];
       l.setPosition((home[0] + 0.5) * CELL, (home[1] + 0.7) * CELL);
       this.wander(l);
@@ -1544,7 +1546,7 @@ export class CityScene extends Phaser.Scene {
       l.setScared(false);
       l.setAlpha(1).setVisible(true).setScale(this.fullScale(l));
       // home to the dry cell nearest the middle of the land (a pond sits right in the middle)
-      const r = openRect(state.world.landLevel);
+      const r = openRect(state.world.land);
       const home = nearestWalkable(state.world, [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)], blockedCells(state.world)) ?? [r.c0 + 1, r.r0 + 1];
       l.setPosition((home[0] + 0.5) * CELL, (home[1] + 0.7) * CELL);
       this.wander(l);
