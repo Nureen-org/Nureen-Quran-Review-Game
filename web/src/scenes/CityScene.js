@@ -79,10 +79,12 @@ const SIREN_GIVE_UP_MS = 6000;
 const TENDRIL_MS = 1200;
 // The campfire's flame (Bayan, 9 December evening): a little see-through, one
 // pixel to the right at the bar's size (a fiftieth of the campfire's height)
-// and lower by a fifth of the campfire's height than it was.
-export const FIRE_ALPHA = 0.8;
+// and lower by a fifth of the campfire's height than it first was. Game doc,
+// 10 December: a little higher, so the flames are not on the rocks, and less
+// see-through (87%): now lower by only a tenth of the campfire's height.
+export const FIRE_ALPHA = 0.87;
 const FIRE_RIGHT = 1 / 50;
-const FIRE_LOWER = 0.2;
+export const FIRE_LOWER = 0.1;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land

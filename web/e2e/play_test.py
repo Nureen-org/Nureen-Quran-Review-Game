@@ -809,7 +809,8 @@ FLAME_NOW = """(() => { const s = window.__game.city(), it = window.__game.state
 
 
 def eve9_2(browser, ok):
-    # 2: the campfire's flame a little see-through (0.8), a pixel to the right and a fifth of the campfire lower, in the town and in the bar
+    # 2: the campfire's flame a little see-through, a pixel to the right and lower than at first, in the town and in the bar
+    # (game doc 10 December: 87% opaque, and a tenth of the campfire lower where it was a fifth, so the flames are above the rocks)
     for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
         tag = "phone" if phone else "desktop"
         ctx, page, errors = fresh_page(browser, size, phone=phone)
@@ -819,10 +820,10 @@ def eve9_2(browser, ok):
         page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items.push({{ id: w.nextId++, kind: 'campfire', col: {spot[0]}, row: {spot[1]} }}); window.__game.bus.emit('world-changed'); }})()""")
         page.wait_for_timeout(200)
         f = page.evaluate(FLAME_NOW)
-        # before: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.2 lower
+        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower
         want_dx = -0.02 * f["w"] + 1 / 50
-        ok(f"2 ({tag}): the campfire's flame has alpha 0.8, sits 1/50 of the campfire's height to the right and a fifth of its height lower than before ({f})",
-           abs(f["alpha"] - 0.8) < 0.01 and abs(f["dx"] - want_dx) < 0.003 and abs(f["dy"] - 0.16) < 0.003)
+        ok(f"2 ({tag}): the campfire's flame has alpha 0.87, sits 1/50 of the campfire's height to the right and a tenth of its height lower than at first ({f})",
+           abs(f["alpha"] - 0.87) < 0.01 and abs(f["dx"] - want_dx) < 0.003 and abs(f["dy"] - 0.26) < 0.003)
         # picked up and put back where it was, it is see-through again, not fully solid
         page.evaluate(f"window.__game.bus.emit('item-picked', window.__game.state.world.items.find(i => i.kind === 'campfire').id)")
         page.wait_for_timeout(100)
@@ -830,7 +831,7 @@ def eve9_2(browser, ok):
         page.keyboard.press("Escape")
         page.wait_for_timeout(100)
         back = page.evaluate(FLAME_NOW)["alpha"]
-        ok(f"2 ({tag}): moving the campfire keeps its flame see-through (held {held:.2f}, put back {back:.2f})", held < 0.8 and abs(back - 0.8) < 0.01)
+        ok(f"2 ({tag}): moving the campfire keeps its flame see-through (held {held:.2f}, put back {back:.2f})", held < 0.87 and abs(back - 0.87) < 0.01)
         if phone:
             page.tap("[data-testid=tab-props]")
         else:
@@ -838,8 +839,8 @@ def eve9_2(browser, ok):
         icon = page.evaluate("""(() => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
           const fb = f.getBoundingClientRect(), bb = b.getBoundingClientRect(), ib = img.getBoundingClientRect();
           return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, left: fb.left - (bb.left + bb.width / 2), imgH: ib.height }; })()""")
-        ok(f"2 ({tag}): in the bar the flame is 0.8 see-through, a pixel right and a fifth of the campfire picture lower than before ({icon})",
-           abs(icon["opacity"] - 0.8) < 0.01 and abs(icon["left"] - (-20 + icon["imgH"] / 50)) < 1.2 and abs(icon["top"] - (-6 + 0.2 * icon["imgH"]) - 2) < 1.6)
+        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a pixel right and a tenth of the campfire picture lower than at first ({icon})",
+           abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["left"] - (-20 + icon["imgH"] / 50)) < 1.2 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
         page.evaluate("window.__game.camera().setZoom(window.__game.camera().zoom * 1.6)")
         page.wait_for_timeout(300)

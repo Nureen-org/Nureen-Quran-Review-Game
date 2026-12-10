@@ -81,8 +81,8 @@ body.battle-mode .bar-tools { grid-template-rows: auto; align-content: start; wi
 /* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
 .item { position: relative; }
 .item { --fire-h: 50px; } /* the campfire picture's height in the bar */
-/* a little see-through, a pixel to the right and a fifth of the campfire's height lower than at first (Bayan, 9 December evening) */
-.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.2 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.8;
+/* a pixel to the right of where it first was (Bayan, 9 December evening); a tenth of the campfire's height lower and 87% opaque, so the flames sit above the rocks (game doc, 10 December) */
+.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
   background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
 @keyframes flame-x { to { background-position-x: 125%; } }
 @keyframes flame-y { to { background-position-y: 125%; } }
