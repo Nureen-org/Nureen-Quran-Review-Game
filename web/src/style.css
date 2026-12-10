@@ -187,7 +187,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #manage-note { min-height: 1.4em; margin: 4px 0; text-align: center; font-weight: 700; color: var(--bad); }
 #btn-manage-done { align-self: center; min-height: 44px; }
 
-#win, #tutorial, #manage { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
+#win, #tutorial, #manage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
 .card { width: min(480px, 92vw); background: var(--panel); border: 3px solid var(--sand-deep); border-radius: 20px; padding: 22px 26px; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
 .card h2 { margin: 6px 0 8px; }
 .card p { line-height: 1.5; }
