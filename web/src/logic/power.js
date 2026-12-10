@@ -59,10 +59,11 @@ export function rechargeLeft(world, surah) {
  * without a hint; `fresh` says it was new (double power) at the pick. Every
  * other surah below full power moves one recital nearer to it; this one loses
  * a step of power if the recital was good enough: a new one only its double
- * power, so it is at normal power after. Returns { drained, recharged, opened }
+ * power, so it is at normal power after. `keep` (the surah of the day with
+ * uses left, today.js) takes no power at all. Returns { drained, recharged, opened }
  * (surah numbers).
  */
-export function surahFinished(world, surah, clean, fresh = false) {
+export function surahFinished(world, surah, clean, fresh = false, keep = false) {
   const p = power(world);
   const key = String(surah);
   const recharged = [];
@@ -75,7 +76,9 @@ export function surahFinished(world, surah, clean, fresh = false) {
     }
   }
   let drained = false;
-  if (clean >= PERFECT && fresh) {
+  if (keep) {
+    // the surah of the day keeps its power while it has uses left
+  } else if (clean >= PERFECT && fresh) {
     // double to normal: being recited is what takes the double away (battle.js)
     drained = true;
   } else if (clean >= PERFECT) {

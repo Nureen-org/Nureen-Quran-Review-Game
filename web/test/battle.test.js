@@ -116,7 +116,7 @@ test("H: a surah's mistakes come off its stars; whether it is new is fixed when 
   wordsChecked(b, 12, 15);
   for (let i = 0; i < 4; i++) ayahRecited(b, w);
   assert.equal(b.mistakes, 3);
-  assert.deepEqual(b.earned, [{ surah: 112, fresh: true, stars: surahStars({ words: 15, fresh: true, correct: 12, checked: 15 }) }]);
+  assert.deepEqual(b.earned, [{ surah: 112, fresh: true, daily: false, stars: surahStars({ words: 15, fresh: true, correct: 12, checked: 15 }) }]);
   assert.ok(reward(b) < 18 && b.earned[0].fresh);
 });
 

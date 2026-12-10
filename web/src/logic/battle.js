@@ -8,6 +8,7 @@
 // evening), so a weak recital may leave the darkness standing.
 
 import { HALF, SPENT, levelOf, surahFinished } from "./power.js";
+import { TODAY_STARS, isToday, recordRecital, useToday } from "./today.js";
 
 export const DARKNESS_FULL = 100;
 export const NEW_POWER = 100; // a surah not recited before can push the darkness all the way
@@ -68,10 +69,11 @@ export function newBattle() {
 export function startSurah(battle, world, surah, ayahCount, words = 0) {
   if (battle.run && !battle.run.done) battle.darkness = battle.run.from;
   const fresh = isNew(world, surah);
+  const daily = isToday(world, surah);
   const power = surahPower(world, surah);
   const share = Math.min(power, battle.darkness);
   battle.run = {
-    surah, ayahCount, words, fresh, power, index: 0, from: battle.darkness, share,
+    surah, ayahCount, words, fresh, daily, power, index: 0, from: battle.darkness, share,
     ends: share >= battle.darkness - EPS, done: false, correct: 0, clean: 0, checked: 0, landed: [],
   };
   return battle.run;
@@ -105,8 +107,11 @@ export function ayahRecited(battle, world, lands = true) {
     battle.darkness = run.ends && all ? 0 : Math.max(all ? 0 : EPS * 10, darknessAfter(run));
     run.done = true;
     finishSurah(world, battle, run.surah);
-    power = surahFinished(world, run.surah, run.checked > 0 ? run.clean / run.checked : 0, run.fresh);
-    battle.earned.push({ surah: run.surah, fresh: run.fresh, stars: surahStars(run) });
+    const share = run.checked > 0 ? run.clean / run.checked : 0;
+    if (run.daily) useToday(world);
+    power = surahFinished(world, run.surah, share, run.fresh, run.daily);
+    recordRecital(world, run.surah, share, world.power?.day ?? "");
+    battle.earned.push({ surah: run.surah, fresh: run.fresh, daily: !!run.daily, stars: surahStars(run) });
   } else {
     // on the way, the darkness never reaches zero
     battle.darkness = Math.max(EPS * 10, darknessAfter(run));
@@ -127,11 +132,12 @@ export function wordsChecked(battle, correct, checked, clean = correct) {
 }
 
 /**
- * Stars for a surah: by its length, double when new, and fewer for mistakes,
- * down to half for a recitation with every word wrong.
+ * Stars for a surah: by its length, double when new, three times for the
+ * surah of the day, and fewer for mistakes, down to half for a recitation with
+ * every word wrong.
  */
-export function surahStars({ words, fresh, correct, checked }) {
-  const base = Math.max(MIN_SURAH_STARS, Math.round(words * STARS_PER_WORD)) * (fresh ? 2 : 1);
+export function surahStars({ words, fresh, daily = false, correct, checked }) {
+  const base = Math.max(MIN_SURAH_STARS, Math.round(words * STARS_PER_WORD)) * (daily ? TODAY_STARS : fresh ? 2 : 1);
   const right = checked > 0 ? correct / checked : 1;
   return Math.max(1, Math.round(base * (0.5 + 0.5 * right)));
 }

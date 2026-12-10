@@ -145,7 +145,7 @@ test("a town saved before the buildings grew still loads: each building keeps it
   for (const [kind, col, row] of old) w.items.push({ id: w.nextId++, kind, col, row });
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 6);
+  assert.equal(back.version, 7);
   assert.deepEqual(back.power, { day: "", seq: 0, surahs: {} });
   assert.equal(back.stars, 77);
   assert.equal(back.items.length, w.items.length);
@@ -184,7 +184,7 @@ test("A: a town saved before surahs had power (version 4) loads with full power 
   w.recited = { 108: 3, 112: 1 };
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 6);
+  assert.equal(back.version, 7);
   assert.equal(back.stars, 50);
   assert.deepEqual(back.recited, { 108: 3, 112: 1 });
   assert.deepEqual(back.items, w.items);

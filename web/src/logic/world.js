@@ -4,9 +4,10 @@ import { ITEMS, doorX } from "./catalogue.js";
 import { openRect, isOpen } from "./land.js";
 import { newPower, validPower } from "./power.js";
 import { DEFAULT_CHOSEN, validChosen } from "./surahs.js";
+import { validStats, validToday } from "./today.js";
 
 export const SAVE_KEY = "lantern-game-world";
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 // The buildings' footprints before 9 December evening, when they grew (save
 // version 3): width, height and the door as a share of the width.
@@ -45,7 +46,7 @@ export const START_TOWN = [
 export const TOWN_CENTRE = [7, 6];
 
 export function newWorld() {
-  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN] };
+  const world = { version: SAVE_VERSION, stars: 0, landLevel: 0, items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN], today: null, stats: {} };
   const r = openRect(0);
   for (const [kind, x, y] of START_TOWN) {
     world.items.push({ id: world.nextId++, kind, col: r.c0 + x, row: r.r0 + y });
@@ -55,7 +56,7 @@ export function newWorld() {
 
 function valid(w) {
   return (
-    w && [3, 4, 5, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
+    w && [3, 4, 5, 6, SAVE_VERSION].includes(w.version) && Number.isFinite(w.stars) && w.stars >= 0 &&
     Number.isInteger(w.landLevel) && w.landLevel >= 0 && Array.isArray(w.items) &&
     w.items.every((it) => ITEMS[it.kind] && Number.isInteger(it.col) && Number.isInteger(it.row) && Number.isInteger(it.id)) &&
     w.recited && typeof w.recited === "object" && Number.isInteger(w.nextId)
@@ -70,7 +71,7 @@ export function load(storage) {
     const w = JSON.parse(raw);
     if (!valid(w)) return newWorld();
     if (w.version === 3) grownBuildings(w);
-    return withSurahs(withPower(w));
+    return withToday(withSurahs(withPower(w)));
   } catch {
     return newWorld();
   }
@@ -127,6 +128,19 @@ export function withPower(world) {
  */
 export function withSurahs(world) {
   if (world.version < 6 || !validChosen(world.surahs)) world.surahs = [...DEFAULT_CHOSEN];
+  world.version = Math.max(world.version, 6);
+  return world;
+}
+
+/**
+ * A town saved before the surah of the day (version 6), brought up to date:
+ * no pick yet (the game makes one when the battle list opens) and no scores
+ * kept; her counts of recitals stay. A broken pick or stats record is
+ * replaced the same way.
+ */
+export function withToday(world) {
+  if (world.version < 7 || !validToday(world.today ?? null)) world.today = null;
+  if (world.version < 7 || !validStats(world.stats)) world.stats = {};
   world.version = SAVE_VERSION;
   return world;
 }
