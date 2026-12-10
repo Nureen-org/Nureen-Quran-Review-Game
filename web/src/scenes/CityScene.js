@@ -307,7 +307,15 @@ export class CityScene extends Phaser.Scene {
     // far past the map's bottom to bring the last rows up above it
     const covered = cam.height - visibleHeight(cam.height);
     const e = extent();
-    cam.setBounds(e.c0 * CELL - pad, e.r0 * CELL - pad, (e.c1 - e.c0) * CELL + 2 * pad, (e.r1 - e.r0) * CELL + 2 * pad + covered / cam.zoom);
+    let x = e.c0 * CELL - pad, w = (e.c1 - e.c0) * CELL + 2 * pad;
+    // zoomed right out on the whole map with the new worlds, the view is wider
+    // than the map: the bounds grow evenly to the view, so the map sits in the middle
+    const vw = cam.width / cam.zoom;
+    if (vw > w) {
+      x -= (vw - w) / 2;
+      w = vw;
+    }
+    cam.setBounds(x, e.r0 * CELL - pad, w, (e.r1 - e.r0) * CELL + 2 * pad + covered / cam.zoom);
   }
 
   setZoom(z) {

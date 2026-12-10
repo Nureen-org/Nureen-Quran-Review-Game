@@ -2713,7 +2713,8 @@ def worlds_demo(browser, ok, size, phone, tag):
     page.wait_for_timeout(1500)
     page.screenshot(path=SHOTS / f"w_{tag}_map_zoomed_out.png")
     view = page.evaluate("window.__game.city().viewCells()")
-    ok(f"worlds demo ({tag}): zoomed right out the whole map fits in view ({view})", view["c0"] <= -20 and view["c1"] >= 60 or view["r0"] <= -20 and view["r1"] >= 48)
+    ok(f"worlds demo ({tag}): zoomed right out the whole map fits in view, in the middle ({view})",
+       view["c0"] <= -20 and view["c1"] >= 60 and view["r0"] <= -20 and view["r1"] >= 48 and abs((view["c0"] + view["c1"]) / 2 - 20) < 1.5)
     # a close look at a ragged edge where all three worlds meet
     look_at(page, 40, 27, zoom=1.6)
     page.screenshot(path=SHOTS / f"w_{tag}_border_close.png")
@@ -2777,7 +2778,33 @@ def worlds_demo(browser, ok, size, phone, tag):
     ctx.close()
 
 
+def worlds_win(browser, ok):
+    # the way a child gets there: a battle won with the whole desert open grows the land past it
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    seed_land(page, {"rects": [[12, 8, 28, 20], FULL_DESERT]})
+    before = page.evaluate(WORLDS_STATE)
+    mm0 = page.evaluate("JSON.stringify(window.__game.minimap.frame())")
+    start_battle(page)
+    win_new_surah(page, "112")
+    page.wait_for_timeout(1200)
+    st = page.evaluate(WORLDS_STATE)
+    land = page.evaluate("window.__game.state.world.land")
+    text = page.evaluate("document.getElementById('win-text').textContent")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).land")
+    ok(f"worlds win: a battle won on a full desert opens land past it, and says New land! ({land.get('outer')}, {text!r})",
+       land.get("outer") and len(land["outer"]) == 2 and land["outer"][0] == FULL_DESERT and text.endswith("New land!") and saved == land and land["rects"][-1] == FULL_DESERT)
+    ok(f"worlds win: the first strip is the desert's dark rim, so no world tabs yet; the camera and minimap take in the whole map ({st['rowHidden']}, {st['bounds']} vs {before['bounds']})",
+       st["rowHidden"] and st["bounds"][0] < before["bounds"][0] and page.evaluate("JSON.stringify(window.__game.minimap.frame())") != mm0)
+    # the new land shows at once: the town plays on, lanterns wander, and the zoom out takes in the new strip
+    page.evaluate("(() => { const s = window.__game.city(); s.setZoom(s.minZoom()); s.centreInView(20 * 64, 14 * 64); })()")
+    page.wait_for_timeout(800)
+    page.screenshot(path=SHOTS / "w_desktop_after_a_win.png")
+    ok(f"worlds win: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
+    worlds_win(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
         worlds_tabs(browser, ok, size, phone, tag)

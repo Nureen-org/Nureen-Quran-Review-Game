@@ -284,3 +284,17 @@ test("in the mode for filming a surah earns 20 times the stars; in normal play t
   assert.equal(battleStars(), plain);
   assert.ok(plain > 0);
 });
+
+test("each strip of new land past the desert gets its own scatter, not the last one's again", () => {
+  const land = { rects: [[12, 8, 28, 20], FULL], outer: [FULL] };
+  for (let k = 0; k < 8; k++) growOuter(land, "north");
+  const w = { version: SAVE_VERSION, stars: 0, land, items: [], recited: {}, nextId: 1 };
+  const strip = () => {
+    const before = { rects: land.rects.slice(), outer: land.outer.slice() };
+    growOuter(land, "north");
+    return scatterNewLand(w, before, land).map((it) => [it.kind, it.col]);
+  };
+  const a = strip(), b = strip();
+  assert.ok(a.length && b.length);
+  assert.notDeepEqual(a.map(([k]) => k), b.map(([k]) => k));
+});

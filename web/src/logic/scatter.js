@@ -74,7 +74,9 @@ function roomy(world, kind, col, row) {
  * open in `before`. Returns the items added (already pushed into world.items).
  */
 export function scatterNewLand(world, before, after, seed = 11) {
-  const rand = rng(seed * 7919 + (typeof after === "number" ? after : after.rects.length) * 104729);
+  // past the desert the outer land's steps count too, so each new strip gets its own scatter
+  const steps = typeof after === "number" ? after : after.rects.length + (after.outer ? after.outer.length * 1009 : 0);
+  const rand = rng(seed * 7919 + steps * 104729);
   const isNewCell = (c, r) => !isOpen(before, c, r);
   const fresh = [];
   const r = boundRect(after);
