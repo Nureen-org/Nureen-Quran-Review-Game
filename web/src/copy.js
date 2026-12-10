@@ -87,11 +87,22 @@ export const BATTLE = {
   noMic: "No microphone. Let the browser use it.",
   noChecker: "Could not check. Try again in a moment.",
   leave: "Leave (the lantern stays caught)",
-  win: (stars, doubled) =>
-    `You earned ${stars} stars${doubled ? " (double for a new surah)" : ""}. The darkness pulls back: new land to build on!`,
-  winTop: (stars, doubled) =>
-    `You earned ${stars} stars${doubled ? " (double for a new surah)" : ""}. The darkness is as far back as it goes.`,
+  win: (stars, doubled, tripled) =>
+    `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness pulls back: new land to build on!`,
+  winTop: (stars, doubled, tripled) =>
+    `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness is as far back as it goes.`,
+  // the surah of the day (Bayan, 10 December): its own spot at the top of the
+  // list, with how many of its 10 goes today are left
+  today: "Surah of the day",
+  todayLeft: (n) => `${n} left`,
 };
+
+// what the win line says about extra stars: double for a new surah, three
+// times for the surah of the day
+function bonus(doubled, tripled) {
+  const parts = [tripled && "3 times for the surah of the day", doubled && "double for a new surah"].filter(Boolean);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+}
 
 // Manage surahs: which surahs the battle list shows (Bayan, 9 December late evening).
 export const MANAGE = {

@@ -27,6 +27,8 @@
   --group-head: #6b5a48;
   --tag-spent: #5f5f5f;
   --spent-bg: #f1ece4;
+  --today-glow: rgba(224, 168, 0, 0.55); /* the surah of the day (Bayan, 10 December) */
+  --today-head: #8a5a00;
   --button-bg: #fffaf0;
   --button-shadow: rgba(0, 0, 0, 0.2);
   --item-edge: #ead2a2;
@@ -127,6 +129,10 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 .link { background: none; border: 0; color: #4b3166; text-decoration: underline; padding: 4px; }
 .leave { grid-column: 1 / -1; justify-self: start; }
 /* the battle list in groups by power, each under a small heading */
+/* the surah of the day: its own spot at the top, with a small glow */
+#surah-list .today-head { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 0.85rem; font-weight: 800; color: var(--today-head); }
+.surah.today { border-color: var(--gold); box-shadow: 0 0 10px 3px var(--today-glow); }
+.surah.today .ttext { color: var(--today-head); }
 #surah-list .pgroup { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 0.85rem; font-weight: 800; color: var(--group-head); }
 
 .recite-head { display: flex; gap: 16px; align-items: baseline; margin-top: 8px; font-weight: 700; }

@@ -13,6 +13,7 @@ import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
 import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
+import { isToday, refreshToday, todayLeft } from "./logic/today.js";
 import { simple } from "./logic/translit.js";
 import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChosen, setGroup, shownEntries } from "./logic/surahs.js";
 import { scatterNewLand } from "./logic/scatter.js";
@@ -544,14 +545,23 @@ function powerOf(s) {
 
 const POWER_GROUPS = ["new", "normal", "half", "spent"];
 
+// Bring the power and the surah of the day up to date for today. The browser
+// runs set window.__noToday so the older checks keep a list with no pick.
+function refreshDay() {
+  const day = localDay();
+  const power = refreshPower(state.world, day);
+  const today = !window.__noToday && refreshToday(state.world, day);
+  return power || today;
+}
+
 // One surah in the battle list: its names and its power pips (double power has
 // two extra pips in blue), greyed with a short count while it recharges.
-function surahButton(s, surah, first, last, power) {
+function surahButton(s, surah, first, last, power, today = false) {
   const info = quran.surahs[String(surah)];
   const b = document.createElement("button");
   b.type = "button";
   // a new surah has a gold rim round its name: it has double power
-  b.className = power === "new" ? "surah new" : power === "spent" ? "surah spent" : "surah";
+  b.className = (power === "new" ? "surah new" : power === "spent" ? "surah spent" : "surah") + (today ? " today" : "");
   b.dataset.testid = `surah-${s}`;
   b.dataset.power = power;
   const pips = power === "new" ? '<i></i><i></i><i class="x"></i><i class="x"></i>' : "<i></i><i></i>";
@@ -559,8 +569,8 @@ function surahButton(s, surah, first, last, power) {
   b.querySelector(".sname").textContent = entryLabel(quran, s);
   // a part of al-Baqarah: the surah's name with its ayah numbers
   b.querySelector(".sar").textContent = first ? `${info.name_arabic} ${arabicNumber(first)}${last > first ? `-${arabicNumber(last)}` : ""}` : info.name_arabic;
-  b.querySelector(".ttext").textContent = power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : "";
-  b.setAttribute("aria-label", [entryLabel(quran, s), BATTLE.groups[power], b.querySelector(".ttext").textContent].filter(Boolean).join(", "));
+  b.querySelector(".ttext").textContent = today ? BATTLE.todayLeft(todayLeft(state.world)) : power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : "";
+  b.setAttribute("aria-label", [entryLabel(quran, s), today && BATTLE.today, BATTLE.groups[power], b.querySelector(".ttext").textContent].filter(Boolean).join(", "));
   b.disabled = power === "spent";
   b.onclick = () => pickSurah(s);
   return b;
@@ -570,15 +580,25 @@ function showSurahList() {
   // the surah left part way, so a battle left from the list resumes it
   if (current) lastSurah = current;
   current = null;
-  // a new day puts every surah back at normal power
-  if (refreshPower(state.world, localDay())) persist();
+  // a new day puts every surah back at normal power, and picks the surah of the day
+  if (refreshDay()) persist();
   $("surah-pick").hidden = false;
   $("recite").hidden = true;
   const list = $("surah-list");
   list.innerHTML = "";
   // grouped by power, each group under a small heading, empty groups left out
   // (Bayan, 9 December 23:34): double, normal, half, recharging
-  const entries = shownEntries(state.world).map((e) => ({ ...e, power: powerOf(e.id) }));
+  const all = shownEntries(state.world).map((e) => ({ ...e, power: powerOf(e.id) }));
+  // the surah of the day has its own spot at the top while it has goes left
+  const top = all.find((e) => isToday(state.world, e.id));
+  if (top) {
+    const h = document.createElement("h3");
+    h.className = "today-head";
+    h.textContent = BATTLE.today;
+    list.append(h);
+    list.append(surahButton(top.id, top.surah, top.first, top.last, top.power, true));
+  }
+  const entries = all.filter((e) => e !== top);
   for (const group of POWER_GROUPS) {
     const members = entries.filter((e) => e.power === group);
     if (!members.length) continue;
@@ -669,8 +689,9 @@ function renderManage() {
 
 $("btn-manage-done").onclick = () => {
   $("manage").hidden = true;
-  // a list that now holds only spent surahs opens the oldest again (power.js)
-  refreshPower(state.world, localDay());
+  // a list that now holds only spent surahs opens the oldest again (power.js),
+  // and a surah of the day she has unticked is picked again
+  refreshDay();
   persist();
   if (battle && !current) showSurahList();
 };
@@ -1009,8 +1030,10 @@ function winBattle() {
   persist();
   bus.emit("battle-won");
   sound.effect("cash", 0.8);
-  const doubled = battle.earned.some((e) => e.fresh);
-  $("win-text").textContent = grew ? BATTLE.win(stars, doubled) : BATTLE.winTop(stars, doubled);
+  // three times replaces double for a new surah that is also the surah of the day
+  const doubled = battle.earned.some((e) => e.fresh && !e.daily);
+  const tripled = battle.earned.some((e) => e.daily);
+  $("win-text").textContent = grew ? BATTLE.win(stars, doubled, tripled) : BATTLE.winTop(stars, doubled, tripled);
   setTimeout(() => ($("win").hidden = false), 1200);
 }
 
