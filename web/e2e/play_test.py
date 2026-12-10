@@ -689,13 +689,13 @@ def dec9_8_9_10_11(browser, ok):
     picked = [f[0] for f in page.evaluate("window.__fxLog")[n0:]]
     ok(f"11: picking the shovel plays the shovel sound ({picked})", picked == ["shovel"])
     toasts_before = len(page.evaluate("window.__toasts"))
-    ok("9: the shovel's explanation shows the first time", any(t.startswith("Shovel:") for t, _ in page.evaluate("window.__toasts")))
+    ok("9: the shovel's explanation shows the first time", any(t.startswith("Tap a thing to dig") for t, _ in page.evaluate("window.__toasts")))
     rock = page.evaluate("window.__game.state.world.items.find(i => i.kind.startsWith('rock'))")
     n1 = len(page.evaluate("window.__fxLog"))
     click_cell(page, rock["col"], rock["row"])
     page.wait_for_timeout(1200)
     log = page.evaluate("window.__fxLog")[n1:]
-    shown = [x for x in page.evaluate("window.__toasts")[toasts_before:] if x[0].startswith("You gained")]
+    shown = [x for x in page.evaluate("window.__toasts")[toasts_before:] if x[0].startswith("+")]
     names = [f[0] for f in log]
     gap = log[1][1] - log[0][1] if len(log) >= 2 else None
     same = abs(shown[0][1] - log[1][1]) if shown and len(log) >= 2 else None
@@ -705,7 +705,7 @@ def dec9_8_9_10_11(browser, ok):
     page.keyboard.press("Escape")
     page.click("[data-testid=shovel]")
     page.wait_for_timeout(300)
-    ok("9: picking the shovel a second time shows no explanation", sum(1 for t, _ in page.evaluate("window.__toasts") if t.startswith("Shovel:")) == 1)
+    ok("9: picking the shovel a second time shows no explanation", sum(1 for t, _ in page.evaluate("window.__toasts") if t.startswith("Tap a thing to dig")) == 1)
     page.keyboard.press("Escape")
     # 9: the battle's explanation lines only the first time
     start_battle(page)
@@ -714,7 +714,7 @@ def dec9_8_9_10_11(browser, ok):
     page.click("#btn-other-surah")
     page.click("[data-testid=surah-113]")
     second = page.inner_text("#recite-status")
-    ok(f"9: the battle's explanation shows the first time only ({first!r} then {second!r})", first.startswith("The words are hidden") and second == "")
+    ok(f"9: the battle's explanation shows the first time only ({first!r} then {second!r})", first.startswith("Recite the whole surah") and second == "")
     page.reload()
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(800)
@@ -1444,7 +1444,7 @@ def power_4(browser, ok):
     shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
     status = page.inner_text("#recite-status")
     ok(f"B: light flies for ayahs 1, 3 and 5 only; ayahs 2 and 4 had under half their words right ({shots})", shots == [1, 3, 5])
-    ok(f"B: the line says why ({status})", "Ayahs 2 and 4 had under half their words right without a Hint, so no light." in status)
+    ok(f"B: the line says why ({status})", "Ayahs 2 and 4: not enough words right." in status)
     page.wait_for_timeout(2400)
     ok(f"B: al-Falaq, new, did not win alone: three of five ayahs pushed 60 ({darkness_bar(page)})",
        abs(darkness_bar(page) - 40) < 0.5 and page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
@@ -1822,7 +1822,7 @@ def today_1(browser, ok):
         top = page.evaluate(TOP)
         ok(f"1 {tag}: al-Kawthar, recited often but poorly, is the surah of the day ({top})", top and top["id"] == "108")
         ok(f"1 {tag}: it sits at the top under its own short heading, shown once, with 10 left",
-           top and top["head"] == "Surah of the day" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
+           top and top["head"] == "Surah of the day x3" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
         ok(f"1 {tag}: it has a small glow ({top and top['glow']})", top and top["glow"] not in ("none", ""))
         order = page.evaluate(LIST_ORDER)
         ok(f"1 {tag}: the power groups follow below it ({order[:4]})", order[:3] == ["today-head", "surah-108", "pgroup"] and "surah-108" not in order[3:])
@@ -1856,7 +1856,7 @@ def today_2(browser, ok):
     page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
     page.wait_for_timeout(300)
     text = page.inner_text("#win-text")
-    ok(f"2: the win says 3 times for the surah of the day, 36 stars ({text})", text.startswith("You earned 36 stars (3 times for the surah of the day)"))
+    ok(f"2: the win says x3 for the surah of the day, 36 stars ({text})", text.startswith("You earned 36 stars (x3)"))
     page.screenshot(path=PICS / "today_win_desktop.png")
     page.click("[data-testid=win-close]")
     page.wait_for_timeout(900)
@@ -1895,7 +1895,7 @@ def today_3(browser, ok):
     lv = page.evaluate("window.__game.state.world.power.surahs")
     ok(f"3: the eleventh go gives the usual 6 stars and takes a step of power ({earned[1]}, {lv})",
        earned[1] == {"surah": 108, "fresh": False, "daily": False, "stars": 6} and lv.get("108", {}).get("level") == "half")
-    ok(f"3: the win line still names the 3 times of the tenth go ({page.inner_text('#win-text')})", "(3 times for the surah of the day)" in page.inner_text("#win-text"))
+    ok(f"3: the win line still shows x3 on the tenth go ({page.inner_text('#win-text')})", "(x3)" in page.inner_text("#win-text"))
     ok(f"3: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1918,7 +1918,7 @@ def today_4(browser, ok):
     earned = page.evaluate("window.__game.battle().earned")
     text = page.inner_text("#win-text")
     ok(f"4: a new surah of the day wins alone and gives 3 times its stars, not 6 ({earned}, base {base})", earned[0]["stars"] == 3 * base and earned[0]["daily"])
-    ok(f"4: the win line says 3 times and not double ({text})", "3 times for the surah of the day" in text and "double" not in text)
+    ok(f"4: the win line says x3 and not x2 ({text})", "(x3)" in text and "x2" not in text)
     page.screenshot(path=PICS / "today_win_new.png")
     page.click("[data-testid=win-close]")
     page.wait_for_timeout(900)
@@ -2054,7 +2054,7 @@ def leave_desk(browser, ok, size=None, tag="desktop"):
     ok(f"{tag}: after the win, 5 minutes of play bring no battle: the 7 minutes are back ({page.evaluate('window.__game.state.mode')})",
        page.evaluate("window.__game.state.mode") == "city")
     start_battle(page)
-    ok(f"{tag}: and a new battle has Leave allowed ({page.evaluate(LEAVE_STATE)['leave']})", page.evaluate(LEAVE_STATE)["leave"] == {"disabled": False, "text": "Leave (the lantern stays caught)"})
+    ok(f"{tag}: and a new battle has Leave allowed ({page.evaluate(LEAVE_STATE)['leave']})", page.evaluate(LEAVE_STATE)["leave"] == {"disabled": False, "text": "Leave"})
     ok(f"{tag}: no page errors {errors}", not errors)
     ctx.close()
 
@@ -2119,7 +2119,7 @@ def leave_long(browser, ok):
       return { words: [...document.querySelectorAll('#ayah-words .w')].map(e => e.className), status: document.getElementById('recite-status').textContent,
         recited: g.state.world.recited['78'] || 0, shots: [...new Set(sc.shots.map(x => x.ayah))].sort((a, b) => a - b), mistakes: g.battle() ? g.battle().mistakes : null }; })()""")
     ok(f"long: the whole of an-Naba counts, every word right, no mistakes ({res['status']}, {sum('correct' in w for w in res['words'])}/{total}, mistakes {res['mistakes']})",
-       res["status"] == "Well done! Light hits the darkness." and all("correct" in w for w in res["words"]) and len(res["words"]) == total and res["recited"] == 1)
+       res["status"] == "Well done!" and all("correct" in w for w in res["words"]) and len(res["words"]) == total and res["recited"] == 1)
     ok(f"long: light flew for all 40 ayahs ({len(res['shots'])})", res["shots"] == list(range(1, 41)))
     page.screenshot(path=SHOTS / "long_surah_done.png")
     FAKE.update(step=1, heard_only=False, heard=-1)
@@ -2736,9 +2736,9 @@ def main() -> int:
         rim = page.evaluate("""(() => { const s = n => getComputedStyle(document.querySelector(`[data-testid=surah-${n}]`));
           return { cls: document.querySelector('[data-testid=surah-112]').className, width: s(112).borderTopWidth, colour: s(112).borderTopColor, shadow: s(112).boxShadow,
                    title: document.getElementById('pick-title').textContent }; })()""")
-        ok(f"I: every new surah has a gold rim round its name, and the game says two old surahs or one new one beat the darkness ({rim})",
+        ok(f"I: every new surah has a gold rim round its name, and the title is short ({rim})",
            "new" in rim["cls"] and rim["width"] == "3px" and rim["colour"] == "rgb(255, 207, 74)" and rim["shadow"] != "none"
-           and "One at double power, or two at normal power" in rim["title"])
+           and rim["title"] == "Pick a surah")
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
@@ -2974,7 +2974,7 @@ def main() -> int:
         ok(f"the shovel gives back exactly half the rock's price, a whole number ({stars(page) - before})",
            stars(page) - before == page.evaluate(f"window.__game.items['{rock['kind']}'].price") / 2)
         ok(f"the shovel says only how many stars she gained ({page.inner_text('#toast')})",
-           page.inner_text("#toast") == f"You gained {stars(page) - before} star{'' if stars(page) - before == 1 else 's'}.")
+           page.inner_text("#toast") == f"+{stars(page) - before} star{'' if stars(page) - before == 1 else 's'}")
         ok("the pointer stays a shovel while digging", "shovel" in page.evaluate(cursor))
         page.keyboard.press("Escape")
         ok(f"Esc puts the shovel away and the pointer back ({page.evaluate(cursor)})", "shovel" not in page.evaluate(cursor))

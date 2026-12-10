@@ -38,19 +38,19 @@ export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" }
 
 // shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
-  noStars: "Not enough stars. Win a battle for more.",
-  dark: "Darkness covers that land. Win a battle to free it.",
-  taken: "Something is already there.",
+  noStars: "Not enough stars.",
+  dark: "That land is dark.",
+  taken: "Something is there.",
   nothingToDig: "Nothing to dig up there.",
-  refund: (n) => `You gained ${n} ${n === 1 ? "star" : "stars"}.`,
-  shovelOn: "Shovel: tap a thing to take it away. Tap the shovel again to stop.",
-  moveOn: (name) => `Move the ${name.toLowerCase()}, then tap to put it down. Undo puts it back.`,
+  refund: (n) => `+${n} ${n === 1 ? "star" : "stars"}`,
+  shovelOn: "Tap a thing to dig it up.",
+  moveOn: (name) => `Tap where the ${name.toLowerCase()} goes.`,
   undone: "Undone.",
-  undoTaken: "Cannot undo: something is in the way.",
-  undoStars: "Not enough stars to undo that dig.",
+  undoTaken: "Something is in the way.",
+  undoStars: "Not enough stars.",
   undoGone: "Cannot undo that now.",
   reached: "The darkness reaches out for a lantern!",
-  warning: "The darkness is reaching for a lantern! Quick, finish up.",
+  warning: "Quick! The darkness is coming.",
   captured: "The darkness has grabbed a lantern!",
   noLanterns: "Every lantern is safe at home.",
   // the land grew and the town has a new lantern (Bayan, game doc 10 December)
@@ -58,55 +58,52 @@ export const MSG = {
 };
 
 export const BATTLE = {
-  pick: "Pick a surah. One at double power, or two at normal power, beat the darkness.",
-  pickAgain: "The darkness is weaker. One more surah finishes it!",
+  pick: "Pick a surah",
+  pickAgain: "One more surah!",
   // the battle list in groups by power (Bayan, 9 December 23:34); a recital
   // at 90% or more takes a step of power: double, normal, half, recharging
   groups: { new: "Double power", normal: "Normal power", half: "Half power", spent: "Recharging" },
   tagSpent: (n) => `${n} ${n === 1 ? "surah" : "surahs"} or tomorrow`,
   progress: (n) => `${n} ${n === 1 ? "ayah" : "ayahs"}`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
-  popup: "The words are hidden. Recite the whole surah: they open as you go and get their colours at Stop. Hint opens the next word.",
+  popup: "Recite the whole surah. Hint shows the next word.",
   record: "Recite the surah",
   recordFrom: (n) => `Recite from ayah ${n}`,
   stop: "Stop and check",
-  recording: "Listening... recite the surah, then press Stop and check.",
+  recording: "Listening...",
   listening: "Listening...",
   checking: "Checking...",
-  right: "Well done! Light hits the darkness.",
+  right: "Well done!",
   done: "You finished the surah!",
   weak: (ayahs) => {
     const list = ayahs.length === 1 ? `Ayah ${ayahs[0]}` : `Ayahs ${ayahs.slice(0, -1).join(", ")} and ${ayahs.at(-1)}`;
-    const one = ayahs.length === 1;
-    return `${list} had under half ${one ? "its" : "their"} words right without a Hint, so no light.`;
+    return `${list}: not enough words right.`;
   },
-  rightWithMistakes: (n) =>
-    `Well done, you finished the surah! ${n === 1 ? "One word was" : `${n} words were`} not right, so fewer stars.`,
+  rightWithMistakes: (n) => `Well done! ${n === 1 ? "1 word" : `${n} words`} not right.`,
   goOn: (n, wrong) =>
-    `${wrong ? `${wrong === 1 ? "One word was" : `${wrong} words were`} not right. ` : ""}Keep going from ayah ${n}.`,
-  notHeard: "No words heard. Press the button and recite.",
-  tooShort: "Too short. Recite, then press Stop and check.",
+    `${wrong ? `${wrong === 1 ? "1 word" : `${wrong} words`} not right. ` : ""}Keep going from ayah ${n}.`,
+  notHeard: "No words heard.",
+  tooShort: "Too short.",
   noMic: "No microphone. Let the browser use it.",
-  noChecker: "Could not check. Try again in a moment.",
-  leave: "Leave (the lantern stays caught)",
+  noChecker: "Could not check. Try again.",
+  leave: "Leave",
   // the third battle after leaving part way: no leaving until it is won (Bayan, 10 December)
   leaveLocked: "Win this battle to leave",
-  win: (stars, doubled, tripled) =>
-    `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness pulls back: new land to build on!`,
+  win: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}. New land!`,
   winSoon: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
-  winTop: (stars, doubled, tripled) =>
-    `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness is as far back as it goes.`,
+  winTop: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
   // the surah of the day (Bayan, 10 December): its own spot at the top of the
-  // list, with how many of its 10 goes today are left
+  // list, with how many of its 10 goes today are left, and a small x3 for its
+  // three times the stars (Bayan, 10 December 18:40: "Don't write it all out")
   today: "Surah of the day",
+  todayTimes: "x3",
   todayLeft: (n) => `${n} left`,
 };
 
-// what the win line says about extra stars: double for a new surah, three
-// times for the surah of the day
+// what the win line says about extra stars: x3 for the surah of the day, x2
+// for a new surah (three times replaces double when both)
 function bonus(doubled, tripled) {
-  const parts = [tripled && "3 times for the surah of the day", doubled && "double for a new surah"].filter(Boolean);
-  return parts.length ? ` (${parts.join(", ")})` : "";
+  return tripled ? " (x3)" : doubled ? " (x2)" : "";
 }
 
 // Manage surahs: which surahs the battle list shows (Bayan, 9 December late evening).
@@ -116,7 +113,7 @@ export const MANAGE = {
   intro: "Tick the surahs for battles.",
   groups: { fatihah: "Al-Fatihah", baqarah: "Al-Baqarah", juz30: "Juz 30" },
   all: "All of juz 30",
-  keepOne: "Keep at least one surah ticked.",
+  keepOne: "Keep one ticked.",
   done: "Done",
 };
 

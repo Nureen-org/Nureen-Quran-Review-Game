@@ -639,6 +639,10 @@ function showSurahList() {
     const h = document.createElement("h3");
     h.className = "today-head";
     h.textContent = BATTLE.today;
+    const x3 = document.createElement("span");
+    x3.className = "x3";
+    x3.textContent = BATTLE.todayTimes;
+    h.append(" ", x3);
     list.append(h);
     list.append(surahButton(top.id, top.surah, top.first, top.last, top.power, true));
   }

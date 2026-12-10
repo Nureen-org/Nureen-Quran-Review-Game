@@ -145,6 +145,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 /* the battle list in groups by power, each under a small heading */
 /* the surah of the day: its own spot at the top, with a small glow */
 #surah-list .today-head { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 0.85rem; font-weight: 800; color: var(--today-head); }
+#surah-list .today-head .x3 { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: 0.8rem; }
 .surah.today { border-color: var(--gold); box-shadow: 0 0 10px 3px var(--today-glow); }
 .surah.today .ttext { color: var(--today-head); }
 #surah-list .pgroup { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 0.85rem; font-weight: 800; color: var(--group-head); }
