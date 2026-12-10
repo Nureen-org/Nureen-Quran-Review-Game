@@ -59,17 +59,11 @@ new ResizeObserver(measureBar).observe($("bar"));
 window.addEventListener("resize", measureBar);
 measureBar();
 
-// In a battle the bar keeps only the stars, How to play and Sound at the
-// bottom right; the battle panel fills the rest of the bottom.
+// In a battle the bar is hidden and the battle panel fills the bottom.
 function fitBattlePanel() {
   if (state.mode !== "battle") return;
-  // on a phone the bar moves to the top in a battle and the panel keeps its own sides (style.css)
-  if (window.innerWidth <= 700 || window.innerHeight <= 500) {
-    $("battle-panel").style.right = "";
-    return;
-  }
-  const left = $("bar").getBoundingClientRect().left;
-  $("battle-panel").style.right = `${window.innerWidth - left + 10}px`;
+  // the bar is hidden in a battle (the stars and sound sit at the top left), so the panel keeps its own sides (style.css)
+  $("battle-panel").style.right = "";
 }
 window.addEventListener("resize", fitBattlePanel);
 

@@ -1227,6 +1227,8 @@ def eve9_11(browser, ok):
         ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
            fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
            and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
+        ok(f"11 ({tag}): the battle panel keeps its width with the bar gone ({fight['panel']['w']:.0f} of {fight['w']} px)",
+           fight["panel"]["w"] >= (0.5 if size["width"] > 700 and size["height"] <= 500 else 0.9) * fight["w"])
         page.click("#btn-sound")
         ok(f"11 ({tag}): the sound symbol still turns the sound off ({page.evaluate('window.__game.sound.enabled')})", not page.evaluate("window.__game.sound.enabled"))
         ok(f"11 ({tag}): no page errors {errors}", not errors)
