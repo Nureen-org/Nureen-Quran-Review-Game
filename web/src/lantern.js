@@ -45,10 +45,12 @@ function addFrames(scene) {
 
 // Nureen seen from above, turning to the way she walks (Bayan, game doc 10
 // December: "This is top bottom, use this image and shift the face. Let the
-// ring on top of nureen also turn."). Four poses made from her picture by
-// scripts/make_top_facing.py: facing down shows her face, facing up her back,
-// facing left or right the face on that side pane. The ring on top is a
-// picture of its own that narrows as she turns side on. On in the town by
+// ring on top of nureen also turn."). Poses made from her picture by
+// scripts/make_top_facing.py: facing down shows her face, facing up her back.
+// Bayan, 10 December mail: "No just remove the sideway face, just front and
+// back for now." So walking left or right shows the front (down) pose; the
+// left and right pictures stay in the repo, unused. The ring on top is a
+// picture of its own. On in the town by
 // default; ?facing=off shows the old front picture there instead. The battle
 // keeps the front picture, and a lantern the darkness holds shows it too, so
 // her scared face sits where it was drawn.
@@ -56,12 +58,9 @@ export const FACING = (() => {
   const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("facing") : null;
   return v === "off" ? null : "top";
 })();
-const POSES = ["down", "up", "left", "right"];
+const POSES = ["down", "up"];
 // Each pose sits 4 pixels into a 512 square, the ring into a 128 square (sizes printed by the script).
 const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6] };
-// how wide the ring looks side on, as a share of its width face on, and how long it takes to turn
-const RING_SIDE = 0.28;
-const RING_TURN_MS = 240;
 
 export function preloadLantern(scene) {
   if (FACING !== null) {
@@ -187,8 +186,8 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
     fear.setVisible(on);
   };
   // Seen from above she turns to the way she walks: the body swaps for that
-  // pose (face and eyes drawn in it, so they do not blink then) and the ring
-  // turns, narrowing side on and widening again face on or from behind.
+  // pose (face and eyes drawn in it, so they do not blink then). Walking left
+  // or right she shows her front.
   const front = () => {
     body.setTexture("lantern_body", "body").setScale(BODY.w / FRAMES.lantern_body[0]);
     for (const e of c.eyes) e.setVisible(true);
@@ -196,17 +195,12 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   };
   c.facing = null;
   c.face = (pose) => {
+    if (pose !== "up") pose = "down";
     if (!top || c.scared || pose === c.facing) return;
-    const side = pose === "left" || pose === "right";
-    const wasSide = c.facing === "left" || c.facing === "right";
     c.facing = pose;
     body.setTexture(`top_${pose}`, "body").setScale(k);
     for (const e of c.eyes) e.setVisible(false);
-    ring.setVisible(true);
-    if (side !== wasSide || ring.scaleX === 0) {
-      scene.tweens.killTweensOf(ring);
-      scene.tweens.add({ targets: ring, scaleX: k * (side ? RING_SIDE : 1), duration: RING_TURN_MS, ease: "Sine.easeInOut" });
-    }
+    ring.setVisible(true).setScale(k);
   };
   if (top) c.face("down");
   c.once("destroy", () => {
