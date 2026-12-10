@@ -2309,7 +2309,77 @@ def doc10_7(browser, ok):
     ctx.close()
 
 
-DOC10 = {"2": doc10_2, "3": doc10_3, "5": doc10_5, "7": doc10_7}
+SPEECH_SPY = """(() => { window.__said = []; window.__cancels = 0;
+  const fake = { speak: (u) => window.__said.push({ text: u.text, lang: u.lang }), cancel: () => { window.__cancels++; }, getVoices: () => [], speaking: false };
+  Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
+  window.SpeechSynthesisUtterance = window.SpeechSynthesisUtterance || function (t) { this.text = t; }; })()"""
+
+
+def doc10_8(browser, ok):
+    # 8: read aloud for children who cannot read: tapping a text reads it out with the browser's voice, never the Quran, not with the sound off
+    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 1280, "height": 800}, False)):
+        tag = "phone" if phone else "desktop"
+        ctx = browser.new_context(viewport=size, has_touch=phone, is_mobile=phone, device_scale_factor=2)
+        ctx.add_init_script("window.__noToday = true")
+        ctx.add_init_script(SPEECH_SPY)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(CHECKER_ROUTE, fake_check)
+        page.goto(URL)
+        page.wait_for_load_state("networkidle")
+        page.evaluate("localStorage.clear()")
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1200)
+        tap = page.tap if phone else page.click
+        title, text = page.inner_text("#tut-title"), page.inner_text("#tut-text")
+        mark = page.evaluate("getComputedStyle(document.getElementById('tut-text'), '::after').display")
+        tap("#tut-text")
+        said = page.evaluate("window.__said")
+        ok(f"8 ({tag}): tapping the introduction reads its title and text aloud in English ({said})",
+           len(said) == 1 and said[0]["text"] == (title if title[-1] in ".!?" else title + ".") + " " + text and said[0]["lang"].startswith("en"))
+        ok(f"8 ({tag}): a small speaker mark shows the text can be tapped ({mark})", mark != "none")
+        before = page.evaluate("window.__cancels")
+        tap("[data-testid=tutorial-next]")
+        ok(f"8 ({tag}): turning the page stops the reading", page.evaluate("window.__cancels") > before)
+        for _ in range(4):
+            tap("[data-testid=tutorial-next]")
+        page.evaluate("window.__game.city().calm = true")
+        # a first-time tip can be tapped and heard
+        tap("[data-testid=shovel]")
+        page.wait_for_timeout(200)
+        tip = page.inner_text("#toast")
+        tap("#toast")
+        ok(f"8 ({tag}): a tip line can be tapped and heard ({page.evaluate('window.__said')[-1]})", page.evaluate("window.__said")[-1]["text"] == tip.strip())
+        tap("[data-testid=shovel]")
+        # sound off: nothing is read
+        n = len(page.evaluate("window.__said"))
+        tap("#btn-sound")
+        tap("[data-testid=help-tile]" if phone else "[data-testid=help]")
+        tap("#tut-text")
+        ok(f"8 ({tag}): with the sound off nothing is read", len(page.evaluate("window.__said")) == n)
+        for _ in range(5):
+            tap("[data-testid=tutorial-next]")
+        tap("#btn-sound")
+        start_battle(page)
+        tap("#pick-title")
+        ok(f"8 ({tag}): the battle's instruction can be heard ({page.evaluate('window.__said')[-1]})", page.evaluate("window.__said")[-1]["text"] == page.inner_text("#pick-title").strip())
+        page.click("[data-testid=surah-112]")
+        page.wait_for_timeout(500)
+        page.screenshot(path=SHOTS / f"doc10_8_battle_{tag}.png")
+        quran = page.evaluate("document.querySelectorAll('#ayah-words.read-aloud, #ayah-words .read-aloud').length")
+        recite_surah(page, 1000, "Well done")
+        tap("#recite-status")
+        said = page.evaluate("window.__said")
+        arabic = [x["text"] for x in said if any("\u0600" <= ch <= "\u06ff" for ch in x["text"])]
+        ok(f"8 ({tag}): the verdict after reciting can be heard ({said[-1]})", said[-1]["text"].startswith("Well done"))
+        ok(f"8 ({tag}): the Quran words are never read by the voice ({quran} marks on them, {arabic} Arabic said)", quran == 0 and not arabic)
+        ok(f"8 ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
+DOC10 = {"2": doc10_2, "3": doc10_3, "5": doc10_5, "7": doc10_7, "8": doc10_8}
 
 
 def doc10_run(browser, ok):

@@ -19,6 +19,7 @@ import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChos
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
 import { bornLanterns } from "./logic/lanterns.js";
+import { speakable, pickVoice } from "./logic/speech.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
@@ -77,6 +78,45 @@ function toast(text) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 bus.on("toast", toast);
+
+// ---------- read aloud ----------
+// Bayan, game doc 10 December: for children who cannot read yet, tapping a
+// text reads it out with the browser's voice, the introduction most of all.
+// A small speaker mark shows which texts can be tapped. Only the game's own
+// English words are read, never the Quran (logic/speech.js takes out any
+// Arabic), and nothing is read with the sound off.
+function readAloud(text) {
+  const synth = window.speechSynthesis;
+  const say = speakable(text);
+  if (!synth || !sound.enabled || !say) return false;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(say);
+  const voice = pickVoice(synth.getVoices());
+  if (voice) u.voice = voice;
+  u.lang = voice?.lang ?? "en-GB";
+  u.rate = 0.95;
+  synth.speak(u);
+  return true;
+}
+function stopReading() {
+  window.speechSynthesis?.cancel();
+}
+const tutorialWords = () => {
+  const title = $("tut-title").textContent.trim();
+  return `${title}${/[.!?]$/.test(title) ? "" : "."} ${$("tut-text").textContent}`;
+};
+for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["toast"]]) {
+  const el = $(id);
+  el.classList.add("read-aloud");
+  el.addEventListener("click", () => {
+    sound.unlock();
+    if (readAloud(words ? words() : el.textContent) && id === "toast") {
+      // a tip being read stays up while it is read
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 6000);
+    }
+  });
+}
 // a new lantern is born when the land grows: a happy chime and a few words
 bus.on("lanterns-born", (n) => {
   toast(MSG.newLantern(n));
@@ -347,6 +387,7 @@ $("btn-help").onclick = () => openTutorial();
 $("btn-sound").onclick = () => {
   sound.unlock();
   sound.setEnabled(!sound.enabled);
+  if (!sound.enabled) stopReading();
   showSoundButton();
 };
 function showSoundButton() {
@@ -385,7 +426,10 @@ document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 function away() {
   return document.visibilityState === "hidden" || !document.hasFocus();
 }
-document.addEventListener("visibilitychange", () => sound.suspend(away()));
+document.addEventListener("visibilitychange", () => {
+  sound.suspend(away());
+  if (document.visibilityState === "hidden") stopReading();
+});
 window.addEventListener("pagehide", () => sound.suspend(true));
 window.addEventListener("pageshow", () => sound.suspend(away()));
 window.addEventListener("blur", () => sound.suspend(true));
@@ -1171,6 +1215,7 @@ function openTutorial() {
   $("tutorial").hidden = false;
 }
 function showPage() {
+  stopReading();
   const p = TUTORIAL[page];
   $("tut-img").src = p.img;
   $("tut-title").textContent = p.title;
@@ -1187,6 +1232,7 @@ $("tut-next").onclick = () => {
     return;
   }
   $("tutorial").hidden = true;
+  stopReading();
   if (!state.world.tutorialDone) {
     state.world.tutorialDone = true;
     persist();

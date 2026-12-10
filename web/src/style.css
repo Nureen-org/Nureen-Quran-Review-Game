@@ -254,3 +254,12 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 /* a message in a battle shows below that box */
 body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .help-tile .q { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--sand); font-size: 1.5rem; font-weight: 800; }
+
+/* Texts that read themselves out when tapped (game doc, 10 December): a small speaker after them */
+.read-aloud { cursor: pointer; }
+.read-aloud::after { content: ""; display: inline-block; width: 0.95em; height: 0.95em; margin-left: 0.35em; vertical-align: -0.12em; opacity: 0.6; background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z' fill='black'/%3E%3Cpath d='M16.5 8.5a5 5 0 0 1 0 7'/%3E%3Cpath d='M19 6a8.5 8.5 0 0 1 0 12'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z' fill='black'/%3E%3Cpath d='M16.5 8.5a5 5 0 0 1 0 7'/%3E%3Cpath d='M19 6a8.5 8.5 0 0 1 0 12'/%3E%3C/svg%3E") center / contain no-repeat; }
+.read-aloud:empty::after, #tut-title::after { display: none; }
+/* a tip can be tapped to hear it */
+#toast.show { pointer-events: auto; }
