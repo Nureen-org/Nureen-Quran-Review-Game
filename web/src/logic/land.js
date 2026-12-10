@@ -12,6 +12,14 @@
 // cell open in any of them stays open (isOpen), so growing never closes a cell.
 // lanterns.js gives one new lantern for each LANTERN_EVERY_SHARE of the whole
 // map opened beyond the start.
+//
+// Bayan, 10 December 22:53: two more worlds round the desert, the mushroom
+// world and the shipwreck, each 2 to 3 times the desert's size, that open as
+// the land keeps growing past the desert's edge. The desert above stays
+// exactly as it was. Once its land is full, land.outer (absent until then)
+// keeps the rectangles of the land beyond it, the first being the full desert,
+// each one cell bigger on one side, up to OUTER_FULL; cells may be negative.
+// worlds.js says which world a cell belongs to.
 
 export const COLS = 40;
 export const ROWS = 28;
@@ -27,6 +35,14 @@ export const FULL_RECT = { c0: BORDER, r0: BORDER, c1: COLS - BORDER, r1: ROWS -
 export const START_RECT = { c0: 12, r0: 8, c1: 28, r1: 20 };
 export const FULL_AREA = (FULL_RECT.c1 - FULL_RECT.c0) * (FULL_RECT.r1 - FULL_RECT.r0);
 export const START_AREA = (START_RECT.c1 - START_RECT.c0) * (START_RECT.r1 - START_RECT.r0);
+
+// How far the new worlds reach past the desert's map on each side, in cells,
+// the whole map with them, and the land they can open (the darkness keeps a
+// BORDER round it too).
+export const ARM = 22;
+export const MAP = { c0: -ARM, r0: -ARM, c1: COLS + ARM, r1: ROWS + ARM };
+export const OUTER_FULL = { c0: MAP.c0 + BORDER, r0: MAP.r0 + BORDER, c1: MAP.c1 - BORDER, r1: MAP.r1 - BORDER };
+const MAP_W = MAP.c1 - MAP.c0, MAP_H = MAP.r1 - MAP.r0;
 
 const asArray = (r) => [r.c0, r.r0, r.c1, r.r1];
 const asRect = ([c0, r0, c1, r1]) => ({ c0, r0, c1, r1 });
@@ -52,17 +68,28 @@ export function landFromLevel(level) {
   return { rects: [asArray(legacyRect(Math.max(0, Math.min(5, level | 0))))] };
 }
 
-/** A sound land record: rectangles of whole cells inside the border, each holding the one before. */
-export function validLand(land) {
-  if (!land || !Array.isArray(land.rects) || !land.rects.length) return false;
+function validRects(list, bound) {
+  if (!Array.isArray(list) || !list.length) return false;
   let before = null;
-  for (const a of land.rects) {
+  for (const a of list) {
     if (!Array.isArray(a) || a.length !== 4 || !a.every(Number.isInteger)) return false;
     const r = asRect(a);
-    if (r.c1 <= r.c0 || r.r1 <= r.r0 || !holds(FULL_RECT, r) || (before && !holds(r, before))) return false;
+    if (r.c1 <= r.c0 || r.r1 <= r.r0 || !holds(bound, r) || (before && !holds(r, before))) return false;
     before = r;
   }
   return true;
+}
+
+/**
+ * A sound land record: rectangles of whole cells inside the border, each
+ * holding the one before; and if there is land beyond the desert, a full
+ * desert and outer rectangles that start at the full desert and grow the same way.
+ */
+export function validLand(land) {
+  if (!land || !validRects(land.rects, FULL_RECT)) return false;
+  if (land.outer === undefined) return true;
+  const first = land.outer[0];
+  return isFull(land) && validRects(land.outer, OUTER_FULL) && first.join(",") === asArray(FULL_RECT).join(",");
 }
 
 // a number is an old level (kept for tests and old callers)
@@ -88,9 +115,20 @@ function canGrow(r, side) {
   return side === "north" ? r.r0 > FULL_RECT.r0 : side === "east" ? r.c1 < FULL_RECT.c1 : side === "south" ? r.r1 < FULL_RECT.r1 : r.c0 > FULL_RECT.c0;
 }
 
+/** The rectangle all the open land sits in: the desert's, or once the land has grown past it, the outer one. */
+export function boundRect(land) {
+  land = toLand(land);
+  return land.outer ? asRect(land.outer.at(-1)) : openRect(land);
+}
+
+/** Whether any land is open beyond the desert. */
+export function hasOuter(land) {
+  return Boolean(land && land.outer && land.outer.length > 1);
+}
+
 /** The side of the land a point (in cells) is nearest to: the edge a lantern there is taken across. */
 export function sideOf(land, x, y) {
-  const r = openRect(land);
+  const r = boundRect(land);
   const d = { north: y - r.r0, east: r.c1 - x, south: r.r1 - y, west: x - r.c0 };
   return SIDES.reduce((a, b) => (d[b] < d[a] ? b : a));
 }
@@ -118,6 +156,43 @@ export function growLand(land, side) {
   if (s === "west") r.c0 = Math.max(FULL_RECT.c0, r.c0 - n);
   land.rects.push(asArray(r));
   return s;
+}
+
+/** Whether the land beyond the desert has reached the border of the whole map. */
+export function outerFull(land) {
+  if (!land.outer) return false;
+  const r = asRect(land.outer.at(-1));
+  return r.c0 === OUTER_FULL.c0 && r.r0 === OUTER_FULL.r0 && r.c1 === OUTER_FULL.c1 && r.r1 === OUTER_FULL.r1;
+}
+
+/**
+ * A battle won once the desert is full: the land beyond it grows
+ * GROW_CELLS_PER_WIN cells along a side, by the desert's own rule (the side
+ * the lantern was taken from, else the next one round that is not at the
+ * border). Returns the side it grew on, or null when the whole map is open
+ * or the desert is not full yet (growLand is for that).
+ */
+export function growOuter(land, side) {
+  if (!isFull(land)) return null;
+  if (!land.outer) land.outer = [asArray(FULL_RECT)];
+  const r = asRect(land.outer.at(-1));
+  const can = (s) => (s === "north" ? r.r0 > OUTER_FULL.r0 : s === "east" ? r.c1 < OUTER_FULL.c1 : s === "south" ? r.r1 < OUTER_FULL.r1 : r.c0 > OUTER_FULL.c0);
+  const start = Math.max(0, SIDES.indexOf(side));
+  let s = null;
+  for (let k = 0; k < 4 && !s; k++) if (can(SIDES[(start + k) % 4])) s = SIDES[(start + k) % 4];
+  if (!s) return null;
+  const n = GROW_CELLS_PER_WIN;
+  if (s === "north") r.r0 = Math.max(OUTER_FULL.r0, r.r0 - n);
+  if (s === "east") r.c1 = Math.min(OUTER_FULL.c1, r.c1 + n);
+  if (s === "south") r.r1 = Math.min(OUTER_FULL.r1, r.r1 + n);
+  if (s === "west") r.c0 = Math.max(OUTER_FULL.c0, r.c0 - n);
+  land.outer.push(asArray(r));
+  return s;
+}
+
+/** A battle won: the desert grows while it can, then the land beyond it. Returns the side, or null when the whole map is open. */
+export function growAny(land, side) {
+  return isFull(land) ? growOuter(land, side) : growLand(land, side);
 }
 
 // A fixed number from 0 to 1 for each whole number pair.
@@ -179,14 +254,18 @@ export function openInRect(r, col, row) {
 }
 
 // The open cells of a land, made when first asked for and again when it grows.
+// A desert alone has a table of COLS x ROWS; land beyond it one over the whole MAP.
 const tables = new WeakMap();
-let lastLand = null, lastN = 0, lastTable = null;
+const outerTables = new WeakMap();
+let lastLand = null, lastN = 0, lastO = 0, lastTable = null;
 function table(land) {
   // the same land as last time, not grown since: the quick way (isOpen is asked very often)
-  if (land === lastLand && land.rects.length === lastN) return lastTable;
-  const t = tableOf(land);
+  const o = land.outer ? land.outer.length : 0;
+  if (land === lastLand && land.rects.length === lastN && o === lastO) return lastTable;
+  const t = o ? outerTableOf(land) : tableOf(land);
   lastLand = land;
   lastN = land.rects.length;
+  lastO = o;
   lastTable = t;
   return t;
 }
@@ -208,17 +287,37 @@ function tableOf(land) {
   tables.set(land, { n: land.rects.length, t });
   return t;
 }
+// the desert's own cells and the outer ones, in one table over the whole map
+function outerTableOf(land) {
+  const key = `${land.rects.length},${land.outer.length}`;
+  const got = outerTables.get(land);
+  if (got && got.key === key) return got.t;
+  const t = new Uint8Array(MAP_W * MAP_H);
+  const desert = tableOf(land);
+  for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) if (desert[row * COLS + col]) t[(row - MAP.r0) * MAP_W + col - MAP.c0] = 1;
+  for (const a of land.outer) {
+    const r = asRect(a);
+    for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (openInRect(r, col, row)) t[(row - MAP.r0) * MAP_W + col - MAP.c0] = 1;
+  }
+  outerTables.set(land, { key, t });
+  return t;
+}
 
 /** Can this cell be built on? Open in the land's outline now or in any outline it had before. */
 export function isOpen(land, col, row) {
+  if (typeof land === "number") land = toLand(land);
+  if (land.outer) {
+    if (!(col >= MAP.c0 && row >= MAP.r0 && col < MAP.c1 && row < MAP.r1) || (col | 0) !== col || (row | 0) !== row) return false;
+    return table(land)[(row - MAP.r0) * MAP_W + col - MAP.c0] === 1;
+  }
   if (!(col >= 0 && row >= 0 && col < COLS && row < ROWS) || (col | 0) !== col || (row | 0) !== row) return false;
-  return table(typeof land === "number" ? toLand(land) : land)[row * COLS + col] === 1;
+  return table(land)[row * COLS + col] === 1;
 }
 
 /** Every open cell, as [col, row] pairs. */
 export function openCells(land) {
   land = toLand(land);
-  const r = openRect(land);
+  const r = boundRect(land);
   const out = [];
   for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(land, col, row)) out.push([col, row]);
   return out;

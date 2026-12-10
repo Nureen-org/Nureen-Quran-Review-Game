@@ -2,9 +2,10 @@
 // loose clumps, now and then a pond with palms round it, with open sand between
 // them, never in a grid.
 
-import { ITEMS } from "./catalogue.js";
-import { isOpen, openRect } from "./land.js";
+import { ITEMS, worldOf } from "./catalogue.js";
+import { isOpen, boundRect } from "./land.js";
 import { cellsOf, itemAt } from "./grid.js";
+import { worldAt } from "./worlds.js";
 
 // Small seeded random so the same land always gets the same scatter.
 export function rng(seed) {
@@ -30,9 +31,32 @@ const CLUMPS = [
 ];
 // The two pond clumps: the first clump on each new strip of land is a pond.
 const PONDS = CLUMPS.filter((k) => k[0] === "water2");
+// The new worlds' own nature, the same way (Bayan, 10 December: each world has its own items).
+const WORLD_CLUMPS = {
+  mushroom: [
+    ["m_rock2", "m_rock6", "m_rock4", "m_rock6"],
+    ["m_mush1", "m_mush2", "m_mush3", "m_glow3"],
+    ["m_giant2", "m_mush1", "m_mush3", "m_bush5"],
+    ["m_giant4", "m_glow1", "m_mush2"],
+    ["m_bush3", "m_bush5", "m_mush3"],
+    ["m_giant3", "m_bush5", "m_glow3", "m_rock6"],
+    ["m_giant1", "m_mush1", "m_glow1", "m_bush5"],
+    ["m_rock1", "m_rock2", "m_rock6"],
+  ],
+  shipwreck: [
+    ["s_rock1", "s_rock3", "s_rock5", "s_rock4"],
+    ["s_tree1", "s_bush2", "s_bush3"],
+    ["s_tree2", "s_tree3", "s_rock5"],
+    ["s_tree3", "s_bush1", "s_rock2"],
+    ["s_bush1", "s_bush3", "s_rock4"],
+    ["s_wreck", "s_planks", "s_rock5"],
+    ["s_bush2", "s_rock2", "s_rock5"],
+  ],
+};
 
 function fits(world, level, kind, col, row, isNewCell) {
-  return cellsOf(kind, col, row).every(([c, r]) => isOpen(level, c, r) && isNewCell(c, r) && !itemAt(world, c, r));
+  const home = worldOf(kind);
+  return cellsOf(kind, col, row).every(([c, r]) => isOpen(level, c, r) && isNewCell(c, r) && !itemAt(world, c, r) && worldAt(c, r) === home);
 }
 
 /** Clear of other standing items by a cell all round, so clumps keep sand between them. */
@@ -53,7 +77,7 @@ export function scatterNewLand(world, before, after, seed = 11) {
   const rand = rng(seed * 7919 + (typeof after === "number" ? after : after.rects.length) * 104729);
   const isNewCell = (c, r) => !isOpen(before, c, r);
   const fresh = [];
-  const r = openRect(after);
+  const r = boundRect(after);
   for (let row = r.r0; row < r.r1; row++) for (let col = r.c0; col < r.c1; col++) if (isOpen(after, col, row) && isNewCell(col, row)) fresh.push([col, row]);
   const added = [];
   const clumps = Math.round(fresh.length / 18);
@@ -61,7 +85,10 @@ export function scatterNewLand(world, before, after, seed = 11) {
     const [cc, cr] = fresh[Math.floor(rand() * fresh.length)];
     const pick = Math.floor(rand() * CLUMPS.length);
     // a pond only on a broad piece of new land; a thin strip gets small things
-    const kinds = k === 0 && fresh.length >= 60 ? PONDS[pick % PONDS.length] : CLUMPS[pick];
+    let kinds = k === 0 && fresh.length >= 60 ? PONDS[pick % PONDS.length] : CLUMPS[pick];
+    // in a new world, that world's own nature
+    const own = WORLD_CLUMPS[worldAt(cc, cr)];
+    if (own) kinds = own[pick % own.length];
     kinds.forEach((kind, i) => {
       // the centre first, then the others a cell or two away in any direction
       for (let tries = 0; tries < 24; tries++) {

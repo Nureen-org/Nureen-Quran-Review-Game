@@ -59,7 +59,64 @@ export const ITEMS = {
   jar1: { tab: "props", name: "Pot", price: 6, w: 1, h: 1, sprite: "jar1", base: [0.21, 0.77] },
   campfire: { tab: "props", name: "Campfire", price: 10, w: 2, h: 2, sprite: "campfire", base: [0.29, 0.82] },
   well: { tab: "props", name: "Well", price: 26, w: 2, h: 2, sprite: "well", base: [0.23, 0.78] },
+
+  // The mushroom world and the shipwreck (Bayan, 10 December 22:53: "Each
+  // world has exclusive build items"). world says where an item may stand: on
+  // that world's ground only (grid.js); an item with no world is the desert's.
+  // Prices in the desert's range, buildings dearest. Every building has a door
+  // a lantern can go in by; the towers have none, so they are props.
+  m_house_small: { world: "mushroom", tab: "buildings", name: "Small mushroom house", price: 50, w: 3, h: 3, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
+  m_house: { world: "mushroom", tab: "buildings", name: "Mushroom house", price: 80, w: 4, h: 4, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
+  m_house_big: { world: "mushroom", tab: "buildings", name: "Big mushroom house", price: 100, w: 5, h: 4, sprite: "mushroom/house1", door: 0.497, doorStyle: "arch", doorBox: [0.43, 0.79, 0.565, 0.95], base: [0.17, 0.84] },
+  m_rock6: { world: "mushroom", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "mushroom/rock6", scale: 0.8, base: [0.2, 0.85] },
+  m_rock4: { world: "mushroom", tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "mushroom/rock4", base: [0.12, 0.9] },
+  m_rock2: { world: "mushroom", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "mushroom/rock2", base: [0.12, 0.88] },
+  m_mush3: { world: "mushroom", tab: "nature", name: "Tiny mushroom", price: 4, w: 1, h: 1, sprite: "mushroom/mush3", scale: 0.8, base: [0.3, 0.6] },
+  m_mush2: { world: "mushroom", tab: "nature", name: "Small mushroom", price: 4, w: 1, h: 1, sprite: "mushroom/mush2", base: [0.3, 0.7] },
+  m_bush5: { world: "mushroom", tab: "nature", name: "Small bush", price: 4, w: 1, h: 1, sprite: "mushroom/bush5", base: [0.1, 0.9] },
+  m_mush1: { world: "mushroom", tab: "nature", name: "Mushroom", price: 6, w: 1, h: 1, sprite: "mushroom/mush1", base: [0.25, 0.75] },
+  m_glow3: { world: "mushroom", tab: "nature", name: "Little glow mushroom", price: 8, w: 1, h: 1, sprite: "mushroom/glow3", scale: 1.3, base: [0.4, 0.6] },
+  m_glow1: { world: "mushroom", tab: "nature", name: "Glow mushroom", price: 8, w: 1, h: 1, sprite: "mushroom/glow1", scale: 1.5, base: [0.36, 0.64] },
+  m_bush3: { world: "mushroom", tab: "nature", name: "Round bush", price: 8, w: 2, h: 2, sprite: "mushroom/bush3", base: [0.1, 0.9] },
+  m_bush1: { world: "mushroom", tab: "nature", name: "Big bush", price: 10, w: 3, h: 2, sprite: "mushroom/bush1", base: [0.05, 0.95] },
+  m_giant4: { world: "mushroom", tab: "nature", name: "Bent mushroom", price: 12, w: 2, h: 2, sprite: "mushroom/giant4", base: [0.2, 0.62] },
+  m_giant2: { world: "mushroom", tab: "nature", name: "Mushroom pair", price: 12, w: 2, h: 2, sprite: "mushroom/giant2", base: [0.15, 0.85] },
+  m_giant3: { world: "mushroom", tab: "nature", name: "Mushroom twins", price: 12, w: 2, h: 2, sprite: "mushroom/giant3", base: [0.12, 0.85] },
+  m_rock1: { world: "mushroom", tab: "nature", name: "Big rock", price: 16, w: 3, h: 2, sprite: "mushroom/rock1", base: [0.08, 0.95] },
+  m_giant1: { world: "mushroom", tab: "nature", name: "Giant mushroom", price: 18, w: 3, h: 3, sprite: "mushroom/giant1", base: [0.25, 0.75] },
+  m_fence: { world: "mushroom", tab: "props", name: "Fence", price: 4, w: 2, h: 1, sprite: "mushroom/fence", base: [0.02, 0.98] },
+  m_lamp: { world: "mushroom", tab: "props", name: "Flower lamp", price: 10, w: 2, h: 2, sprite: "mushroom/lamp", base: [0.35, 0.62] },
+  m_chest: { world: "mushroom", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 2, sprite: "mushroom/chest", base: [0.08, 0.92] },
+  m_tower_short: { world: "mushroom", tab: "props", name: "Lookout", price: 20, w: 2, h: 3, sprite: "mushroom/tower_short", base: [0.1, 0.9] },
+  m_tower_tall: { world: "mushroom", tab: "props", name: "Tall lookout", price: 26, w: 2, h: 3, sprite: "mushroom/tower_tall", base: [0.1, 0.9] },
+
+  s_hut: { world: "shipwreck", tab: "buildings", name: "Hut", price: 30, w: 2, h: 3, sprite: "ship/cabin1", door: 0.51, doorBox: [0.38, 0.7, 0.64, 0.92], base: [0.22, 0.83] },
+  s_cabin: { world: "shipwreck", tab: "buildings", name: "Cabin", price: 50, w: 3, h: 3, sprite: "ship/cabin2", door: 0.5, doorBox: [0.35, 0.65, 0.65, 0.92], base: [0.18, 0.83] },
+  s_lighthouse: { world: "shipwreck", tab: "buildings", name: "Lighthouse", price: 60, w: 3, h: 4, sprite: "ship/lighthouse", door: 0.51, doorStyle: "arch", doorBox: [0.45, 0.87, 0.57, 0.95], base: [0.16, 0.84] },
+  s_house_tall: { world: "shipwreck", tab: "buildings", name: "Tall boat house", price: 80, w: 4, h: 5, sprite: "ship/house3", door: 0.51, doorBox: [0.42, 0.82, 0.6, 0.95], base: [0.24, 0.8] },
+  s_house: { world: "shipwreck", tab: "buildings", name: "Boat house", price: 100, w: 5, h: 4, sprite: "ship/house2", door: 0.63, doorBox: [0.6, 0.73, 0.66, 0.89], base: [0.2, 0.96] },
+  s_rock5: { world: "shipwreck", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "ship/rock5", base: [0.15, 0.85] },
+  s_rock4: { world: "shipwreck", tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "ship/rock4", base: [0.12, 0.88] },
+  s_rock3: { world: "shipwreck", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "ship/rock3", base: [0.12, 0.88] },
+  s_rock2: { world: "shipwreck", tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "ship/rock2", base: [0.1, 0.92] },
+  s_bush3: { world: "shipwreck", tab: "nature", name: "Small bush", price: 4, w: 1, h: 1, sprite: "ship/bush3", base: [0.1, 0.9] },
+  s_rock1: { world: "shipwreck", tab: "nature", name: "Big rock", price: 6, w: 1, h: 1, sprite: "ship/rock1", scale: 1.2, base: [0.12, 0.85] },
+  s_bush2: { world: "shipwreck", tab: "nature", name: "Bush", price: 6, w: 1, h: 1, sprite: "ship/bush2", scale: 1.2, base: [0.1, 0.9] },
+  s_bush1: { world: "shipwreck", tab: "nature", name: "Bushes", price: 8, w: 2, h: 2, sprite: "ship/bush1", base: [0.08, 0.92] },
+  s_tree1: { world: "shipwreck", tab: "nature", name: "Tree", price: 12, w: 2, h: 2, sprite: "ship/tree1", base: [0.35, 0.62] },
+  s_tree2: { world: "shipwreck", tab: "nature", name: "Leaning tree", price: 12, w: 2, h: 2, sprite: "ship/tree2", base: [0.38, 0.62] },
+  s_tree3: { world: "shipwreck", tab: "nature", name: "Wide tree", price: 12, w: 2, h: 2, sprite: "ship/tree3", base: [0.3, 0.55] },
+  s_wreck: { world: "shipwreck", tab: "nature", name: "Old boat", price: 26, w: 4, h: 2, sprite: "ship/wreck", base: [0.12, 0.95] },
+  s_planks: { world: "shipwreck", tab: "props", name: "Old planks", price: 6, w: 2, h: 1, sprite: "ship/planks", base: [0.05, 0.95] },
+  s_bow: { world: "shipwreck", tab: "props", name: "Boat bow", price: 10, w: 2, h: 2, sprite: "ship/bow", base: [0.15, 0.75] },
+  s_chest: { world: "shipwreck", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "ship/chest", base: [0.05, 0.95] },
+  s_tower: { world: "shipwreck", tab: "props", name: "Lookout", price: 26, w: 2, h: 3, sprite: "ship/tower", base: [0.15, 0.85] },
 };
+
+/** The world an item belongs to: its own, or the desert. */
+export function worldOf(kind) {
+  return ITEMS[kind]?.world ?? "desert";
+}
 
 /**
  * How many rows of an item, counted from its bottom edge, stand on the ground
@@ -122,9 +179,10 @@ export function baseBox(def) {
   return [left, def.h - depth, width, depth];
 }
 
-export function itemsInTab(tab) {
+/** The items of one tab of one world's shop (the desert's when no world is given). */
+export function itemsInTab(tab, world = "desert") {
   return Object.entries(ITEMS)
-    .filter(([, it]) => it.tab === tab && !it.hidden)
+    .filter(([, it]) => it.tab === tab && !it.hidden && (it.world ?? "desert") === world)
     .map(([kind, it]) => ({ kind, ...it }));
 }
 

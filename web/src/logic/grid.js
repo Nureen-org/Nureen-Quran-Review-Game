@@ -1,7 +1,8 @@
 // Placing and removing items on the grid. Pure functions over the world object.
 
-import { ITEMS, refund, baseRows } from "./catalogue.js";
+import { ITEMS, refund, baseRows, worldOf } from "./catalogue.js";
 import { isOpen } from "./land.js";
+import { worldAt } from "./worlds.js";
 
 export function cellsOf(kind, col, row) {
   const { w, h } = ITEMS[kind];
@@ -48,14 +49,18 @@ export function itemAt(world, col, row, { flat, ignore } = {}) {
 }
 
 /**
- * Why an item of this kind does not fit here ("dark" or "taken"), or null.
- * Its whole footprint must be open land, and its base clear of every other
- * base; a path only of other paths. `ignore` is an item id to leave out.
+ * Why an item of this kind does not fit here ("dark", "world" or "taken"), or null.
+ * Its whole footprint must be open land of its own world (Bayan, 10 December:
+ * "You can only place an item of a world on the tiles of that world"), and
+ * its base clear of every other base; a path only of other paths. `ignore` is
+ * an item id to leave out.
  */
 export function fitProblem(world, kind, col, row, ignore) {
   const def = ITEMS[kind];
   if (!def) return "unknown";
   for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.land, c, r)) return "dark";
+  const home = worldOf(kind);
+  for (const [c, r] of cellsOf(kind, col, row)) if (worldAt(c, r) !== home) return "world";
   if (def.flat) {
     for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { flat: true, ignore })) return "taken";
     return null;

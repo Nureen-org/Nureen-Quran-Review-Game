@@ -1,14 +1,18 @@
 // A new world, and saving it in the browser.
 
 import { ITEMS, doorX } from "./catalogue.js";
-import { openRect, isOpen, newLand, landFromLevel, validLand } from "./land.js";
+import { openRect, isOpen, newLand, landFromLevel, validLand, isFull, outerFull, FULL_RECT, OUTER_FULL } from "./land.js";
+import { scatterNewLand } from "./scatter.js";
 import { newPower, validPower } from "./power.js";
 import { DEFAULT_CHOSEN, validChosen } from "./surahs.js";
 import { validStats, validToday } from "./today.js";
 import { newLeave, validLeave } from "./leave.js";
-import { START_LANTERNS, withLanterns } from "./lanterns.js";
+import { START_LANTERNS, withLanterns, lanternCount } from "./lanterns.js";
 
 export const SAVE_KEY = "lantern-game-world";
+// The town shown with ?worlds=open, kept apart from the real one (see openWorlds).
+export const DEMO_KEY = "lantern-game-world-demo";
+export const DEMO_STARS = 2000;
 export const SAVE_VERSION = 10;
 
 // The buildings' footprints before 9 December evening, when they grew (save
@@ -66,9 +70,9 @@ function valid(w) {
 }
 
 /** Read the saved world; anything missing, old or broken gives a new world. */
-export function load(storage) {
+export function load(storage, key = SAVE_KEY) {
   try {
-    const raw = storage.getItem(SAVE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return newWorld();
     const w = JSON.parse(raw);
     if (!valid(w)) return newWorld();
@@ -172,6 +176,27 @@ export function withLeave(world) {
   return world;
 }
 
-export function save(storage, world) {
-  storage.setItem(SAVE_KEY, JSON.stringify(world));
+export function save(storage, world, key = SAVE_KEY) {
+  storage.setItem(key, JSON.stringify(world));
+}
+
+/**
+ * The whole map opened at once, for showing the new worlds without playing for
+ * weeks (Bayan, 10 December 22:53: "I can show it in the video"): the desert
+ * full, the mushroom world and the shipwreck open to the border, nature
+ * scattered on the new land as a won battle would, a lantern for each 5% of
+ * the desert, and at least DEMO_STARS stars to build with. The page does this
+ * for ?worlds=open, on a town saved under DEMO_KEY, never on the real one.
+ */
+export function openWorlds(world, seed = 23) {
+  const land = world.land;
+  const before = { rects: land.rects.slice(), outer: land.outer && land.outer.slice() };
+  const full = [FULL_RECT.c0, FULL_RECT.r0, FULL_RECT.c1, FULL_RECT.r1];
+  if (!isFull(land)) land.rects.push(full);
+  if (!land.outer) land.outer = [full];
+  if (!outerFull(land)) land.outer.push([OUTER_FULL.c0, OUTER_FULL.r0, OUTER_FULL.c1, OUTER_FULL.r1]);
+  scatterNewLand(world, before, land, seed);
+  while (world.lanterns.length < lanternCount(land)) world.lanterns.push({ born: null });
+  world.stars = Math.max(world.stars, DEMO_STARS);
+  return world;
 }
