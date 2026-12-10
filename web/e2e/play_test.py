@@ -2415,15 +2415,15 @@ def main() -> int:
         prices = page.evaluate("Object.fromEntries(Object.entries(window.__game.items).map(([k, v]) => [k, v.price]))")
         bar_prices = page.evaluate("""(() => { const out = []; for (const t of ['buildings', 'nature', 'props']) {
           document.querySelector(`[data-testid=tab-${t}]`).click();
-          for (const b of document.querySelectorAll('#inventory .item')) out.push(+b.querySelector('.price').textContent); }
+          for (const b of document.querySelectorAll('#inventory .item[data-testid^=item-]')) out.push(+b.querySelector('.price').textContent); }
           document.querySelector('[data-testid=tab-buildings]').click(); return out; })()""")
         ok(f"D: every price in the bar is even, the path costs 2 and all palms cost the same ({bar_prices})",
            all(p % 2 == 0 for p in bar_prices) and all(p % 2 == 0 for p in prices.values()) and prices["path"] == 2
            and prices["tree1"] == prices["tree2"] == prices["tree3"])
         ok(f"M: the battle button says Start battle ({page.inner_text('[data-testid=start-battle]')})",
            page.inner_text("[data-testid=start-battle]") == "Start battle" and "Initiate" not in page.content())
-        ok("build bar shows both towers at 90 stars",
-           "90" in page.inner_text("[data-testid=item-castle_round]") and "90" in page.inner_text("[data-testid=item-castle_square]"))
+        ok("build bar shows the towers at Bayan's prices of 10 December, square 50 and round 60",
+           page.inner_text("[data-testid=item-castle_square]").strip() == "50" and page.inner_text("[data-testid=item-castle_round]").strip() == "60")
 
         # one bar at the bottom holds every control
         inside, big, bad = bar_ok(page, "1280x800")
