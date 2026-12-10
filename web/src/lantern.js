@@ -62,13 +62,13 @@ export const FACING = (() => {
   const v = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("facing") : null;
   return v === "off" ? null : "top";
 })();
-const POSES = ["down"];
+const POSES = ["down", "blink"];
 // Each pose sits 4 pixels into a 512 square, the ring into a 128 square (sizes printed by the script).
 const TOP = { frame: [321, 504], ring: [67, 67], ringAt: [2.1, -472.6], eyes: [[129.5, 351.5], [201, 351.5]] };
 
 export function preloadLantern(scene) {
   if (FACING !== null) {
-    for (const pose of POSES) scene.load.image(`top_${pose}`, `/assets/lantern/top/${pose}.png`);
+    for (const pose of POSES) scene.load.image(`top_${pose}`, `/assets/lantern/top/${pose === "blink" ? "down_blink" : pose}.png`);
     scene.load.image("top_ring", "/assets/lantern/top/ring.png");
   }
   scene.load.image("lantern_body", "/assets/lantern/body.png");
@@ -122,27 +122,22 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   };
   c.tint = tint;
 
-  // Seen from above her eyes are drawn in the picture, so a blink lays a lid of
-  // face colour over each (positions measured in the 512 square of down.png).
-  const lids = top
-    ? TOP.eyes.map(([ex, ey]) => {
-        const lid = scene.add.container((ex - MARGIN - TOP.frame[0] / 2) * k, (ey - MARGIN - TOP.frame[1]) * k).setVisible(false);
-        lid.add(scene.add.ellipse(0, 0, 38, 36, 0xfdf0c9));
-        lid.add(scene.add.rectangle(0, 3, 24, 4, 0x1a1110));
-        return lid;
-      })
-    : [];
-  c.lids = lids;
-  for (const l of lids) {
-    l.baseY = l.y;
-    c.add(l);
+  // Seen from above her eyes are drawn in the picture, so a blink shows a second
+  // picture of the same face, exactly over the first, with the eyes closed to a thin line
+  // (scripts/make_blink_face.py). The face is painted over only where the eyes were, so the
+  // closed eye stays inside the face and never touches the window rim at any zoom.
+  const shut = top ? scene.add.image(0, 0, "top_blink", "body").setOrigin(0.5, 1).setScale(k).setVisible(false) : null;
+  c.shut = shut;
+  if (shut) {
+    shut.baseY = 0;
+    c.addAt(shut, c.list.indexOf(body) + 1);
   }
   const blinkOnce = (done) => {
     if (c.scared || !c.active) return done();
     if (top && c.facing) {
-      lids.forEach((l) => l.setVisible(true));
+      shut.setVisible(true);
       scene.time.delayedCall(120, () => {
-        lids.forEach((l) => l.setVisible(false));
+        if (c.active) shut.setVisible(false);
         done();
       });
     } else {
@@ -224,6 +219,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
     body.setTexture("lantern_body", "body").setScale(BODY.w / FRAMES.lantern_body[0]);
     for (const e of c.eyes) e.setVisible(true);
     if (ring) ring.setVisible(false);
+    if (shut) shut.setVisible(false);
   };
   c.facing = null;
   c.face = (pose) => {

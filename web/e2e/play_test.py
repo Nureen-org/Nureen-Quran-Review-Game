@@ -1286,17 +1286,17 @@ def eve9_13(browser, ok):
       l.setScared(false); return { ...a, after: l.body.texture.key, ringAfter: l.ring.visible }; })()""")
     ok(f"13: a scared lantern shows her front picture with the scared face, then turns back ({scared})",
        scared["key"] == "lantern_body" and not scared["ring"] and scared["eyes"] and scared["after"] == "top_down" and scared["ringAfter"])
-    # Bayan, 10 December: "Please make nureen blink." Seen from above the eyes are in the picture, so a lid of face colour
-    # closes each eye for a moment, at random times, each lantern on its own clock.
+    # Bayan, 10 December: "Please make nureen blink." Seen from above the eyes are in the picture, so a second picture of the face with
+    # the eyes closed, kept inside the face, shows for a moment, at random times, each lantern on its own clock.
     page.evaluate("""(() => { const s = window.__game.city(); window.__blinks = s.lanterns.map(() => 0); window.__stuck = 0;
-      s.events.on('postupdate', () => s.lanterns.forEach((l, i) => { const v = l.lids[0].visible; if (v && !l.__was) window.__blinks[i] += 1; l.__was = v; })); })()""")
+      s.events.on('postupdate', () => s.lanterns.forEach((l, i) => { const v = l.shut.visible; if (v && !l.__was) window.__blinks[i] += 1; l.__was = v; })); })()""")
     page.wait_for_timeout(14000)
     blinks = page.evaluate("window.__blinks")
     ok(f"13: every lantern blinked at least twice in 14 s, and not all at the same count ({blinks})", min(blinks) >= 2 and len(set(blinks)) > 1)
     page.evaluate("window.__game.city().lanterns.forEach(l => l.blinkTimer.remove())")
     page.wait_for_timeout(600)
-    lids = page.evaluate("window.__game.city().lanterns.map(l => l.lids.map(x => x.visible))")
-    ok(f"13: a blink is brief, the lids open again ({lids})", all(not v for row in lids for v in row))
+    lids = page.evaluate("window.__game.city().lanterns.map(l => [l.shut.visible])")
+    ok(f"13: a blink is brief, the eyes open again ({lids})", all(not v for row in lids for v in row))
     ok(f"13: no page errors {errors}", not errors)
     ctx.close()
     ctx = browser.new_context(viewport={"width": 1280, "height": 800})
