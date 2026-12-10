@@ -309,3 +309,43 @@ test("every building's door, and the foot of the stairs, is in the middle of a c
     assert.ok(Math.abs(pictureShift(def)) <= 0.5, kind);
   }
 });
+
+// Bayan, game doc 10 December: pebbles may slow Nureen but never shut her in for good.
+test("a pebble blocks a walk 70% of the time and is glided over 30%, so a ring of pebbles is always left in the end", async () => {
+  const { walkBlocked, pebbleCells, blockedCells, PEBBLE_GLIDE } = await import("../src/logic/wander.js");
+  assert.equal(PEBBLE_GLIDE, 0.3);
+  const o = openRect(0);
+  const [cc, cr] = [o.c0 + 8, o.r0 + 6];
+  const ring = (kind) => {
+    const items = [];
+    let id = 1;
+    for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (dc || dr) items.push({ id: id++, kind, col: cc + dc, row: cr + dr });
+    return { version: 9, stars: 0, landLevel: 0, items, recited: {}, nextId: id };
+  };
+  const pebbles = ring("rock4");
+  assert.equal(pebbleCells(pebbles).size, 8);
+  // the full blocked set still holds every pebble: she never stops on one
+  assert.equal(blockedCells(pebbles).size, 8);
+  assert.equal(blockedCells(pebbles, { pebbles: false }).size, 0);
+  // with the dice, about three plans in ten may cross the ring
+  const rand = rng(7);
+  let out = 0;
+  const plans = 2000;
+  for (let i = 0; i < plans; i++) if (reachable(pebbles, [cc, cr], walkBlocked(pebbles, rand)).length > 1) out += 1;
+  assert.ok(Math.abs(out / plans - 0.3) < 0.04, `${out} of ${plans} plans cross the pebbles`);
+  // shut in by pebbles she gets out within a few plans, every time
+  for (let seed = 1; seed <= 200; seed++) {
+    const r = rng(seed);
+    let tries = 0;
+    while (reachable(pebbles, [cc, cr], walkBlocked(pebbles, r)).length <= 1) tries += 1;
+    assert.ok(tries < 40, `seed ${seed}: ${tries} plans`);
+  }
+  // a ring of rocks or a wall of houses still shuts her in: only pebbles change
+  const rocks = ring("rock3");
+  for (let i = 0; i < 200; i++) assert.equal(reachable(rocks, [cc, cr], walkBlocked(rocks, rand)).length, 1);
+});
+
+test("walking over a pebble is slower than walking on sand", async () => {
+  const { PEBBLE_SLOW } = await import("../src/logic/wander.js");
+  assert.ok(PEBBLE_SLOW >= 2);
+});

@@ -268,10 +268,38 @@ export function buildingCells(world) {
 /**
  * Cells a lantern may not stand on: where anything stands (pools, and the
  * bottom row of buildings, trees, rocks and props). Only paths are walked on (Bayan, 9 December: lanterns
- * go round things, never through them).
+ * go round things, never through them). With pebbles: false the cells only a
+ * pebble stands on are left out, for a walk that glides over them.
  */
-export function blockedCells(world) {
-  return standingCells(world);
+export function blockedCells(world, { pebbles = true } = {}) {
+  const out = standingCells(world);
+  if (!pebbles) {
+    const others = standingCells({ items: world.items.filter((it) => it.kind !== PEBBLE) });
+    for (const k of pebbleCells(world)) if (!others.has(k)) out.delete(k);
+  }
+  return out;
+}
+
+// Pebbles (Bayan, game doc 10 December): children ringed Nureen in with them
+// and she could never get out. Now each walk she plans treats them as a wall
+// 70% of the time and glides over them 30% of the time, slowly, so a ring of
+// pebbles holds her up for a while but never for good. Houses, rocks and
+// everything else still stop her, so building to stall her still works.
+export const PEBBLE = "rock4";
+export const PEBBLE_GLIDE = 0.3;
+// crossing a pebble's cell takes this many times as long as crossing sand
+export const PEBBLE_SLOW = 3;
+
+/** The cells pebbles stand on, as "col,row" keys. */
+export function pebbleCells(world) {
+  const out = new Set();
+  for (const it of world.items) if (it.kind === PEBBLE) out.add(key(it.col, it.row));
+  return out;
+}
+
+/** The cells a walk being planned must go round: pebbles too, unless the dice (rand) say she glides over them this time. */
+export function walkBlocked(world, rand = Math.random) {
+  return blockedCells(world, { pebbles: rand() >= PEBBLE_GLIDE });
 }
 
 /**

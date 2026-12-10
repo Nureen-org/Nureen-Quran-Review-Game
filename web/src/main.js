@@ -1228,7 +1228,7 @@ window.__game = {
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
   land: { openRect, isOpen },
-  blockedCells: () => [...blockedCells(state.world)],
+  blockedCells: (opts) => [...blockedCells(state.world, opts)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   doorOf: (it) => doorOf(it),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),

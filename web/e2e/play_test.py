@@ -199,14 +199,15 @@ WALL_WATCH = """() => {
 
 # G: every lantern on every frame, and the line it walked since the last frame,
 # against the cells something stands on (the whole of a pool, a building or a prop, the
-# bottom row of a tree, rock or cliff). The one cell let through is a building's
-# door cell, where a lantern goes in.
+# bottom row of a tree, rock or cliff). The cells let through are a building's
+# door cell, where a lantern goes in, and a pebble's, which she may glide over
+# (game doc 10 December; doc10 point 3 checks she never stops on one).
 STAND_WATCH = """() => {
   const scene = window.__game.city();
   const w = window.__stand = { frames: 0, bad: [], on: true, last: new Map() };
   scene.events.on('postupdate', () => {
     if (!w.on || !scene.sys.isActive()) return;
-    const blocked = new Set(window.__game.blockedCells()), doors = new Set(window.__game.doors());
+    const blocked = new Set(window.__game.blockedCells({ pebbles: false })), doors = new Set(window.__game.doors());
     w.frames++;
     scene.lanterns.forEach((l, i) => {
       if (!l.visible || l.alpha === 0 || l.captured) { w.last.delete(l); return; }
@@ -2176,7 +2177,49 @@ def doc10_2(browser, ok):
         ctx.close()
 
 
-DOC10 = {"2": doc10_2}
+RING_WORLD = """(kind) => { const g = window.__game, s = g.city(), w = g.state.world, l = s.lanterns[0];
+  // an empty land with lantern 0 in the middle of a ring of eight of the given kind
+  const r = g.land.openRect(w.landLevel), cc = Math.floor((r.c0 + r.c1) / 2) + 2, cr = Math.floor((r.r0 + r.r1) / 2) + 2;
+  w.items = []; for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (dc || dr) w.items.push({ id: w.nextId++, kind, col: cc + dc, row: cr + dr });
+  g.bus.emit('world-changed');
+  s.stopWalk(l); l.setPosition((cc + 0.5) * 64, (cr + 0.7) * 64); s.wander(l, false);
+  const st = window.__ring = { cc, cr, out: null, still: [], frames: 0, last: null, slow: [] };
+  const peb = new Set(w.items.filter(i => i.kind === 'rock4').map(i => i.col + ',' + i.row));
+  s.events.on('postupdate', () => { st.frames++; const c = Math.floor(l.x / 64), rr = Math.floor(l.y / 64);
+    if (st.out === null && (Math.abs(c - cc) > 1 || Math.abs(rr - cr) > 1)) st.out = st.frames;
+    const k = c + ',' + rr, step = st.last ? Math.hypot(l.x - st.last[0], l.y - st.last[1]) : 0;
+    if (peb.has(k)) { if (step < 0.01 && !l.walk) st.still.push(k); else if (step > 0) st.slow.push(step); }
+    else if (step > 0 && l.walk) (st.sand ??= []).push(step);
+    st.last = [l.x, l.y]; });
+  return [cc, cr]; }"""
+
+
+def doc10_3(browser, ok):
+    # 3: pebbles may slow Nureen but never shut her in for good: 70% of walks go round them, 30% glide over, slowly
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("window.__game.city().walkSpeed = 6")
+    spot = page.evaluate(f"({RING_WORLD})('rock4')")
+    page.evaluate(f"window.__game.centreOnCell({spot[0]}, {spot[1]})")
+    page.wait_for_timeout(400)
+    page.screenshot(path=SHOTS / "doc10_3_pebble_ring.png")
+    page.wait_for_function("window.__ring.out !== null", timeout=60000)
+    ring = page.evaluate("(() => { const r = window.__ring, avg = a => a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; return { out: r.out, still: r.still, slow: avg(r.slow), sand: avg(r.sand) }; })()")
+    page.screenshot(path=SHOTS / "doc10_3_pebble_out.png")
+    ok(f"3: shut in by a ring of pebbles, Nureen gets out in the end ({ring['out']} frames)", ring["out"] is not None)
+    ok(f"3: she glides over a pebble more slowly than she walks on sand (per frame {ring['slow']} on pebbles, {ring['sand']} on sand)",
+       ring["slow"] and ring["sand"] and ring["slow"] < 0.75 * ring["sand"])
+    ok(f"3: she never stops on a pebble ({ring['still'][:5]})", not ring["still"])
+    # a ring of rocks still holds her: only pebbles changed, so walls of houses and rocks still stall her
+    page.evaluate(f"({RING_WORLD})('rock3')")
+    page.wait_for_timeout(12000)
+    rocks = page.evaluate("window.__ring.out")
+    ok(f"3: a ring of rocks still holds her (out after {rocks} frames of 12 s at six times the speed)", rocks is None)
+    ok(f"3: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DOC10 = {"2": doc10_2, "3": doc10_3}
 
 
 def doc10_run(browser, ok):

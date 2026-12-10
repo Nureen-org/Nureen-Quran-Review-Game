@@ -12,7 +12,7 @@ import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
-import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, walkBlocked, pebbleCells, PEBBLE_SLOW } from "../logic/wander.js";
 
 const W = COLS * CELL;
 
@@ -789,12 +789,14 @@ export class CityScene extends Phaser.Scene {
     const route = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
     if (route.length < 2) route.push([...route[0]]); // already there: a walk of no length
     const paths = pathCells(state.world);
-    // time along the route, in world pixels at walking pace: a path is quicker
+    const pebbles = pebbleCells(state.world);
+    // time along the route, in world pixels at walking pace: a path is quicker, gliding over a pebble slower
     const at = [0];
     for (let i = 1; i < route.length; i++) {
       const [ax, ay] = route[i - 1], [bx, by] = route[i];
-      const onPath = paths.has(`${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`);
-      at.push(at[i - 1] + (Math.hypot(bx - ax, by - ay) * CELL) / (onPath ? PATH_GLIDE : 1));
+      const cell = `${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`;
+      const pace = paths.has(cell) ? PATH_GLIDE : pebbles.has(cell) ? 1 / PEBBLE_SLOW : 1;
+      at.push(at[i - 1] + (Math.hypot(bx - ax, by - ay) * CELL) / pace);
     }
     const total = at.at(-1);
     const prog = { t: 0 };
@@ -881,10 +883,13 @@ export class CityScene extends Phaser.Scene {
     const avoid = new Set([...unsafe].filter((k) => !paths.has(k)));
     // the cells beside the darkness, path or sand: only a lantern the fire draws in goes there
     const rim = unsafeCells(world.landLevel, 1);
-    const walls = new Set([...water, ...rim]);
-    const graph = walkable(world, ...here, walls) ? walls : water;
+    // pebbles are a wall for this walk 70% of the time; 30% she glides over them (walkBlocked)
+    const pass = walkBlocked(world);
+    const walls = new Set([...pass, ...rim]);
+    const graph = walkable(world, ...here, walls) ? walls : pass;
     const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
-    const near = reachable(world, here, graph).filter(([c, r]) => !avoid.has(`${c},${r}`));
+    // she never stops on a pebble, only crosses one
+    const near = reachable(world, here, graph).filter(([c, r]) => !avoid.has(`${c},${r}`) && !water.has(`${c},${r}`));
     if (Math.random() < VISIT_CHANCE) {
       const reach = new Set(near.map(([c, r]) => `${c},${r}`));
       const doors = world.items.filter((it) => {
@@ -904,7 +909,7 @@ export class CityScene extends Phaser.Scene {
     const from = onPath.length && Math.random() < PATH_PICK ? onPath : pick;
     const [c, r] = from[Math.floor(Math.random() * from.length)];
     const path = findPath(world, here, [c, r], graph, paths, avoid);
-    const end = stopSpot(c, r, graph);
+    const end = stopSpot(c, r, new Set([...graph, ...water]));
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
   }
@@ -1277,7 +1282,8 @@ export class CityScene extends Phaser.Scene {
    */
   routeToEdge(l, near = null) {
     const world = state.world;
-    const water = blockedCells(world);
+    // a ring of pebbles holds her back from the fire too, but not every time
+    const water = walkBlocked(world);
     const here = this.cellOf(l);
     const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
     const reach = reachable(world, here, water).filter(([c, r]) => edge.has(`${c},${r}`));
