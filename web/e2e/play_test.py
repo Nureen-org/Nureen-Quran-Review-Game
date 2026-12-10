@@ -1475,7 +1475,7 @@ def power_4(browser, ok):
     page.wait_for_timeout(2400)
     shots = page.evaluate("window.__game.game.scene.getScene('battle').shots.map(x => x.ayah)")
     status = page.inner_text("#recite-status")
-    ok(f"B: at Stop ayah 1 still throws nothing ({shots}; {status})", 1 not in shots and sorted(set(shots)) == [2, 3, 4] and "Ayah 1 had under half its words right" in status)
+    ok(f"B: at Stop ayah 1 still throws nothing ({shots}; {status})", 1 not in shots and sorted(set(shots)) == [2, 3, 4] and "Ayah 1: not enough words right" in status)
     ok(f"B: al-Ikhlas, new, pushed three of its four ayahs, 75 of its 100 ({darkness_bar(page)})", abs(darkness_bar(page) - 25) < 0.5)
     lv = page.evaluate("window.__game.state.world.power.surahs")
     ok(f"A: with three hinted words (12 of 15 clean, 80%) al-Ikhlas keeps its power ({lv})", "112" not in lv)
@@ -1983,7 +1983,8 @@ def wait_forced(page, ok, label, limit_s):
     page.evaluate(f"(() => {{ const k = window.__game.city().battleClock; k.lastBattleMs = k.playMs - {limit_s * 1000 - 1500}; }})()")
     page.wait_for_timeout(600)
     early = page.evaluate("window.__game.state.mode")
-    page.wait_for_selector("#battle-panel:not([hidden])", timeout=12000)
+    # a battle left part way comes straight back; otherwise a lantern walks to the edge first
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=40000)
     page.wait_for_timeout(700)
     ok(f"{label}: nothing before {limit_s} s ({early}), then a battle", early == "city" and page.evaluate("window.__game.state.mode") == "battle")
 

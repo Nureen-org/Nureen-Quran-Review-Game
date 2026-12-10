@@ -1276,8 +1276,11 @@ export class CityScene extends Phaser.Scene {
 
   // A lantern that comes close to the fire is grabbed, wherever she was going.
   catchNearDark(time) {
-    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.playMs < this.catchAfter) return;
-    const l = this.lanterns.find((x) => !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return;
+    // in the quiet time after a battle only the lantern the 7 minutes sent to the edge is caught
+    const quiet = this.playMs < this.catchAfter;
+    const sent = this.forcedWalk && this.forcedWalk.l;
+    const l = this.lanterns.find((x) => (!quiet || x === sent) && !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (!l) return;
     const rang = this.siren && this.siren.l === l ? performance.now() - this.siren.at : null;
     if (rang == null) return this.startCapture(l);
