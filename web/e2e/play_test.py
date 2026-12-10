@@ -994,7 +994,7 @@ def eve9_3(browser, ok):
     rows = {i["kind"]: i["row"] + page.evaluate(f"window.__game.items['{i['kind']}'].h") for i in w["items"]}
     want = {"house1": 11, "tent": 11, "house2": 15, "house3": 18, "castle_round": 9}
     ok(f"3: a town saved before the buildings grew loads with every item, each building on its old bottom row ({rows})",
-       w["version"] == 6 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
+       w["version"] == 7 and len(w["items"]) == 6 and all(rows[k] == v for k, v in want.items()))
     page.evaluate("(() => { const s = window.__game.city(); s.centreInView(12 * 64, 11 * 64); })()")
     page.wait_for_timeout(2500)
     page.screenshot(path=SHOTS / "eve9_03_old_save_grown.png")
@@ -1344,8 +1344,8 @@ def power_2(browser, ok):
     ok(f"A: on a new day the half and recharging surahs are back at normal power, not double ({pick['1']}, {pick['105']})",
        pick["1"]["power"] == "normal" and pick["105"]["power"] == "normal" and not pick["105"]["disabled"]
        and pick["105"]["group"] == "normal")
-    ok(f"A: the save is version 6 and remembers the new day ({saved['version']}, {saved['power']})",
-       saved["version"] == 6 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
+    ok(f"A: the save is version 7 and remembers the new day ({saved['version']}, {saved['power']})",
+       saved["version"] == 7 and saved["power"]["day"] == today and saved["power"]["surahs"] == {})
     # an old save (version 4, no power) loads with every surah at normal power
     w = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
     w["version"] = 4
@@ -1355,7 +1355,7 @@ def power_2(browser, ok):
     load_world(page, w)
     back = page.evaluate("window.__game.state.world")
     ok(f"A: a version 4 save loads, every surah at normal power ({back['version']}, {back['power']}, {back['recited']})",
-       back["version"] == 6 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
+       back["version"] == 7 and back["power"]["surahs"] == {} and back["recited"] == SEEDED[0])
     ok(f"A: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1554,8 +1554,8 @@ def late9_2(browser, ok):
         saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
         ok(f"2 {tag}: the battle list shows only the ticked ones, in mushaf order ({ids})",
            ids == ["1", "2:255", "78", "105", "106", "107", "109", "110", "111", "112", "113", "114"])
-        ok(f"2 {tag}: the choice is in the save, version 6 ({saved['version']}, {saved['surahs']})",
-           saved["version"] == 6 and saved["surahs"] == [1, "2:255", 78, 105, 106, 107, 109, 110, 111, 112, 113, 114])
+        ok(f"2 {tag}: the choice is in the save, version 7 ({saved['version']}, {saved['surahs']})",
+           saved["version"] == 7 and saved["surahs"] == [1, "2:255", 78, 105, 106, 107, 109, 110, 111, 112, 113, 114])
         kursi = page.evaluate("(() => { const b = document.querySelector(\"[data-testid='surah-2:255']\"); return { name: b.querySelector('.sname').textContent, ar: b.querySelector('.sar').textContent, power: b.dataset.power }; })()")
         ok(f"2 {tag}: Ayat al-Kursi shows with its number and as new, double power ({kursi})",
            kursi["name"] == "2:255 Ayat al-Kursi" and kursi["ar"] == "البقرة ٢٥٥" and kursi["power"] == "new")
@@ -1589,7 +1589,7 @@ def late9_2(browser, ok):
     load_world(page, w)
     back = page.evaluate("window.__game.state.world")
     ok(f"2: a version 5 save loads with the eleven surahs ticked ({back['version']}, {back['surahs']}, {back['recited']})",
-       back["version"] == 6 and back["surahs"] == [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114] and back["recited"] == {"112": 1})
+       back["version"] == 7 and back["surahs"] == [1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114] and back["recited"] == {"112": 1})
     ok(f"2: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1736,6 +1736,187 @@ def late9_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan's surah of the day, mail of 10 December (E2E_ONLY=today, TODAY_ONLY=1,3 runs some) ----------
+
+# pictures for Bayan go here when TODAY_PICS is set, else beside the other shots
+PICS = Path(os.environ.get("TODAY_PICS") or SHOTS)
+LIST_ORDER = """[...document.querySelectorAll('#surah-list > *')].map(e => e.matches('.surah') ? 'surah-' + e.dataset.testid.slice(6) : e.className)"""
+TOP = """(() => { const b = document.querySelector('#surah-list .surah.today'); if (!b) return null;
+  const h = document.querySelector('#surah-list .today-head');
+  return { id: b.dataset.testid.slice(6), text: b.querySelector('.ttext').innerText, head: h && h.textContent, glow: getComputedStyle(b).boxShadow,
+    first: document.querySelector('#surah-list > *') === h, next: h && h.nextElementSibling === b,
+    count: document.querySelectorAll(`[data-testid='surah-${b.dataset.testid.slice(6)}']`).length }; })()"""
+# the eleven ticked surahs, all recited and recited well, except al-Kawthar: often, but poorly
+ELEVEN = ["1", "105", "106", "107", "108", "109", "110", "111", "112", "113", "114"]
+
+
+def today_world(page, uses=None, poor="108"):
+    """Reload the game with the eleven recited, all well but `poor`, and (with `uses`) today's pick at that many uses."""
+    w = page.evaluate("JSON.parse(JSON.stringify(window.__game.state.world))")
+    today = page.evaluate(TODAY)
+    stats = {k: {"c": 3, "best": 1, "sum": 2.9, "last": today} for k in ELEVEN}
+    stats[poor] = {"c": 3, "best": 0.4, "sum": 0.9, "last": today}
+    w.update(recited={k: 3 for k in ELEVEN}, stats=stats, tutorialDone=True, power={"day": today, "seq": 0, "surahs": {}},
+             today=None if uses is None else {"day": today, "id": int(poor), "uses": uses})
+    load_world(page, w)
+    page.evaluate("window.__game.city().calm = true")
+    return today
+
+
+def today_1(browser, ok):
+    # 1: the surah of the day is the one she does poorly on, in its own spot at the top with a glow and "10 left"
+    for size, phone in (({"width": 1280, "height": 800}, False), ({"width": 390, "height": 844}, True)):
+        tag = "phone" if phone else "desktop"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        today = today_world(page)
+        start_battle(page)
+        top = page.evaluate(TOP)
+        ok(f"1 {tag}: al-Kawthar, recited often but poorly, is the surah of the day ({top})", top and top["id"] == "108")
+        ok(f"1 {tag}: it sits at the top under its own short heading, shown once, with 10 left",
+           top and top["head"] == "Surah of the day" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
+        ok(f"1 {tag}: it has a small glow ({top and top['glow']})", top and top["glow"] not in ("none", ""))
+        order = page.evaluate(LIST_ORDER)
+        ok(f"1 {tag}: the power groups follow below it ({order[:4]})", order[:3] == ["today-head", "surah-108", "pgroup"] and "surah-108" not in order[3:])
+        saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
+        ok(f"1 {tag}: the pick is in the save, version 7 ({saved['version']}, {saved.get('today')})",
+           saved["version"] == 7 and saved["today"] == {"day": today, "id": 108, "uses": 0})
+        page.screenshot(path=PICS / f"today_list_{tag}.png")
+        if phone:
+            fits = page.evaluate("(() => { const b = document.querySelector('.surah.today').getBoundingClientRect(); return b.height >= 44 && b.right <= innerWidth && b.left >= 0; })()")
+            ok("1 phone: the surah of the day stays at least 44 pixels tall and on screen", fits)
+        ok(f"1 {tag}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+def today_2(browser, ok):
+    # 2: three times the stars, no power lost, the count goes down, the win says so, a reload keeps the pick
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    today_world(page)
+    start_battle(page)
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    earned = page.evaluate("window.__game.battle().earned")
+    top = page.evaluate(TOP)
+    ok(f"2: al-Kawthar as the surah of the day gives 3 times its 6 stars ({earned})", earned == [{"surah": 108, "fresh": False, "daily": True, "stars": 18}])
+    ok(f"2: it loses no power, stays at the top, 9 left ({top}, {page.evaluate('window.__game.state.world.power.surahs')})",
+       top and top["id"] == "108" and top["text"] == "9 left" and "108" not in page.evaluate("window.__game.state.world.power.surahs"))
+    ok(f"2: its normal power took the darkness half way ({darkness_bar(page)})", abs(darkness_bar(page) - 50) < 0.5)
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.wait_for_timeout(300)
+    text = page.inner_text("#win-text")
+    ok(f"2: the win says 3 times for the surah of the day, 36 stars ({text})", text.startswith("You earned 36 stars (3 times for the surah of the day)"))
+    page.screenshot(path=PICS / "today_win_desktop.png")
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    page.evaluate("window.__game.city().calm = true")
+    t = page.evaluate("window.__game.state.world.today")
+    ok(f"2: a reload keeps the same pick with 2 used ({t})", t["id"] == 108 and t["uses"] == 2)
+    start_battle(page)
+    top = page.evaluate(TOP)
+    ok(f"2: after the reload it is still at the top, 8 left ({top})", top and top["id"] == "108" and top["text"] == "8 left")
+    ok(f"2: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def today_3(browser, ok):
+    # 3: after 10 uses it goes back to the usual rules for the rest of the day
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    today_world(page, uses=9)
+    start_battle(page)
+    top = page.evaluate(TOP)
+    ok(f"3: with 9 used it shows 1 left ({top})", top and top["text"] == "1 left")
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    earned = page.evaluate("window.__game.battle().earned")
+    order = page.evaluate(LIST_ORDER)
+    ok(f"3: the tenth go still gives 3 times and takes no power ({earned})", earned[0]["stars"] == 18 and "108" not in page.evaluate("window.__game.state.world.power.surahs"))
+    ok(f"3: then the top spot is gone and al-Kawthar is back with normal power ({order[:3]})",
+       page.evaluate(TOP) is None and "today-head" not in order and page.evaluate(GROUP_OF + "(108)") == "normal")
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    earned = page.evaluate("window.__game.battle().earned")
+    lv = page.evaluate("window.__game.state.world.power.surahs")
+    ok(f"3: the eleventh go gives the usual 6 stars and takes a step of power ({earned[1]}, {lv})",
+       earned[1] == {"surah": 108, "fresh": False, "daily": False, "stars": 6} and lv.get("108", {}).get("level") == "half")
+    ok(f"3: the win line still names the 3 times of the tenth go ({page.inner_text('#win-text')})", "(3 times for the surah of the day)" in page.inner_text("#win-text"))
+    ok(f"3: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def today_4(browser, ok):
+    # 4: a new player: a ticked surah not yet recited; it is new too, and gives 3 times, not 6, and never says double
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page)
+    top = page.evaluate(TOP)
+    ok(f"4: a new player has a surah of the day from her ticked eleven ({top})", top and top["id"] in ELEVEN)
+    cls = page.evaluate(f"document.querySelector(\"[data-testid='surah-{top['id']}']\").className")
+    ok(f"4: it is new too: double power and the glow ({cls})", "new" in cls and "today" in cls)
+    words = sum(len(a["words"]) for a in QURAN["surahs"][top["id"]]["ayahs"])
+    base = max(5, round(words * 0.6))
+    page.click(f"[data-testid=surah-{top['id']}]")
+    recite_surah(page, 1500, "Well done")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.wait_for_timeout(300)
+    earned = page.evaluate("window.__game.battle().earned")
+    text = page.inner_text("#win-text")
+    ok(f"4: a new surah of the day wins alone and gives 3 times its stars, not 6 ({earned}, base {base})", earned[0]["stars"] == 3 * base and earned[0]["daily"])
+    ok(f"4: the win line says 3 times and not double ({text})", "3 times for the surah of the day" in text and "double" not in text)
+    page.screenshot(path=PICS / "today_win_new.png")
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    # unticking the pick in Manage surahs picks another, keeping the day's uses
+    start_battle(page)
+    first = page.evaluate(TOP)["id"]
+    page.click("[data-testid=manage-surahs]")
+    page.click(f"[data-testid=manage-{first}]")
+    page.click("#btn-manage-done")
+    page.wait_for_timeout(400)
+    t = page.evaluate("window.__game.state.world.today")
+    top = page.evaluate(TOP)
+    ok(f"4: unticking it picks another ticked surah, the 1 use kept ({first} -> {t})", str(t["id"]) != first and t["uses"] == 1 and top and top["id"] == str(t["id"]) and top["text"] == "9 left")
+    ok(f"4: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def today_5(browser, ok):
+    # 5: a version 6 save loads, with no pick until the list opens, and picks a ticked surah not yet recited
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    w = page.evaluate("JSON.parse(JSON.stringify(window.__game.state.world))")
+    for k in ("today", "stats"):
+        w.pop(k, None)
+    w.update(version=6, tutorialDone=True, recited={k: 2 for k in ELEVEN if k != "113"}, surahs=[int(k) for k in ELEVEN])
+    load_world(page, w)
+    page.evaluate("window.__game.city().calm = true")
+    back = page.evaluate("window.__game.state.world")
+    ok(f"5: a version 6 save loads as version 7 with its recitals and no pick yet ({back['version']}, {back.get('today')})",
+       back["version"] == 7 and back["today"] is None and back["stats"] == {} and back["recited"]["112"] == 2)
+    start_battle(page)
+    top = page.evaluate(TOP)
+    ok(f"5: the one ticked surah never recited, al-Falaq, is the surah of the day ({top})", top and top["id"] == "113")
+    ok(f"5: no page errors {errors}", not errors)
+    ctx.close()
+
+
+TODAY_PARTS = {"1": today_1, "2": today_2, "3": today_3, "4": today_4, "5": today_5}
+
+
+def today_run(browser, ok):
+    PICS.mkdir(parents=True, exist_ok=True)
+    only = os.environ.get("TODAY_ONLY")
+    for k, run in TODAY_PARTS.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -1748,8 +1929,18 @@ def main() -> int:
         browser = p.chromium.launch(headless=True, args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
         only = os.environ.get("E2E_ONLY")
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9"):
-            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run}[only](browser, ok)
+        if only != "today":
+            # the older parts check a list with no surah of the day, whatever the date
+            plain = browser.new_context
+
+            def no_today(*args, **kwargs):
+                ctx = plain(*args, **kwargs)
+                ctx.add_init_script("window.__noToday = true")
+                return ctx
+            browser.new_context = no_today
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today"):
+            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
+             "today": today_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
