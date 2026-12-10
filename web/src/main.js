@@ -18,9 +18,11 @@ import { simple } from "./logic/translit.js";
 import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChosen, setGroup, shownEntries } from "./logic/surahs.js";
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
+import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
+import { HANDOVER, Relay } from "./logic/handover.js";
 import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
@@ -443,8 +445,10 @@ const recorder = new Recorder();
 // Following along: every TICK_MS the last WINDOW_S seconds go to the checker.
 const TICK_MS = 2500;
 const WINDOW_S = 10;
-// A recording stops by itself before the checker's limit of three minutes.
-const MOST_S = 170;
+// The recording now: a Relay (logic/handover.js) that sends a long surah in
+// pieces under the checker's limit of three minutes, with no stop for her.
+let rec = null;
+recorder.onLost = () => rec && abortRecording(rec, BATTLE.noMic);
 
 bus.on("capture-begun", () => {
   sound.quiet();
@@ -485,16 +489,30 @@ bus.on("captured", (tint) => {
 // A battle left before the end waits, darkness, mistakes and all, with its
 // lantern still held; the button says Resume battle and takes her back to it
 // (Bayan, 9 December). It lasts until the page is closed.
+//
+// Each battle left part way is counted in the save (leave.js, Bayan 10
+// December): the darkness comes back after 4 minutes, not 7. After the third
+// leave the next battle opens at the surah list, the surah she left half done
+// is dropped (its push given back; surahs she finished in it still count),
+// and the leave button is disabled until she wins.
 let paused = null;
 let lastSurah = null;
+let locked = false;
 function showBattleButton() {
   $("btn-battle").textContent = paused ? BATTLE_BUTTON.resume : BATTLE_BUTTON.start;
 }
 
 function startBattle() {
   state.mode = "battle";
-  const back = paused;
+  locked = leaveLocked(state.world);
+  let back = paused;
   paused = null;
+  if (back && locked) {
+    const b = back.battle;
+    if (b.run && !b.run.done) b.darkness = b.run.from;
+    b.run = null;
+    back = { battle: b, current: null };
+  }
   battle = back ? back.battle : newBattle();
   lastSurah = null;
   // the battle scene starts from where the darkness and the cracked ground were
@@ -620,8 +638,12 @@ function showSurahList() {
   const leave = document.createElement("button");
   leave.type = "button";
   leave.className = "link leave";
-  leave.textContent = BATTLE.leave;
-  leave.onclick = () => endBattle(false);
+  leave.dataset.testid = "leave-battle";
+  leave.textContent = locked ? BATTLE.leaveLocked : BATTLE.leave;
+  leave.disabled = locked;
+  leave.onclick = () => {
+    if (!locked) endBattle(false);
+  };
   list.append(leave);
 }
 
@@ -795,22 +817,39 @@ function openUpTo(upTo) {
 
 // While recording: one window at a time goes to the checker; a window turned
 // away (busy, too many) is skipped, as the next one says the same and more.
+// Each answer also tells the relay how far she has got, so a long surah can be
+// handed over at the end of an ayah.
 let followTimer = null;
 function startFollowing() {
   const run = current;
+  const relay = rec;
   let next = current.words.find((w) => w.ayah >= current.from)?.i ?? 0;
   let busy = false;
+  // a piece due to be handed over, or the old stop when none can be
+  const handOver = () => {
+    if (rec !== relay || !recorder.recording) return true;
+    if (relay.step() === "stop") {
+      onRecord();
+      return true;
+    }
+    return false;
+  };
   followTimer = setInterval(async () => {
-    if (!recorder.recording || current !== run) return;
-    if (recorder.seconds >= MOST_S) return onRecord();
+    if (!recorder.recording || current !== run || rec !== relay) return;
+    if (handOver()) return;
     if (busy) return;
     busy = true;
+    const at = recorder.seconds;
     try {
       const res = await follow(recorder.tail(WINDOW_S), checkerFields(run.surah), next);
-      if (recorder.recording && current === run && res.reached >= next) {
-        next = res.reached + 1;
-        openUpTo(res.reached);
-        shootSaid(res.reached);
+      if (recorder.recording && current === run && rec === relay) {
+        relay.heard(at, res.reached);
+        if (res.reached >= next) {
+          next = res.reached + 1;
+          openUpTo(res.reached);
+          shootSaid(res.reached);
+        }
+        handOver();
       }
     } catch {
       // skipped; the next window tries again
@@ -885,6 +924,22 @@ async function onRecord() {
       $("recite-status").textContent = BATTLE.noMic;
       return;
     }
+    const run = current;
+    rec = new Relay({
+      recorder,
+      words: run.words,
+      from: run.from,
+      check: (audio, from) => checkSurah(audio, checkerFields(run.surah), numAt(from)),
+      // a piece handed over while she goes on: its ayahs count now
+      apply: (result, from, upTo) => {
+        if (current !== run || !battle) return;
+        const { wrong, weak } = countVerdict(run, result, from, upTo);
+        relay.wrong += wrong;
+        relay.weak.push(...weak);
+      },
+      onFail: () => abortRecording(relay, BATTLE.noChecker),
+    });
+    const relay = rec;
     sound.silence(true);
     bus.emit("battle-recording", true);
     $("btn-record").textContent = BATTLE.stop;
@@ -895,93 +950,49 @@ async function onRecord() {
     startFollowing();
     return;
   }
+  const relay = rec;
+  rec = null;
   stopFollowing();
-  const { wav, seconds } = await recorder.stop();
+  const { wav, seconds } = await recorder.stop(relay.piece.start);
   sound.silence(false);
   bus.emit("battle-recording", false);
   $("btn-record").classList.remove("live");
   $("btn-record").disabled = true;
+  const run = current;
+  if (relay.handed) $("recite-status").textContent = BATTLE.checking;
+  // the pieces handed over are counted first, in order
+  const piece = await relay.finish();
+  if (!piece || current !== run || !run) return; // could not check (abortRecording said so), or she left
   if (seconds < 0.5) {
+    if (relay.handed) return pieceEnd(run, relay, [], 0);
     $("recite-status").textContent = BATTLE.tooShort;
     showRecordButton();
     return;
   }
   $("recite-status").textContent = BATTLE.checking;
-  const run = current;
   let result;
   try {
-    result = await checkSurah(wav, checkerFields(run.surah), numAt(run.from));
+    result = await checkSurah(wav, checkerFields(run.surah), numAt(piece.from));
   } catch {
     $("recite-status").textContent = BATTLE.noChecker;
-    // the light thrown while she recited does not count: the darkness comes back
-    current.shotTo = current.from - 1;
-    current.live.clear();
-    bus.emit("battle-hit", battle.darkness, 0);
-    showDarkness();
+    takeBackLight();
     showRecordButton();
     return;
   }
   if (current !== run) return; // she picked another surah or left meanwhile
-  // every word pops up, one after another in reading order; a word the
-  // checker gave no verdict for counts as missed
-  const verdict = new Map(result.words.map((w) => [w.index, w.status]));
-  wordSpans(true).forEach((span, k) => {
-    const status = verdict.get(Number(span.dataset.i)) ?? "missed";
-    span.className = `w pop ${status}`;
-    span.style.animationDelay = `${Math.min(k, 30) * 50}ms`;
-  });
-  showHint();
-  // No reciting again after a mistake (Bayan, 9 December): every ayah up to the
-  // last one she was heard saying counts, mistakes and all. An ayah counts as
-  // heard when at least one of its words is right. Each wrong or missed word is
-  // a mistake: the ground cracks a little more and the surah pays fewer stars.
-  // Only when she stopped before the end does she go on, from the first ayah
-  // she did not reach.
-  const statusOf = (w) => verdict.get(w.i) ?? "missed";
-  const hinted = new Set(wordSpans().filter((sp) => sp.dataset.hinted).map((sp) => Number(sp.dataset.i)));
-  const part = run.words.filter((w) => w.ayah >= run.from);
-  const lastHeard = part.filter((w) => statusOf(w) === "correct").at(-1)?.ayah ?? run.from - 1;
-  const counted = part.filter((w) => w.ayah <= lastHeard);
-  const right = counted.filter((w) => statusOf(w) === "correct").length;
-  const clean = counted.filter((w) => statusOf(w) === "correct" && !hinted.has(w.i)).length;
-  wordsChecked(battle, right, counted.length, clean);
-  if (counted.length > right) bus.emit("battle-mistakes", battle.mistakes);
-  // An ayah's light counts only when at least half its words were right
-  // without a hint (Bayan, 9 December evening).
-  const lands = (a) => ayahLands(run.words.filter((w) => w.ayah === a).map((w) => ({ correct: statusOf(w) === "correct", hinted: hinted.has(w.i) })));
-  const weak = [];
-  let res = { surahDone: false, won: false };
-  for (let a = run.from; a <= lastHeard; a++) {
-    const hit = lands(a);
-    if (!hit) weak.push(a);
-    res = ayahRecited(battle, state.world, hit);
-  }
-  // light thrown while she recited for an ayah that did not land, or that the check did not hear
-  const takeBack = [...current.live].some((a) => a > lastHeard || weak.includes(a));
-  const thrownTo = Math.min(current.shotTo, lastHeard);
-  current.live.clear();
-  if (takeBack) bus.emit("battle-hit", meterAt(battle.run, thrownTo, false), 0);
-  current.shotTo = Math.min(current.shotTo, lastHeard);
-  // light for the ayahs she said well that the follow-along had not reached
-  let k = 0;
-  for (let a = Math.max(current.shotTo, run.from - 1) + 1; a <= lastHeard; a++) {
-    if (weak.includes(a)) current.shotTo = a;
-    else shoot(a, 450 * k++, true);
-  }
-  if (res.surahDone) persist();
-  setTimeout(() => {
-    if (battle && current === run) showDarkness();
-  }, 450 * k);
-  const wrong = counted.length - right;
+  const { res, wrong, weak, counted, k } = countVerdict(run, result, piece.from, null);
   if (!res.surahDone) {
-    run.from = lastHeard + 1;
-    $("recite-status").textContent = counted.length ? BATTLE.goOn(numAt(run.from), wrong) + weakNote(weak) : BATTLE.notHeard;
-    // the words she has not reached are hidden again for the next go
-    blankWords();
-    showRecordButton();
-    return;
+    if (!counted && !relay.handed) {
+      $("recite-status").textContent = BATTLE.notHeard;
+      blankWords();
+      showRecordButton();
+      return;
+    }
+    return pieceEnd(run, relay, weak, wrong);
   }
-  $("recite-status").textContent = (wrong ? BATTLE.rightWithMistakes(wrong) : weak.length ? BATTLE.done : BATTLE.right) + weakNote(weak);
+  const allWrong = wrong + relay.wrong;
+  const allWeak = [...relay.weak, ...weak];
+  $("recite-status").textContent = (allWrong ? BATTLE.rightWithMistakes(allWrong) : allWeak.length ? BATTLE.done : BATTLE.right) + weakNote(allWeak);
   $("btn-record").textContent = BATTLE.record; // finished: the button rests, greyed out
   const thisBattle = battle;
   setTimeout(() => {
@@ -992,6 +1003,113 @@ async function onRecord() {
     $("pick-title").textContent = BATTLE.pickAgain;
     showSurahList();
   }, Math.max(1800, 450 * k + 900));
+}
+
+// She stopped before the end of the surah: she goes on from the first ayah she
+// did not reach, and the words after it are hidden again.
+function pieceEnd(run, relay, weak, wrong) {
+  const allWeak = [...relay.weak, ...weak];
+  $("recite-status").textContent = BATTLE.goOn(numAt(run.from), wrong + relay.wrong) + weakNote(allWeak);
+  blankWords();
+  showRecordButton();
+}
+
+// The light thrown while she recited that no check has counted goes back.
+function takeBackLight() {
+  current.shotTo = current.from - 1;
+  current.live.clear();
+  bus.emit("battle-hit", battle.darkness, 0);
+  showDarkness();
+}
+
+// The microphone went away or a piece could not be checked: the recording
+// stops, the pieces already handed over still count, and she presses again
+// from where they got to.
+async function abortRecording(relay, text) {
+  // nothing handed over after this counts; set here, so onFail is not called again
+  relay.failed ??= new Error(text);
+  const run = relay === rec ? current : null;
+  if (relay === rec) {
+    rec = null;
+    stopFollowing();
+    await recorder.stop();
+    sound.silence(false);
+    bus.emit("battle-recording", false);
+    $("btn-record").classList.remove("live");
+  }
+  await relay.chain;
+  if (!current || (run && current !== run)) return;
+  $("recite-status").textContent = text;
+  takeBackLight();
+  showRecordButton();
+}
+
+/**
+ * Count the checker's verdict on a piece of the recording checked from ayah
+ * place `from`. `upTo` is the last ayah of a piece handed over while she goes
+ * on (only ayahs `from` to `upTo` count, and the meter and the words after
+ * stay as they are); null for the piece at Stop.
+ */
+function countVerdict(run, result, from, upTo) {
+  const final = upTo == null;
+  const inPiece = (a) => a >= from && (final || a <= upTo);
+  // every word pops up, one after another in reading order; a word the
+  // checker gave no verdict for counts as missed
+  const verdict = new Map(result.words.map((w) => [w.index, w.status]));
+  wordSpans()
+    .filter((span) => inPiece(Number(span.dataset.ayah)))
+    .forEach((span, k) => {
+      const status = verdict.get(Number(span.dataset.i)) ?? "missed";
+      span.className = `w pop ${status}`;
+      span.style.animationDelay = `${Math.min(k, 30) * 50}ms`;
+    });
+  showHint();
+  // No reciting again after a mistake (Bayan, 9 December): every ayah up to the
+  // last one she was heard saying counts, mistakes and all. An ayah counts as
+  // heard when at least one of its words is right. Each wrong or missed word is
+  // a mistake: the ground cracks a little more and the surah pays fewer stars.
+  // Only when she stopped before the end does she go on, from the first ayah
+  // she did not reach. A piece handed over counts every ayah she finished in it.
+  const statusOf = (w) => verdict.get(w.i) ?? "missed";
+  const hinted = new Set(wordSpans().filter((sp) => sp.dataset.hinted).map((sp) => Number(sp.dataset.i)));
+  const part = run.words.filter((w) => inPiece(w.ayah));
+  const lastHeard = final ? part.filter((w) => statusOf(w) === "correct").at(-1)?.ayah ?? from - 1 : upTo;
+  const counted = part.filter((w) => w.ayah <= lastHeard);
+  const right = counted.filter((w) => statusOf(w) === "correct").length;
+  const clean = counted.filter((w) => statusOf(w) === "correct" && !hinted.has(w.i)).length;
+  wordsChecked(battle, right, counted.length, clean);
+  if (counted.length > right) bus.emit("battle-mistakes", battle.mistakes);
+  // An ayah's light counts only when at least half its words were right
+  // without a hint (Bayan, 9 December evening).
+  const lands = (a) => ayahLands(run.words.filter((w) => w.ayah === a).map((w) => ({ correct: statusOf(w) === "correct", hinted: hinted.has(w.i) })));
+  const weak = [];
+  let res = { surahDone: false, won: false };
+  for (let a = from; a <= lastHeard; a++) {
+    const hit = lands(a);
+    if (!hit) weak.push(a);
+    res = ayahRecited(battle, state.world, hit);
+  }
+  // light thrown while she recited for an ayah that did not land, or (at Stop)
+  // that the check did not hear; light for the ayahs after a piece handed over stays
+  const takeBack = [...current.live].some((a) => (final && a > lastHeard) || weak.includes(a));
+  const thrownTo = final ? Math.min(current.shotTo, lastHeard) : current.shotTo;
+  for (const a of [...current.live]) if (final || a <= lastHeard) current.live.delete(a);
+  if (takeBack) bus.emit("battle-hit", meterAt(battle.run, thrownTo, false), 0);
+  if (final) current.shotTo = Math.min(current.shotTo, lastHeard);
+  // light for the ayahs she said well that the follow-along had not reached
+  let k = 0;
+  for (let a = Math.max(current.shotTo, from - 1) + 1; a <= lastHeard; a++) {
+    if (weak.includes(a)) current.shotTo = a;
+    else shoot(a, 450 * k++, true);
+  }
+  if (res.surahDone) persist();
+  if (final) {
+    setTimeout(() => {
+      if (battle && current === run) showDarkness();
+    }, 450 * k);
+  }
+  run.from = Math.max(run.from, lastHeard + 1);
+  return { res, wrong: counted.length - right, weak, counted: counted.length, k };
 }
 $("btn-record").onclick = onRecord;
 
@@ -1023,6 +1141,9 @@ function winBattle() {
   const stars = reward(battle);
   const grew = state.world.landLevel < maxLevel();
   state.world.stars += stars;
+  // a battle won: back to the normal 7 minutes, and leaving is allowed again
+  battleWon(state.world);
+  locked = false;
   if (grew) {
     state.world.landLevel += 1;
     scatterNewLand(state.world, state.world.landLevel - 1, state.world.landLevel);
@@ -1043,6 +1164,7 @@ $("btn-win-close").onclick = () => {
 };
 
 function endBattle(wonIt) {
+  rec = null; // a piece still being checked no longer counts (current is gone)
   if (recorder.recording) {
     stopFollowing();
     recorder.stop();
@@ -1050,6 +1172,10 @@ function endBattle(wonIt) {
   }
   const left = current ?? lastSurah;
   paused = !wonIt && battle ? { battle, current: left && { ...left } } : null;
+  if (paused) {
+    battleLeft(state.world);
+    persist();
+  }
   lastSurah = null;
   showBattleButton();
   game.scene.stop("battle");
@@ -1124,10 +1250,15 @@ window.__game = {
   city: () => game.scene.getScene("city"),
   camera: () => game.scene.getScene("city").cameras.main,
   res: RES,
+  // the recording's hand-over numbers, so a browser test can make them short
+  handover: HANDOVER,
+  // the recording now, for the browser test
+  relay: () => rec,
   // the zoom as the child sees it, in CSS pixels for each world pixel
   zoom: () => game.scene.getScene("city").cameras.main.zoom / RES,
   battle: () => battle,
   darkness: DARKNESS,
+  leave: LEAVE,
   centreOnCell: (c, r) => game.scene.getScene("city").centreOnCell(c, r),
   items: ITEMS,
   land: { openRect, isOpen },

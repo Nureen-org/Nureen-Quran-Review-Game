@@ -10,6 +10,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { pathCells, pathLook } from "../logic/paths.js";
+import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark } from "../logic/wander.js";
 
@@ -1186,10 +1187,13 @@ export class CityScene extends Phaser.Scene {
 
   // Seven minutes of play with no battle (Bayan, 9 December late evening): the
   // darkness reaches over any wall for the lantern nearest it. A battle left
-  // part way is taken up again instead. Checked every frame, so a moment when
-  // it cannot go (a warning running, every lantern inside) only puts it off.
+  // part way is taken up again instead, and after one the wait is 4 minutes
+  // (Bayan, 10 December; leave.js). The count is in the save, so a reload does
+  // not put the 7 minutes back. Checked every frame, so a moment when it
+  // cannot go (a warning running, every lantern inside) only puts it off.
   forceIfDue() {
-    if (this.calm || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock)) return;
+    const limitS = catchAfterS(state.world, DARKNESS.BATTLE_AT_MOST_S);
+    if (this.calm || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
     if (this.captive) return this.startCapture(null);
     const l = nearestToDark(this.lanterns, (x) => this.darkDistance(x));
     if (!l) return;

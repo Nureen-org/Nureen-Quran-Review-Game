@@ -73,3 +73,33 @@ export function joinChunks(chunks, fromEnd = Infinity) {
   }
   return out;
 }
+
+/**
+ * The samples from `from` up to `to` (sample counts from the start of the
+ * recording) out of chunks that begin `offset` samples in, as one array.
+ * The parts of the range already dropped or not yet recorded are left out.
+ */
+export function sliceChunks(chunks, offset, from, to = Infinity) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const a = Math.max(0, Math.round(from) - offset);
+  const b = Math.min(total, Math.round(to) - offset);
+  const out = new Float32Array(Math.max(0, b - a));
+  let at = 0; // where chunk k starts, from the first chunk kept
+  for (const c of chunks) {
+    const s = Math.max(a, at), e = Math.min(b, at + c.length);
+    if (e > s) out.set(c.subarray(s - at, e - at), s - a);
+    at += c.length;
+    if (at >= b) break;
+  }
+  return out;
+}
+
+/**
+ * Drops the whole chunks that end at or before sample `before` (counted from
+ * the start of the recording). Returns how many samples are now dropped in all.
+ */
+export function dropBefore(chunks, offset, before) {
+  while (chunks.length && offset + chunks[0].length <= before) offset += chunks.shift().length;
+  return offset;
+}

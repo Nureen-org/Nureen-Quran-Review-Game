@@ -87,6 +87,8 @@ export const BATTLE = {
   noMic: "No microphone. Let the browser use it.",
   noChecker: "Could not check. Try again in a moment.",
   leave: "Leave (the lantern stays caught)",
+  // the third battle after leaving part way: no leaving until it is won (Bayan, 10 December)
+  leaveLocked: "Win this battle to leave",
   win: (stars, doubled, tripled) =>
     `You earned ${stars} stars${bonus(doubled, tripled)}. The darkness pulls back: new land to build on!`,
   winTop: (stars, doubled, tripled) =>

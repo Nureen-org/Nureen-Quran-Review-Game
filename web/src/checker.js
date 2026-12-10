@@ -2,8 +2,10 @@
 // While the child recites, the last few seconds go to POST /follow every few
 // seconds so the hidden words can open as she reaches them; at Stop the whole
 // recording goes to POST /check_surah. The microphone is asked for only when
-// the child presses the record button.
-import { Resampler, encodeWav, joinChunks, RATE } from "./logic/wav.js";
+// the child presses the record button. A long surah is sent in pieces while
+// the microphone keeps running (cut, and logic/handover.js), so the checker's
+// limit of three minutes a recording never stops her.
+import { Resampler, encodeWav, joinChunks, sliceChunks, dropBefore, RATE } from "./logic/wav.js";
 
 // On the local game port (3946, dev server or web/serve.py) the checker runs
 // separately on 3945. Anywhere else (the hosted game) the checker shares the
@@ -20,11 +22,14 @@ const WORKLET = `registerProcessor("lantern-tap", class extends AudioWorkletProc
 export class Recorder {
   constructor() {
     this.chunks = [];
+    this.dropped = 0; // samples from the start already let go (forget)
     this.recording = false;
+    this.onLost = null; // called when the microphone goes away while recording
   }
 
+  /** Seconds since the recording started, counting any let go. */
   get seconds() {
-    let n = 0;
+    let n = this.dropped;
     for (const c of this.chunks) n += c.length;
     return n / RATE;
   }
@@ -44,6 +49,13 @@ export class Recorder {
       throw e;
     }
     this.chunks = [];
+    this.dropped = 0;
+    // a microphone unplugged or taken by another app
+    for (const t of this.stream.getAudioTracks()) {
+      t.onended = () => {
+        if (this.recording) this.onLost?.();
+      };
+    }
     await resumed;
     const resampler = new Resampler(this.ctx.sampleRate);
     const take = (block) => {
@@ -74,8 +86,19 @@ export class Recorder {
     return new Blob([encodeWav(joinChunks(this.chunks, Math.round(seconds * RATE)))], { type: "audio/wav" });
   }
 
-  /** Stop and give back the whole recording as WAV. */
-  async stop() {
+  /** The recording from `fromS` to `toS` seconds as WAV, while it goes on. */
+  cut(fromS, toS = Infinity) {
+    const part = sliceChunks(this.chunks, this.dropped, fromS * RATE, toS * RATE);
+    return new Blob([encodeWav(part)], { type: "audio/wav" });
+  }
+
+  /** Let go of the audio before `beforeS` seconds; it is never sent again. */
+  forget(beforeS) {
+    this.dropped = dropBefore(this.chunks, this.dropped, beforeS * RATE);
+  }
+
+  /** Stop and give back the recording from `fromS` seconds (the whole of it by default) as WAV. */
+  async stop(fromS = 0) {
     this.recording = false;
     try {
       this.source?.disconnect();
@@ -85,8 +108,9 @@ export class Recorder {
     } catch {
       // already closed
     }
-    const all = joinChunks(this.chunks);
+    const all = sliceChunks(this.chunks, this.dropped, fromS * RATE);
     this.chunks = [];
+    this.dropped = 0;
     return { wav: new Blob([encodeWav(all)], { type: "audio/wav" }), seconds: all.length / RATE };
   }
 }

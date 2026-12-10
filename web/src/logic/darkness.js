@@ -25,6 +25,9 @@
 // for the lantern nearest to it (see CityScene.forceCapture). The random
 // catches above stay as they are and usually come first; barriers still keep
 // strays out until then.
+//
+// Bayan, 10 December: after a battle left part way the wait is 4 minutes, not
+// 7 (leave.js holds that rule and its numbers; CityScene passes the limit in).
 import { isOpen } from "./land.js";
 
 export const DARKNESS = {
@@ -61,9 +64,12 @@ export function sinceBattle(clock) {
   return clock.playMs - clock.lastBattleMs;
 }
 
-/** Whether the darkness must take a lantern now: 7 minutes of play with no battle. */
-export function battleDue(clock, d = DARKNESS) {
-  return sinceBattle(clock) >= d.BATTLE_AT_MOST_S * 1000;
+/**
+ * Whether the darkness must take a lantern now: 7 minutes of play with no
+ * battle, or `limitS` seconds when given (4 minutes after a battle left part way).
+ */
+export function battleDue(clock, d = DARKNESS, limitS = d.BATTLE_AT_MOST_S) {
+  return sinceBattle(clock) >= limitS * 1000;
 }
 
 /**

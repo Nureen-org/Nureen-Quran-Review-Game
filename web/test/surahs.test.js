@@ -66,7 +66,7 @@ test("a version 5 save loads with the eleven surahs ticked and the new entries n
   w.power = { day: "2026-12-09", seq: 1, surahs: { 112: { level: "half", others: 0, spentAt: 0 } } };
   s.setItem(SAVE_KEY, JSON.stringify(w));
   const back = load(s);
-  assert.equal(back.version, 7);
+  assert.equal(back.version, 8);
   assert.deepEqual(back.surahs, DEFAULT_CHOSEN);
   assert.deepEqual(back.power.surahs, w.power.surahs);
   setChosen(back, "2:285-286", true);
