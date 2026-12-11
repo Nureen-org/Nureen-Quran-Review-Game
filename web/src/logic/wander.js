@@ -80,13 +80,24 @@ export function findPath(world, from, to, water = waterCells(world), paths = nul
   const cost = new Map([[key(...from), 0]]);
   const came = new Map([[key(...from), null]]);
   const done = new Set();
-  // the maps are small (a few hundred cells), so a plain scan for the cheapest open cell is enough
-  const open = new Map([[key(...from), from]]);
-  while (open.size) {
-    let bestK = null, best = Infinity;
-    for (const k of open.keys()) if (cost.get(k) < best) { best = cost.get(k); bestK = k; }
-    const at = open.get(bestK);
-    open.delete(bestK);
+  // the open cells in a binary heap, cheapest first, ties to the one that came
+  // in first. A plain scan of them was fine on the desert but froze the judge
+  // link's full map, where a walk can cross thousands of cells.
+  const heap = new Heap();
+  let seq = 0;
+  const order = new Map([[key(...from), seq++]]);
+  // A*: each open cell is ranked by its cost so far plus the least the rest of
+  // the way could cost (every step on a path, straight at the goal), so the
+  // search heads for the goal and the route found is still the cheapest
+  const least = ([c, r]) => {
+    const dx = Math.abs(c - to[0]), dy = Math.abs(r - to[1]);
+    return (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy)) * Math.min(PATH_COST, 1);
+  };
+  heap.push([least(from), 0, key(...from), from]);
+  while (heap.size) {
+    const [, , bestK, at] = heap.pop();
+    if (done.has(bestK)) continue; // an older, dearer entry for a cell already reached
+    const best = cost.get(bestK);
     done.add(bestK);
     if (bestK === goal) break;
     for (const n of neighbours(world, water, ...at)) {
@@ -97,7 +108,8 @@ export function findPath(world, from, to, water = waterCells(world), paths = nul
       if (c < (cost.get(k) ?? Infinity)) {
         cost.set(k, c);
         came.set(k, at);
-        open.set(k, n);
+        if (!order.has(k)) order.set(k, seq++);
+        heap.push([c + least(n), order.get(k), k, n]);
       }
     }
   }
@@ -105,6 +117,49 @@ export function findPath(world, from, to, water = waterCells(world), paths = nul
   const path = [];
   for (let at = to; at; at = came.get(key(...at))) path.push(at);
   return path.reverse();
+}
+
+// A small binary heap of [cost, order, ...] entries, the lowest cost (then the lowest order) on top.
+class Heap {
+  constructor() {
+    this.a = [];
+  }
+  get size() {
+    return this.a.length;
+  }
+  static less(x, y) {
+    return x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]);
+  }
+  push(e) {
+    const a = this.a;
+    a.push(e);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!Heap.less(a[i], a[p])) break;
+      [a[i], a[p]] = [a[p], a[i]];
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && Heap.less(a[l], a[m])) m = l;
+        if (r < a.length && Heap.less(a[r], a[m])) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]];
+        i = m;
+      }
+    }
+    return top;
+  }
 }
 
 /** The walkable cell nearest to a cell (itself if it is walkable), or null. */

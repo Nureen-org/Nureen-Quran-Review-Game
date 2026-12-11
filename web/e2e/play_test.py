@@ -3533,6 +3533,477 @@ def prayer_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan, 11 December: the judge link ?worlds=open, every button with real pointer events (E2E_ONLY=judge) ----------
+# Its own browser, with the computer's graphics when there are any (headless
+# Chromium otherwise draws in software, where every frame of the town is slow),
+# and none of the switches the other parts set: prayer times on, surah of the day on.
+
+JUDGE = "?worlds=open"
+GPU_ARGS = ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+MEDIA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+
+# frame times from requestAnimationFrame, long tasks, and how long each change to the town takes to handle (world-changed)
+PERF_WATCH = """(() => { const w = window.__perf = { ft: [], long: [], changes: [] }; let last = performance.now();
+  const f = (t) => { w.ft.push(t - last); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) w.long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }); } catch (e) {}
+  const bus = window.__game.bus, emit = bus.emit.bind(bus);
+  bus.emit = (name, ...args) => { if (name !== 'world-changed') return emit(name, ...args); const t = performance.now(); const r = emit(name, ...args); w.changes.push(performance.now() - t); return r; };
+})()"""
+PERF_REPORT = """(() => { const w = window.__perf, ft = w.ft.slice(5).sort((a, b) => a - b), n = ft.length;
+  return { frames: n, median: ft[n >> 1], p95: ft[Math.floor(n * 0.95)], long: w.long.length, longMax: Math.max(0, ...w.long),
+    changes: w.changes.length, changeMax: Math.round(Math.max(0, ...w.changes)) }; })()"""
+GPU_NAME = "(() => { const g = document.createElement('canvas').getContext('webgl'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()"
+
+# A judge's town saved by an older version of the game: version 7, a land level, Normal or Fast still in it, battles left part way.
+OLD_DEMO_SAVE = """(() => { const items = []; let id = 1;
+  for (let c = 4; c < 36; c += 4) for (let r = 4; r < 24; r += 4) items.push({ id: id++, kind: ['rock1', 'tree1', 'tent', 'path', 'cactus2'][id % 5], col: c, row: r });
+  localStorage.setItem('lantern-game-world-demo', JSON.stringify({ version: 7, stars: 2400, landLevel: 3, items, recited: { 112: [Date.now() - 86400000] },
+    nextId: id, tutorialDone: true, leave: { count: 2 }, mode: 'fast', fastSurahs: [112], power: {} }));
+  localStorage.setItem('lantern-game-world', JSON.stringify({ version: 10, stars: 31, land: { rects: [[12, 8, 28, 20]] }, items: [], recited: {}, nextId: 1, tutorialDone: true })); })()"""
+
+
+def judge_page(browser, phone, url, old_save=False):
+    if phone:
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    if old_save:
+        page.evaluate(OLD_DEMO_SAVE)
+    page.goto(URL + url)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(2500)
+    return ctx, page, errors
+
+
+def real_press(page, phone, sel):
+    """A real click or tap in the middle of an element, after scrolling it into view; returns what was under the pointer."""
+    el = page.locator(sel).first
+    el.scroll_into_view_if_needed()
+    b = el.bounding_box()
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    hit = page.evaluate(f"(() => {{ const e = document.elementFromPoint({x}, {y}); const t = e && e.closest('[data-testid], [id]'); return t ? (t.dataset.testid || t.id) : null; }})()")
+    if phone:
+        page.touchscreen.tap(x, y)
+    else:
+        page.mouse.click(x, y)
+    return hit
+
+
+def close_intro(page, phone):
+    """The welcome at the start, closed with real presses; the prayer times question, answered No thanks."""
+    for _ in range(6):
+        if page.is_visible("[data-testid=tutorial-next]"):
+            real_press(page, phone, "[data-testid=tutorial-next]")
+            page.wait_for_timeout(250)
+    page.wait_for_timeout(1300)
+    if page.is_visible("#prayer-ask-no"):
+        real_press(page, phone, "#prayer-ask-no")
+        page.wait_for_timeout(200)
+
+
+def canvas_tap(page, phone, cdp, x, y):
+    if phone:
+        finger_tap(cdp, page, (x, y))
+    else:
+        page.mouse.click(x, y)
+
+
+def canvas_drag(page, phone, cdp, a, b, steps=10):
+    if phone:
+        finger_drag(cdp, page, a, b, steps)
+    else:
+        page.mouse.move(*a)
+        page.mouse.down()
+        page.mouse.move(*b, steps=steps)
+        page.mouse.up()
+
+
+# the screen point that puts a carried item of `kind` down on cell (c, r): the middle of its footprint
+FOOT_POINT = """([kind, c, r]) => { const d = window.__game.items[kind]; return window.__game.cellToScreen(c + d.w / 2 - 0.5, r + d.h / 2 - 0.5); }"""
+# a free spot in view for `kind` in `world`: open land of that world, clear, with its middle well inside the view above the bar
+SPOT_IN_VIEW = """([kind, world]) => { const g = window.__game, d = g.items[kind], s = g.city(), v = s.viewCells();
+  const top = document.getElementById('bar').getBoundingClientRect().top; let best = null;
+  const mc = (v.c0 + v.c1) / 2, mr = (v.r0 + v.r1) / 2;
+  for (let c = Math.floor(v.c0); c < v.c1; c++) for (let r = Math.floor(v.r0); r < v.r1; r++) {
+    if (g.placeProblem(kind, c, r) !== null || g.worldAt(c, r) !== world || g.worldAt(c + d.w - 1, r + d.h - 1) !== world) continue;
+    const p = g.cellToScreen(c + d.w / 2 - 0.5, r + d.h / 2 - 0.5);
+    if (p.x < 40 || p.x > innerWidth - 40 || p.y < 70 || p.y > top - 40) continue;
+    const k = (c - mc) ** 2 + (r - mr) ** 2; if (!best || k < best[2]) best = [c, r, k]; }
+  return best && best.slice(0, 2); }"""
+# where on the minimap to tap to look at cell (c, r)
+MINIMAP_POINT = """([c, r]) => { const m = window.__game.minimap, f = m.frame(), box = document.getElementById('minimap').getBoundingClientRect();
+  const W = m.base.width, H = m.base.height;
+  return { x: box.left + ((f.ox + (c - f.c0) * f.px) / W) * box.width, y: box.top + ((f.oy + (r - f.r0) * f.px) / H) * box.height }; }"""
+# the middle of each world, for looking at it on the minimap
+WORLD_LOOK = {"desert": (20, 14), "mushroom": (20, -8), "shipwreck": (20, 38)}
+
+
+def judge_battles(page, phone, ok, tag):
+    """Start battle with a real press, win a battle, then leave one part way and take it up again with Resume battle."""
+    t0 = page.evaluate("performance.now()")
+    hit = real_press(page, phone, "[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+    secs = (page.evaluate("performance.now()") - t0) / 1000
+    ok(f"judge ({tag}): Start battle, pressed for real, takes a lantern and opens the battle ({hit}, {secs:.1f} s)", hit == "start-battle" and secs < 12)
+    page.wait_for_timeout(600)
+    # the first battle's explanation, if it shows, is closed with its own button
+    for sel in ("#first-battle-ok",):
+        if page.is_visible(sel):
+            real_press(page, phone, sel)
+            page.wait_for_timeout(300)
+    # a surah the town has not recited yet wins alone (an old save may have recited al-Ikhlas)
+    new = page.evaluate("[112, 114, 111, 110].find(n => !(n in window.__game.state.world.recited))")
+    real_press(page, phone, f"[data-testid=surah-{new}]")
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_timeout(1000)
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=20000)
+    stars0 = stars(page)
+    real_press(page, phone, "[data-testid=win-close]")
+    page.wait_for_timeout(1500)
+    ok(f"judge ({tag}): a new surah recited whole wins the battle and goes back to the town ({page.evaluate('window.__game.state.mode')}, {stars0} stars)",
+       page.evaluate("window.__game.state.mode") == "city" and page.is_visible("[data-testid=start-battle]"))
+    # a second battle, left part way: Leave is always allowed on this link
+    real_press(page, phone, "[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+    page.wait_for_timeout(600)
+    real_press(page, phone, "[data-testid=surah-113]")
+    FAKE["stop_after"] = 2
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_timeout(1000)
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Keep going')", timeout=10000)
+    page.wait_for_timeout(1500)
+    real_press(page, phone, "#btn-other-surah")
+    page.wait_for_timeout(300)
+    leave = page.evaluate("(() => { const b = document.querySelector('#surah-list .leave'); return b && { disabled: b.disabled, text: b.textContent }; })()")
+    real_press(page, phone, "#surah-list .leave")
+    page.wait_for_timeout(1200)
+    btn = page.evaluate("document.getElementById('btn-battle').textContent")
+    ok(f"judge ({tag}): Leave works part way, no limit on this link, and the button says Resume battle ({leave}, {btn!r})",
+       leave and not leave["disabled"] and page.evaluate("window.__game.state.mode") == "city" and btn == "Resume battle")
+    real_press(page, phone, "[data-testid=start-battle]")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=10000)
+    page.wait_for_timeout(500)
+    ok(f"judge ({tag}): Resume battle takes her back to al-Falaq where she left it", page.is_visible("#recite") and "113" in page.evaluate("document.getElementById('recite-surah').textContent"))
+    real_press(page, phone, "#btn-other-surah")
+    page.wait_for_timeout(300)
+    real_press(page, phone, "#surah-list .leave")
+    page.wait_for_timeout(1200)
+    ok(f"judge ({tag}): and leaving again is fine too", page.evaluate("window.__game.state.mode") == "city")
+
+
+def judge_shop(page, phone, ok, tag, cdp, every=True):
+    """Every item of every world's shop put down with real presses (on a phone one of each tab), each taken back with Undo."""
+    failed, done = [], 0
+    for world in ("desert", "mushroom", "shipwreck"):
+        look = page.evaluate(MINIMAP_POINT, list(WORLD_LOOK[world]))
+        canvas_tap(page, False, cdp, look["x"], look["y"]) if not phone else page.touchscreen.tap(look["x"], look["y"])
+        page.wait_for_timeout(900)
+        if world != "desert" or page.is_visible("#world-tabs:not([hidden])"):
+            real_press(page, phone, f"[data-testid=world-{world}]")
+            page.wait_for_timeout(250)
+        shop = page.evaluate("window.__game.shopWorld()")
+        if shop != world:
+            failed.append(f"{world}: shop shows {shop}")
+            continue
+        for tab in ("buildings", "nature", "props"):
+            real_press(page, phone, f"[data-testid=tab-{tab}]")
+            page.wait_for_timeout(200)
+            sel = page.evaluate("document.querySelector('#inventory .tabs [aria-selected=true]').dataset.testid")
+            if sel != f"tab-{tab}":
+                failed.append(f"tab {tab} not selected ({sel})")
+            kinds = page.evaluate("[...document.querySelectorAll('#inventory .items .item:not(.help-tile)')].map(b => b.dataset.testid.slice(5))")
+            for kind in (kinds if every else kinds[:1]):
+                spot = page.evaluate(SPOT_IN_VIEW, [kind, world])
+                if not spot:
+                    page.evaluate(f"window.__game.city().centreInView({WORLD_LOOK[world][0] + 3} * 64, {WORLD_LOOK[world][1] + 2} * 64)")
+                    page.wait_for_timeout(300)
+                    spot = page.evaluate(SPOT_IN_VIEW, [kind, world])
+                if not spot:
+                    failed.append(f"{kind}: no free spot in view")
+                    continue
+                n0, s0 = len(page.evaluate("window.__game.state.world.items")), stars(page)
+                real_press(page, phone, f"[data-testid=item-{kind}]")
+                page.wait_for_timeout(150)
+                pt = page.evaluate(FOOT_POINT, [kind, spot[0], spot[1]])
+                if phone:
+                    # a finger brings the item to the spot with one tap and puts it down with a second
+                    finger_tap(cdp, page, (pt["x"], pt["y"]))
+                    page.wait_for_timeout(120)
+                    finger_tap(cdp, page, (pt["x"], pt["y"]))
+                else:
+                    page.mouse.move(pt["x"], pt["y"])
+                    page.mouse.click(pt["x"], pt["y"])
+                page.wait_for_timeout(200)
+                placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === '{kind}' && i.col === {spot[0]} && i.row === {spot[1]})")
+                price = page.evaluate(f"window.__game.items['{kind}'].price")
+                if not placed or stars(page) != s0 - price:
+                    failed.append(f"{kind} at {spot}: placed {placed}, stars {s0} -> {stars(page)}, toast {page.evaluate('document.getElementById(\"toast\").textContent')!r}")
+                # a path or a rock stays in hand: Undo puts it away first, then takes the item back
+                if page.evaluate("window.__game.state.tool"):
+                    real_press(page, phone, "[data-testid=undo]")
+                    page.wait_for_timeout(120)
+                real_press(page, phone, "[data-testid=undo]")
+                page.wait_for_timeout(200)
+                if placed and (len(page.evaluate("window.__game.state.world.items")) != n0 or stars(page) != s0):
+                    failed.append(f"{kind}: Undo did not take it back")
+                done += 1
+    ok(f"judge ({tag}): {done} shop items, every world and tab, put down with real presses for their price and taken back with Undo ({failed[:6]})",
+       done >= (40 if every else 9) and not failed)
+
+
+def judge_town(browser, ok, phone, old_save, tag):
+    ctx, page, errors = judge_page(browser, phone, JUDGE, old_save)
+    cdp = ctx.new_cdp_session(page)
+    close_intro(page, phone)
+    gpu = page.evaluate(GPU_NAME)
+    page.evaluate(PERF_WATCH)
+    st = page.evaluate("({ stars: window.__game.state.world.stars, items: window.__game.state.world.items.length, outer: window.__game.state.world.land.outer.at(-1), free: window.__game.state.world.freeLeave })")
+    ok(f"judge ({tag}): the whole map is open with 2000 stars and no leave limits ({st})", st["stars"] >= 2000 and st["outer"] == [-20, -20, 60, 48] and st["free"])
+    # sound off and on
+    for want in ("false", "true"):
+        real_press(page, phone, "[data-testid=sound]")
+        page.wait_for_timeout(150)
+        got = page.evaluate("document.querySelector('[data-testid=sound]').getAttribute('aria-pressed')")
+        ok(f"judge ({tag}): the sound button turns the sound {'off' if want == 'false' else 'on'} ({got})", got == want)
+    # How to play opens and closes
+    real_press(page, phone, "[data-testid=help-tile]" if page.is_visible("[data-testid=help-tile]") else "[data-testid=help]")
+    page.wait_for_timeout(300)
+    shown = page.is_visible("#tutorial")
+    close_intro(page, phone)
+    ok(f"judge ({tag}): How to play opens, and closes with its own button ({shown})", shown and not page.is_visible("#tutorial"))
+    # pan by dragging the ground, and zoom
+    s0 = scroll(page)
+    w, h = (390, 844) if phone else (1280, 800)
+    for k in range(8):
+        a = (w * 0.5, h * 0.3)
+        b = (w * 0.5 + (120 if k % 2 else -120), h * 0.3 + (60 if k % 4 < 2 else -60))
+        # a drag that starts on a placed thing carries it now; this pans, so it starts on bare ground
+        free = page.evaluate(f"""(() => {{ const s = window.__game.city(), top = document.getElementById('bar').getBoundingClientRect().top;
+          for (let y = 80; y < top - 120; y += 16) for (let x = 140; x < innerWidth - 140; x += 16) {{
+            const [c, r] = s.plainCell({{ x: x * window.__game.res, y: y * window.__game.res }});
+            if (!window.__game.itemAt(c, r) && document.elementFromPoint(x, y)?.tagName === 'CANVAS') return [x, y]; }} return null; }})()""")
+        if free:
+            a = (free[0], free[1])
+            b = (free[0] + (120 if k % 2 else -120), free[1] + (60 if k % 4 < 2 else -60))
+        canvas_drag(page, phone, cdp, a, b)
+        page.wait_for_timeout(120)
+        if k == 0:
+            s1 = scroll(page)
+    ok(f"judge ({tag}): dragging the ground pans the map ({s0} -> {s1})", s0 != s1)
+    z0 = page.evaluate("window.__game.zoom()")
+    if phone:
+        mid = (195, 300)
+        touch(cdp, "touchStart", [(mid[0] - 40, mid[1]), (mid[0] + 40, mid[1])])
+        for k in range(1, 9):
+            touch(cdp, "touchMove", [(mid[0] - 40 - 8 * k, mid[1]), (mid[0] + 40 + 8 * k, mid[1])])
+            page.wait_for_timeout(30)
+        touch(cdp, "touchEnd", [])
+    else:
+        page.mouse.move(640, 300)
+        for _ in range(3):
+            page.mouse.wheel(0, 120)
+            page.wait_for_timeout(80)
+    page.wait_for_timeout(300)
+    z1 = page.evaluate("window.__game.zoom()")
+    ok(f"judge ({tag}): {'a pinch' if phone else 'the wheel'} zooms ({z0:.2f} -> {z1:.2f})", abs(z1 - z0) > 0.05)
+    page.evaluate("window.__game.city().fitView()")
+    page.wait_for_timeout(300)
+    # the minimap: a tap there looks at that place, and the world tabs open for what is in view
+    for world in ("mushroom", "shipwreck", "desert"):
+        pt = page.evaluate(MINIMAP_POINT, list(WORLD_LOOK[world]))
+        if phone:
+            page.touchscreen.tap(pt["x"], pt["y"])
+        else:
+            page.mouse.click(pt["x"], pt["y"])
+        page.wait_for_timeout(900)
+        v = page.evaluate("window.__game.city().viewCells()")
+        mid = ((v["c0"] + v["c1"]) / 2, (v["r0"] + v["r1"]) / 2)
+        real_press(page, phone, f"[data-testid=world-{world}]")
+        page.wait_for_timeout(250)
+        ok(f"judge ({tag}): a tap on the minimap looks at the {world} world, and its tab opens its shop ({mid[0]:.0f},{mid[1]:.0f}; {page.evaluate('window.__game.shopWorld()')})",
+           abs(mid[0] - WORLD_LOOK[world][0]) < 6 and abs(mid[1] - WORLD_LOOK[world][1]) < 6 and page.evaluate("window.__game.shopWorld()") == world)
+    # the shop, every item
+    judge_shop(page, phone, ok, tag, cdp, every=not phone)
+    # put a tent down, then move it: press and drag it; then tap it and tap where it goes; Undo puts it back
+    look = page.evaluate(MINIMAP_POINT, list(WORLD_LOOK["desert"]))
+    page.touchscreen.tap(look["x"], look["y"]) if phone else page.mouse.click(look["x"], look["y"])
+    page.wait_for_timeout(900)
+    real_press(page, phone, "[data-testid=world-desert]")
+    real_press(page, phone, "[data-testid=tab-buildings]")
+    spot = page.evaluate(SPOT_IN_VIEW, ["tent", "desert"])
+    real_press(page, phone, "[data-testid=item-tent]")
+    pt = page.evaluate(FOOT_POINT, ["tent", spot[0], spot[1]])
+    if phone:
+        finger_tap(cdp, page, (pt["x"], pt["y"]))
+        page.wait_for_timeout(120)
+    canvas_tap(page, phone, cdp, pt["x"], pt["y"])
+    page.wait_for_timeout(250)
+    tent = page.evaluate(f"window.__game.state.world.items.find(i => i.kind === 'tent' && i.col === {spot[0]} && i.row === {spot[1]})")
+    ok(f"judge ({tag}): a tent goes down with real presses ({spot})", tent is not None)
+    if tent:
+        # the tent's bottom row, where a press finds it, and a free spot to drag it to
+        to = page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, it = w.items.find(i => i.id === {tent['id']}); let best = null;
+          for (let dc = -6; dc <= 6; dc++) for (let dr = -4; dr <= 4; dr++) {{ if (Math.abs(dc) + Math.abs(dr) < 3) continue;
+            const c = it.col + dc, r = it.row + dr; const p = g.cellToScreen(c + 0.5, r + 0.5); const top = document.getElementById('bar').getBoundingClientRect().top;
+            if (p.x < 40 || p.x > innerWidth - 40 || p.y < 70 || p.y > top - 40) continue;
+            const old = [it.col, it.row]; it.col = -999; const free = g.placeProblem('tent', c, r) === null; [it.col, it.row] = old;
+            if (free && (!best || Math.abs(dc) + Math.abs(dr) < best[2])) best = [c, r, Math.abs(dc) + Math.abs(dr)]; }}
+          return best && best.slice(0, 2); }})()""")
+        a = page.evaluate(f"window.__game.cellToScreen({tent['col']} + 1, {tent['row']} + 1)")
+        b = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
+        canvas_drag(page, phone, cdp, (a["x"], a["y"]), (b["x"], b["y"]), steps=12)
+        page.wait_for_timeout(400)
+        moved = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+        ok(f"judge ({tag}): pressing on the tent and dragging it moves it, and letting go puts it down there ({tent['col']},{tent['row']} -> {moved['col']},{moved['row']}, wanted {to}; hand {page.evaluate('window.__game.state.tool')})",
+           [moved["col"], moved["row"]] == to and page.evaluate("window.__game.state.tool") is None)
+        # tap it, tap where it goes
+        a = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
+        canvas_tap(page, phone, cdp, a["x"], a["y"])
+        page.wait_for_timeout(200)
+        picked = page.evaluate("window.__game.state.tool")
+        b = page.evaluate(FOOT_POINT, ["tent", tent["col"], tent["row"]])
+        if phone:
+            finger_tap(cdp, page, (b["x"], b["y"]))
+            page.wait_for_timeout(120)
+        else:
+            page.mouse.move(b["x"], b["y"])
+        canvas_tap(page, phone, cdp, b["x"], b["y"])
+        page.wait_for_timeout(300)
+        back = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+        ok(f"judge ({tag}): a tap picks the tent up and a tap puts it down again ({picked}, now {back['col']},{back['row']})",
+           picked and picked["type"] == "move" and [back["col"], back["row"]] == [tent["col"], tent["row"]])
+        real_press(page, phone, "[data-testid=undo]")
+        page.wait_for_timeout(250)
+        undone = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+        ok(f"judge ({tag}): Undo takes the last move back ({undone['col']},{undone['row']})", [undone["col"], undone["row"]] == to)
+        # the shovel digs it up and gives half back
+        s0 = stars(page)
+        real_press(page, phone, "[data-testid=shovel]")
+        page.wait_for_timeout(150)
+        a = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
+        canvas_tap(page, phone, cdp, a["x"], a["y"])
+        page.wait_for_timeout(700)
+        gone = not page.evaluate(f"window.__game.state.world.items.some(i => i.id === {tent['id']})")
+        ok(f"judge ({tag}): the shovel digs the tent up for half its price ({s0} -> {stars(page)})", gone and stars(page) == s0 + 15)
+        real_press(page, phone, "[data-testid=shovel]")
+        page.wait_for_timeout(150)
+        ok(f"judge ({tag}): pressing the shovel again puts it away", page.evaluate("window.__game.state.tool") is None)
+    # a flower lamp left standing in the mushroom world: every change of tool threw with one in the town, so Start battle stuck half way (Bayan's "Start battle is not working")
+    look = page.evaluate(MINIMAP_POINT, list(WORLD_LOOK["mushroom"]))
+    page.touchscreen.tap(look["x"], look["y"]) if phone else page.mouse.click(look["x"], look["y"])
+    page.wait_for_timeout(900)
+    real_press(page, phone, "[data-testid=world-mushroom]")
+    real_press(page, phone, "[data-testid=tab-props]")
+    spot = page.evaluate(SPOT_IN_VIEW, ["m_lamp", "mushroom"])
+    real_press(page, phone, "[data-testid=item-m_lamp]")
+    pt = page.evaluate(FOOT_POINT, ["m_lamp", spot[0], spot[1]])
+    if phone:
+        finger_tap(cdp, page, (pt["x"], pt["y"]))
+        page.wait_for_timeout(120)
+    else:
+        page.mouse.move(pt["x"], pt["y"])
+    canvas_tap(page, phone, cdp, pt["x"], pt["y"])
+    page.wait_for_timeout(300)
+    if page.evaluate("window.__game.state.tool"):
+        real_press(page, phone, "[data-testid=undo]")
+    ok(f"judge ({tag}): a flower lamp stays in the mushroom world ({spot})", page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'm_lamp' && i.col === {spot[0]} && i.row === {spot[1]})"))
+    # battles
+    judge_battles(page, phone, ok, tag)
+    perf = page.evaluate(PERF_REPORT)
+    real_gpu = "SwiftShader" not in gpu and gpu != ""
+    ok(f"judge ({tag}): each change to the town is handled quickly, at most 60 ms ({perf['changes']} changes, slowest {perf['changeMax']} ms; it was about 300 ms on a fast computer)",
+       perf["changes"] >= 10 and perf["changeMax"] <= 60)
+    if real_gpu:
+        ok(f"judge ({tag}): the frames keep up through all of it ({perf}, {gpu})", perf["median"] < 20 and perf["p95"] < 40 and perf["longMax"] < 400)
+    else:
+        print(f"note: judge ({tag}) frames in software drawing, not checked: {perf}")
+    if phone:
+        page.screenshot(path=SHOTS / f"judge_{tag}.png")
+    ok(f"judge ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+    return perf
+
+
+def judge_idle(browser, ok, phone, tag):
+    """A minute in the judge's town, panning round the big map, at a phone's speed (the computer slowed four times): no frame stalls."""
+    ctx, page, errors = judge_page(browser, phone, JUDGE)
+    cdp = ctx.new_cdp_session(page)
+    close_intro(page, phone)
+    gpu = page.evaluate(GPU_NAME)
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+    page.evaluate(PERF_WATCH)
+    w, h = (390, 844) if phone else (1280, 800)
+    for k in range(40):
+        page.evaluate(f"window.__game.city().centreInView(({-15 + (k * 7) % 70}) * 64, ({-15 + (k * 11) % 58}) * 64)")
+        page.wait_for_timeout(1400)
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+    perf = page.evaluate(PERF_REPORT)
+    if "SwiftShader" not in gpu and gpu:
+        ok(f"judge ({tag}): a minute over the whole map at a quarter of the computer's speed keeps the frames smooth ({perf})", perf["median"] < 25 and perf["p95"] < 45)
+    else:
+        print(f"note: judge ({tag}) idle frames in software drawing, not checked: {perf}")
+    ok(f"judge ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def judge_normal(browser, ok):
+    """The normal link with the same real presses: a tent down, dragged, dug up; a battle won."""
+    ctx, page, errors = judge_page(browser, False, "")
+    cdp = ctx.new_cdp_session(page)
+    close_intro(page, False)
+    page.evaluate("(() => { const w = window.__game.state.world; w.stars = 300; window.__game.bus.emit('world-changed'); })()")
+    page.evaluate("window.__game.centreOnCell(22, 16)")
+    page.wait_for_timeout(300)
+    spot = page.evaluate(SPOT_IN_VIEW, ["tent", "desert"])
+    real_press(page, False, "[data-testid=item-tent]")
+    pt = page.evaluate(FOOT_POINT, ["tent", spot[0], spot[1]])
+    page.mouse.move(pt["x"], pt["y"])
+    page.mouse.click(pt["x"], pt["y"])
+    page.wait_for_timeout(250)
+    tent = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tent')")
+    ok(f"judge (normal link): a tent goes down with a real click ({spot}, {tent and [tent['col'], tent['row']]})", tent and [tent["col"], tent["row"]] == spot)
+    to = page.evaluate(f"""(() => {{ const g = window.__game, it = g.state.world.items.find(i => i.kind === 'tent'); for (const [dc, dr] of [[3, 0], [-3, 0], [0, 3], [3, 2], [-3, 2]]) {{
+      const old = [it.col, it.row]; it.col = -999; const free = g.placeProblem('tent', old[0] + dc, old[1] + dr) === null; [it.col, it.row] = old; if (free) return [old[0] + dc, old[1] + dr]; }} return null; }})()""")
+    a = page.evaluate(f"window.__game.cellToScreen({spot[0]} + 1, {spot[1]} + 1)")
+    b = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
+    canvas_drag(page, False, cdp, (a["x"], a["y"]), (b["x"], b["y"]), steps=12)
+    page.wait_for_timeout(300)
+    moved = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+    ok(f"judge (normal link): pressing on the tent and dragging moves it ({moved['col']},{moved['row']}, wanted {to})", [moved["col"], moved["row"]] == to)
+    judge_battles(page, False, ok, "normal link")
+    ok(f"judge (normal link): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def judge_run(browser, ok):
+    gpu_browser = browser.browser_type.launch(headless=True, args=GPU_ARGS + MEDIA_ARGS)
+    # JUDGE_ONLY=desk,old,phone,phoneold,idle,normal runs some
+    parts = {"desk": lambda: judge_town(gpu_browser, ok, False, False, "desktop"),
+             "old": lambda: judge_town(gpu_browser, ok, False, True, "desktop, old save"),
+             "phone": lambda: judge_town(gpu_browser, ok, True, False, "phone"),
+             "phoneold": lambda: judge_town(gpu_browser, ok, True, True, "phone, old save"),
+             "idle": lambda: judge_idle(gpu_browser, ok, False, "desktop idle"),
+             "normal": lambda: judge_normal(gpu_browser, ok)}
+    pick = os.environ.get("JUDGE_ONLY")
+    try:
+        for k, run in parts.items():
+            if not pick or k in pick.split(","):
+                run()
+    finally:
+        gpu_browser.close()
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -3557,8 +4028,8 @@ def main() -> int:
                 ctx.add_init_script("window.__noPrayer = true")
             return ctx
         browser.new_context = seeded
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer"):
-            {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge"):
+            {"judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
              "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
@@ -3717,10 +4188,13 @@ def main() -> int:
         page.keyboard.up("w")
         s2 = scroll(page)
         ok("WASD pans the view", s2[1] < s1[1] - 50)
-        page.mouse.move(640, 360)
+        # from bare ground: a drag that starts on a placed thing carries it (Bayan, 11 December)
+        bare = page.evaluate("""(() => { const s = window.__game.city(); for (let y = 360; y > 120; y -= 16) for (let x = 640; x < 1000; x += 16) {
+          const [c, r] = s.plainCell({ x: x * window.__game.res, y: y * window.__game.res }); if (!window.__game.itemAt(c, r)) return [x, y]; } return [640, 360]; })()""")
+        page.mouse.move(*bare)
         page.mouse.down()
-        page.mouse.move(560, 300, steps=6)
-        page.mouse.move(440, 260, steps=6)
+        page.mouse.move(bare[0] - 80, bare[1] - 60, steps=6)
+        page.mouse.move(bare[0] - 200, bare[1] - 100, steps=6)
         page.mouse.up()
         s3 = scroll(page)
         ok("dragging pans the view", s3[0] > s2[0] + 50)
@@ -4181,7 +4655,10 @@ def phone_run(browser, ok):
     page.tap("[data-testid=item-jar1]")
     # one finger pans the town
     s0 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
-    finger_drag(cdp, page, (300, 300), (150, 200))
+    # from bare ground: a finger that starts on a placed thing carries it (Bayan, 11 December)
+    bare = page.evaluate("""(() => { const s = window.__game.city(); for (let y = 300; y > 100; y -= 12) for (let x = 300; x < 380; x += 12) {
+      const [c, r] = s.plainCell({ x: x * window.__game.res, y: y * window.__game.res }); if (!window.__game.itemAt(c, r)) return [x, y]; } return [300, 300]; })()""")
+    finger_drag(cdp, page, tuple(bare), (bare[0] - 150, bare[1] - 100))
     s1 = page.evaluate("(() => { const c = window.__game.camera(); return [c.scrollX, c.scrollY]; })()")
     ok(f"phone: one finger pans the town ({s0} to {s1})", s1[0] > s0[0] + 50 and page.evaluate("window.__game.state.tool") is None)
     # two fingers zoom

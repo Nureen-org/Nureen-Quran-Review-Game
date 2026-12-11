@@ -15,7 +15,7 @@ import { pathCells, pathLook } from "../logic/paths.js";
 import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
-import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, walkBlocked, pebbleCells, PEBBLE_SLOW } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, pebbleCells, PEBBLE_SLOW, PEBBLE_GLIDE } from "../logic/wander.js";
 
 // The part of the map in play, in cells: the desert's map, or once the land
 // has grown past the desert, the whole map with the mushroom and shipwreck worlds.
@@ -65,6 +65,7 @@ function stepCells([c, r], [tc, tr]) {
 const carrying = (tool) => Boolean(tool && (tool.type === "place" || tool.type === "move"));
 // How far past the map the ground is drawn, in cells.
 const MARGIN = 6;
+const CHUNK = 8; // cells a side of the squares the ground and flames are shown and hidden in (cull)
 const LANTERN_H = 78;
 // A path draws lanterns in only when it reaches the cells that touch the
 // darkness, so an ordinary path near the edge does not.
@@ -153,7 +154,8 @@ export class CityScene extends Phaser.Scene {
     this.calm = false;
     this.drawGround();
     this.syncItems();
-    this.lastBlocked = [...blockedCells(state.world)].sort().join(";");
+    this.walkVersion = 0;
+    this.lastBlocked = this.walkSets().blocked;
 
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
@@ -396,6 +398,8 @@ export class CityScene extends Phaser.Scene {
     this.veilLayer.removeAll(true);
     for (const f of this.flames) f.destroy();
     this.flames = [];
+    this.chunks = new Map();
+    this.chunkView = null;
     const level = state.world.land;
     const open = (c, r) => isOpen(level, c, r);
     const e = extent();
@@ -414,6 +418,7 @@ export class CityScene extends Phaser.Scene {
           .setAngle(Math.floor(h * 4) * 90)
           .setFlipX(hash2(r + 5, c + 71) > 0.5);
         this.groundLayer.add(img);
+        this.inChunk(img);
         if (worlds) this.groundEdge(c, r, world);
       }
     }
@@ -423,6 +428,40 @@ export class CityScene extends Phaser.Scene {
     }
     this.drawVeil(open);
     this.drawFlames(open);
+    this.cull();
+  }
+
+  // Only the ground tiles and dark flames near the view are drawn. The judge
+  // link's full map has over 8000 tiles and 2400 flames, and drawing them all
+  // every frame, when the view shows a hundred or so, made the frames on a
+  // tablet slow. They are kept in squares of CHUNK cells, shown and hidden a
+  // square at a time as the view moves; a hidden flame's animation waits.
+  inChunk(obj) {
+    const k = `${Math.floor(obj.x / (CHUNK * CELL))},${Math.floor(obj.y / (CHUNK * CELL))}`;
+    let chunk = this.chunks.get(k);
+    if (!chunk) this.chunks.set(k, (chunk = { objs: [], shown: true, cx: Math.floor(obj.x / (CHUNK * CELL)), cy: Math.floor(obj.y / (CHUNK * CELL)) }));
+    chunk.objs.push(obj);
+  }
+
+  cull() {
+    if (!this.chunks) return;
+    const v = this.cameras.main.worldView, size = CHUNK * CELL;
+    // a chunk's flames reach up to about three cells past it, and the view may have moved since worldView was last worked out
+    const pad = size;
+    const cx0 = Math.floor((v.x - pad) / size), cx1 = Math.floor((v.right + pad) / size);
+    const cy0 = Math.floor((v.y - pad) / size), cy1 = Math.floor((v.bottom + pad) / size);
+    const key = `${cx0},${cx1},${cy0},${cy1}`;
+    if (key === this.chunkView) return;
+    this.chunkView = key;
+    for (const chunk of this.chunks.values()) {
+      const show = chunk.cx >= cx0 && chunk.cx <= cx1 && chunk.cy >= cy0 && chunk.cy <= cy1;
+      if (show === chunk.shown) continue;
+      chunk.shown = show;
+      for (const o of chunk.objs) {
+        o.setVisible(show);
+        if (o.anims) show ? o.anims.resume() : o.anims.pause();
+      }
+    }
   }
 
   // Where a cell lies across the edge between two worlds, the other world's
@@ -571,6 +610,7 @@ export class CityScene extends Phaser.Scene {
         .play({ key: rand.frac() < 0.5 ? "flame_idle_a" : "flame_idle_b", startFrame: rand.between(0, 5) });
       f.setDepth(Y_DEPTH + y);
       this.flames.push(f);
+      this.inChunk(f);
     };
     const e = extent();
     for (let c = e.c0 - MARGIN; c < e.c1 + MARGIN; c++) {
@@ -743,6 +783,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   onWorldChanged() {
+    this.walkVersion = (this.walkVersion ?? 0) + 1;
     this.syncItems();
     this.updateGhost();
     // a lantern inside a building that was dug up or moved comes out at once
@@ -752,15 +793,25 @@ export class CityScene extends Phaser.Scene {
       if (!it || it.col !== l.inside.col || it.row !== l.inside.row) this.comeOut(l);
     }
     // a pool or a building put down, moved or dug up: every lantern out walking plans a new route
-    const blocked = [...blockedCells(state.world)].sort().join(";");
-    if (blocked !== this.lastBlocked) {
-      this.lastBlocked = blocked;
+    // A pool or a building put down or moved: each lantern whose walk now runs
+    // into it, or who stands where it went, plans a new route. Only those: on
+    // the judge link's big map, replanning every lantern at each change froze
+    // the town.
+    const blocked = this.walkSets().blocked;
+    const added = [...blocked].filter((k) => !this.lastBlocked.has(k));
+    this.lastBlocked = blocked;
+    if (added.length) {
+      const hit = (l) => {
+        const [c, r] = this.cellOf(l);
+        return added.some((k) => k === `${c},${r}` || l.routeCells?.has(k));
+      };
       // one on her way to the fire keeps going there, by the new way round
-      for (const l of this.lanterns) if (!l.captured && !l.inside && !(l.toDark && this.goToDark(l))) this.wander(l, false);
+      for (const l of this.lanterns) if (!l.captured && !l.inside && hit(l) && !(l.toDark && this.goToDark(l))) this.wander(l, false);
     }
   }
 
   onLandGrew() {
+    this.walkVersion = (this.walkVersion ?? 0) + 1;
     this.drawGround();
     this.syncItems();
     this.fitView();
@@ -800,6 +851,13 @@ export class CityScene extends Phaser.Scene {
         down.paint = true;
         down.startCell = this.plainCell(p);
       }
+      // with nothing in hand, a press on something already placed may become a
+      // drag that carries it (Bayan, 11 December: moving items by dragging them)
+      if (!state.tool && state.mode === "city") {
+        const [c, r] = this.plainCell(p);
+        const it = itemAt(state.world, c, r);
+        if (it) down.grab = { id: it.id, off: [it.col - c, it.row - r] };
+      }
     });
     this.input.on("pointermove", (p) => {
       if (pinch) {
@@ -827,6 +885,17 @@ export class CityScene extends Phaser.Scene {
           for (const cell of stepCells(down.last, to)) bus.emit("paint-cell", ...cell);
           down.last = to;
           this.pointerCell = to;
+        } else if (down.dragged && down.grab) {
+          // a press and drag on a placed item picks it up and carries it, held where it was pressed
+          if (!down.carrying) {
+            bus.emit("item-picked", down.grab.id, true);
+            down.carrying = state.tool?.type === "move" && state.tool.id === down.grab.id;
+            if (!down.carrying) down.grab = null;
+          }
+          if (down.carrying) {
+            const [c, r] = this.plainCell(p);
+            this.pointerCell = [c + down.grab.off[0], r + down.grab.off[1]];
+          }
         } else if (down.dragged && down.touch && down.onGhost) {
           // a finger carries the item it started on
           this.pointerCell = this.cellAt(p);
@@ -845,7 +914,11 @@ export class CityScene extends Phaser.Scene {
         this.painting = false;
         bus.emit("paint-end");
       }
-      else if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
+      else if (down?.carrying && state.tool?.type === "move" && state.mode === "city") {
+        // let go: it goes down where it was dragged to (where it cannot, it stays in hand, as after a tap)
+        this.updateGhost();
+        bus.emit("cell-clicked", ...this.pointerCell);
+      } else if (down && !down.dragged && p.button === 0 && state.mode === "city") this.tap(p, down);
       down = null;
     });
     this.input.on("wheel", (p, objs, dx, dy) => {
@@ -930,7 +1003,9 @@ export class CityScene extends Phaser.Scene {
     for (const [id, spr] of this.itemSprites) {
       const a = tool?.type === "move" && tool.id === id ? 0.35 : 1;
       if (spr) spr.setAlpha(a);
-      this.itemExtras.get(id)?.flame.setAlpha(a * FIRE_ALPHA);
+      // a campfire's flame fades with it; a flower lamp's floating dots have no flame (with ?.flame alone
+      // every change of tool threw once a lamp stood in the town, and Start battle stuck half way)
+      this.itemExtras.get(id)?.flame?.setAlpha(a * FIRE_ALPHA);
     }
     const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
     if (moving) this.pointerCell = [moving.col, moving.row];
@@ -1039,8 +1114,9 @@ export class CityScene extends Phaser.Scene {
       const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.25));
       for (let k = 1; k <= n; k++) route.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
     }
-    const paths = pathCells(state.world);
-    const pebbles = pebbleCells(state.world);
+    const { paths, pebbles } = this.walkSets();
+    // the cells she passes through, so a change in the town replans only the walks it gets in the way of
+    l.routeCells = new Set(route.map(([x, y]) => `${Math.floor(x)},${Math.floor(y)}`));
     // time along the route, in world pixels at walking pace: a path is quicker, gliding over a pebble slower
     const at = [0];
     for (let i = 1; i < route.length; i++) {
@@ -1098,6 +1174,62 @@ export class CityScene extends Phaser.Scene {
     });
   }
 
+  // The sets every walk is planned from, worked out once for each state of the
+  // town and shared by all the lanterns. On the judge link's full map (over 5000
+  // cells, nearly 900 things) planning each walk from scratch took about 15 ms a
+  // lantern on a fast computer, and every change in the town replanned them all
+  // at once: the town froze for a third of a second, and much longer on a tablet.
+  walkSets() {
+    const world = state.world;
+    const c = this.walkCache;
+    if (c && c.world === world && c.version === this.walkVersion && c.items === world.items.length && c.nextId === world.nextId && c.land === JSON.stringify(world.land)) return c;
+    const blocked = blockedCells(world);
+    const glide = blockedCells(world, { pebbles: false });
+    const paths = pathCells(world);
+    // the cells near the darkness change only when the land grows
+    const land = JSON.stringify(world.land);
+    if (this.nearDark?.land !== land) this.nearDark = { land, rim: unsafeCells(world.land, 1), gap: unsafeCells(world.land, WALK_GAP) };
+    const rim = this.nearDark.rim;
+    const avoid = new Set([...this.nearDark.gap].filter((k) => !paths.has(k)));
+    const free = new Set(this.freeCells().map(([cc, r]) => `${cc},${r}`));
+    this.walkCache = {
+      world, version: this.walkVersion, items: world.items.length, nextId: world.nextId, land,
+      blocked, glide, paths, avoid, free, pebbles: pebbleCells(world),
+      walls: new Set([...blocked, ...rim]),
+      glideWalls: new Set([...glide, ...rim]),
+      areas: new Map(), // for each set of walls, each cell's reachable area
+      edges: new Map(), // for each set of walls, the edge cells a lantern can be grabbed on
+    };
+    return this.walkCache;
+  }
+
+  /**
+   * The cells a lantern on `here` can reach round `graph` (one of walkSets()'s
+   * sets), worked out once for each connected area: every cell (cells), those
+   * she may stop on (near), the free ones of those (options) and those of each
+   * on a path (onPath, onPathFree).
+   */
+  areaOf(graph, here) {
+    const sets = this.walkSets();
+    let byCell = sets.areas.get(graph);
+    if (!byCell) sets.areas.set(graph, (byCell = new Map()));
+    const k = `${here[0]},${here[1]}`;
+    const known = byCell.get(k);
+    if (known) return known;
+    const cells = reachable(state.world, here, graph);
+    const near = cells.filter(([c, r]) => !sets.avoid.has(`${c},${r}`) && !sets.blocked.has(`${c},${r}`));
+    const options = near.filter(([c, r]) => sets.free.has(`${c},${r}`));
+    const area = {
+      cells, near, options,
+      reach: new Set(near.map(([c, r]) => `${c},${r}`)),
+      onPath: near.filter(([c, r]) => sets.paths.has(`${c},${r}`)),
+      onPathFree: options.filter(([c, r]) => sets.paths.has(`${c},${r}`)),
+    };
+    if (!cells.length) return area; // she is not on a walkable cell of this graph: nothing to share
+    for (const [c, r] of cells) byCell.set(`${c},${r}`, area);
+    return area;
+  }
+
   // A lantern picks a free cell it can reach and walks there round any water
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
@@ -1106,7 +1238,8 @@ export class CityScene extends Phaser.Scene {
     this.stopWalk(l);
     l.toDark = false;
     const world = state.world;
-    const water = blockedCells(world);
+    const sets = this.walkSets();
+    const water = sets.blocked;
     const here = this.cellOf(l);
     const speed = WALK_SPEED * this.walkSpeed;
     if (!walkable(world, ...here, water)) {
@@ -1118,7 +1251,7 @@ export class CityScene extends Phaser.Scene {
     }
     // The fire draws her in: on a path that leads into the darkness, or already
     // close to it, she often heads straight for the flames.
-    const paths = pathCells(world);
+    const paths = sets.paths;
     const delay = pause ? (600 + Math.random() * 2500) / this.walkSpeed : 0;
     if (this.mayPull()) {
       const end = pathToDark(world, here, paths, PULL_GAP);
@@ -1130,37 +1263,35 @@ export class CityScene extends Phaser.Scene {
     // (a path there is fine) and goes round that sand where she can.
     // The cells that touch the darkness, path or sand, are left out of a walk
     // altogether, so only a lantern the fire draws in goes there.
-    const unsafe = unsafeCells(world.land, WALK_GAP);
-    const avoid = new Set([...unsafe].filter((k) => !paths.has(k)));
-    // the cells beside the darkness, path or sand: only a lantern the fire draws in goes there
-    const rim = unsafeCells(world.land, 1);
+    // (unsafeCells at WALK_GAP less the paths: sets.avoid)
+    const avoid = sets.avoid;
     // pebbles are a wall for this walk 70% of the time; 30% she glides over them (walkBlocked)
-    const pass = walkBlocked(world);
-    const walls = new Set([...pass, ...rim]);
+    const glide = Math.random() < PEBBLE_GLIDE;
+    const pass = glide ? sets.glide : sets.blocked;
+    // the cells beside the darkness, path or sand, are walls too: only a lantern the fire draws in goes there
+    const walls = glide ? sets.glideWalls : sets.walls;
     const graph = walkable(world, ...here, walls) ? walls : pass;
-    const free = new Set(this.freeCells().map(([c, r]) => `${c},${r}`));
     // she never stops on a pebble, only crosses one
-    const near = reachable(world, here, graph).filter(([c, r]) => !avoid.has(`${c},${r}`) && !water.has(`${c},${r}`));
+    const area = this.areaOf(graph, here);
+    const near = area.near;
     if (Math.random() < VISIT_CHANCE) {
-      const reach = new Set(near.map(([c, r]) => `${c},${r}`));
       const doors = world.items.filter((it) => {
         const d = doorOf(it);
-        return d && reach.has(`${d.front[0]},${d.front[1]}`);
+        return d && area.reach.has(`${d.front[0]},${d.front[1]}`);
       });
       if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay, avoid);
     }
-    const options = near.filter(([c, r]) => free.has(`${c},${r}`));
-    const pick = options.length ? options : near;
+    const pick = area.options.length ? area.options : near;
     if (pick.length < 2) {
       l.waitTimer = this.time.delayedCall(3000, () => this.wander(l));
       return;
     }
     // with paths in the town, she mostly heads for somewhere on a path
-    const onPath = pick.filter(([c, r]) => paths.has(`${c},${r}`) && (c !== here[0] || r !== here[1]));
+    const onPath = (area.options.length ? area.onPathFree : area.onPath).filter(([c, r]) => c !== here[0] || r !== here[1]);
     const from = onPath.length && Math.random() < PATH_PICK ? onPath : pick;
     const [c, r] = from[Math.floor(Math.random() * from.length)];
     const path = findPath(world, here, [c, r], graph, paths, avoid);
-    const end = stopSpot(c, r, new Set([...graph, ...water]));
+    const end = stopSpot(c, r, { has: (k) => graph.has(k) || water.has(k) });
     const pts = routePoints(path, [l.x / CELL, l.y / CELL], end);
     this.walkRoute(l, pts, { speed, delay, done: () => this.wander(l) });
   }
@@ -1433,6 +1564,7 @@ export class CityScene extends Phaser.Scene {
     this.darkMix = Phaser.Math.Clamp(1 - inside / 2.5, 0, 1);
     if (state.mode === "city") bus.emit("dark-mix", this.darkMix);
     this.watchWorlds(time);
+    this.cull();
   }
 
   /** The cells the child can see now: the camera's view above the bar. */
@@ -1605,11 +1737,13 @@ export class CityScene extends Phaser.Scene {
    */
   routeToEdge(l, near = null) {
     const world = state.world;
-    // a ring of pebbles holds her back from the fire too, but not every time
-    const water = walkBlocked(world);
+    const sets = this.walkSets();
+    // a ring of pebbles holds her back from the fire too, but not every time (walkBlocked)
+    const water = Math.random() < PEBBLE_GLIDE ? sets.glide : sets.blocked;
     const here = this.cellOf(l);
-    const edge = new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`));
-    const reach = reachable(world, here, water).filter(([c, r]) => edge.has(`${c},${r}`));
+    if (!sets.edges.has(water)) sets.edges.set(water, new Set(edgeCells(world, water).map(([c, r]) => `${c},${r}`)));
+    const edge = sets.edges.get(water);
+    const reach = this.areaOf(water, here).cells.filter(([c, r]) => edge.has(`${c},${r}`));
     let goal = reach[0];
     if (near && reach.length) goal = reach.reduce((a, b) => ((b[0] - near[0]) ** 2 + (b[1] - near[1]) ** 2 < (a[0] - near[0]) ** 2 + (a[1] - near[1]) ** 2 ? b : a));
     const path = goal ? findPath(world, here, goal, water, pathCells(world)) : null;

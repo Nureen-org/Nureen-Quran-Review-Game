@@ -232,12 +232,12 @@ function playStep(type, undone = false) {
   sound.effect(name, STEP_VOLUME[name]);
 }
 
-function setTool(tool) {
+function setTool(tool, { quiet = false } = {}) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel" && firstTime("shovel")) toast("shovelOn");
-  else if (tool?.type === "move" && firstTime("move")) toast(MSG.moveOn(ITEMS[tool.kind].name));
+  else if (tool?.type === "move" && !quiet && firstTime("move")) toast(MSG.moveOn(ITEMS[tool.kind].name));
 }
 
 function itemImage(it) {
@@ -418,9 +418,10 @@ window.addEventListener("keydown", (e) => {
 
 // A tap on something already placed picks it up; it follows the pointer and a
 // second tap puts it down. Esc, a right click or a capture leaves it where it was.
-bus.on("item-picked", (id) => {
+bus.on("item-picked", (id, dragged = false) => {
   const it = state.world.items.find((x) => x.id === id);
-  if (it && !state.tool) setTool({ type: "move", id, kind: it.kind });
+  // carried by a drag it goes down where it is let go, so the "tap where it goes" line is not needed
+  if (it && !state.tool) setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
 });
 
 bus.on("world-changed", () => {
