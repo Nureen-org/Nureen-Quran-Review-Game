@@ -362,8 +362,10 @@ bus.on("paint-start", () => {
   stroke = { ids: [], broke: false };
 });
 bus.on("paint-cell", (c, r) => {
-  if (!stroke || state.tool?.kind !== "path") return;
-  const res = place(state.world, "path", c, r);
+  // the path of whichever world she is building in (Bayan, 11 December)
+  const kind = state.tool?.kind;
+  if (!stroke || !ITEMS[kind]?.path) return;
+  const res = place(state.world, kind, c, r);
   if (!res.ok) {
     if (res.problem === "stars" && !stroke.broke) {
       stroke.broke = true;

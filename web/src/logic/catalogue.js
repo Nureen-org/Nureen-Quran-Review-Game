@@ -52,7 +52,7 @@ export const ITEMS = {
 
   // Props. The path is one block: each path cell takes the look its
   // neighbours give it (logic/paths.js), so paths join up on their own.
-  path: { tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "path", flat: true },
+  path: { tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "path", flat: true, path: true },
   // no longer in the bar (Bayan, 9 December), kept so older saves still load
   patch: { tab: "props", name: "Stepping patch", price: 2, w: 1, h: 1, sprite: "patch", flat: true, hidden: true },
   jar2: { tab: "props", name: "Vase", price: 4, w: 1, h: 1, sprite: "jar2", base: [0.25, 0.74] },
@@ -84,6 +84,10 @@ export const ITEMS = {
   m_giant3: { world: "mushroom", tab: "nature", name: "Mushroom twins", price: 12, w: 2, h: 2, sprite: "mushroom/giant3", base: [0.12, 0.85] },
   m_rock1: { world: "mushroom", tab: "nature", name: "Big rock", price: 16, w: 3, h: 2, sprite: "mushroom/rock1", base: [0.08, 0.95] },
   m_giant1: { world: "mushroom", tab: "nature", name: "Giant mushroom", price: 18, w: 3, h: 3, sprite: "mushroom/giant1", base: [0.25, 0.75] },
+  // a path in each new world, drawn and joined like the desert's (Bayan, 11 December:
+  // "I am missing the paths for the mushroom world and shipwreck"); its tiles
+  // are tiles/<sprite>_<sides>.png from the world's own pack (prepare_assets.py --world-paths)
+  m_path: { world: "mushroom", tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "m_path", flat: true, path: true },
   m_fence: { world: "mushroom", tab: "props", name: "Fence", price: 4, w: 2, h: 1, sprite: "mushroom/fence", base: [0.02, 0.98] },
   // motes: the little light dots round the lamp, as shares of its picture
   // [across, down]: drawn by the game so they float (Bayan, 11 December); the
@@ -111,6 +115,7 @@ export const ITEMS = {
   s_tree2: { world: "shipwreck", tab: "nature", name: "Leaning tree", price: 12, w: 2, h: 2, sprite: "ship/tree2", base: [0.38, 0.62] },
   s_tree3: { world: "shipwreck", tab: "nature", name: "Wide tree", price: 12, w: 2, h: 2, sprite: "ship/tree3", base: [0.3, 0.55] },
   s_wreck: { world: "shipwreck", tab: "nature", name: "Old boat", price: 26, w: 4, h: 2, sprite: "ship/wreck", base: [0.12, 0.95] },
+  s_path: { world: "shipwreck", tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "s_path", flat: true, path: true },
   s_planks: { world: "shipwreck", tab: "props", name: "Old planks", price: 6, w: 2, h: 1, sprite: "ship/planks", base: [0.05, 0.95] },
   s_bow: { world: "shipwreck", tab: "props", name: "Boat bow", price: 10, w: 2, h: 2, sprite: "ship/bow", base: [0.15, 0.75] },
   s_chest: { world: "shipwreck", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "ship/chest", base: [0.05, 0.95] },

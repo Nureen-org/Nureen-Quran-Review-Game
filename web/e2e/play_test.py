@@ -3083,7 +3083,67 @@ def dec11_5(browser, ok):
     ctx.close()
 
 
-DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3, "4": dec11_4, "5": dec11_5}
+PATH_KEYS = """(prefix => window.__game.city().pathLayer.list.filter(i => i.texture.key.startsWith(prefix)).map(i => [Math.round(i.x / 64), Math.round(i.y / 64), i.texture.key]))"""
+ALL_OPEN = {"rects": [[12, 8, 28, 20], [2, 2, 38, 26]], "outer": [[2, 2, 38, 26], [-20, -20, 60, 48]]}
+
+
+def dec11_6(browser, ok):
+    # 6: a path in the Props tab of the mushroom world and of the shipwreck, drawn and joined like the desert's
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    seed_land(page, ALL_OPEN, stars=500)
+    start = page.evaluate(FIND_SPOT, ["m_path", "mushroom", 18, -10])
+    cells = [(start[0] + k, start[1]) for k in range(4)] + [(start[0] + 3, start[1] + k) for k in (1, 2)]
+    free = page.evaluate(f"{json.dumps(cells)}.every(([c, r]) => window.__game.placeProblem('m_path', c, r) === null)")
+    look_at(page, start[0] + 2, start[1] + 1, zoom=1.6)
+    page.click("[data-testid=world-mushroom]")
+    page.click("[data-testid=tab-props]")
+    page.wait_for_timeout(200)
+    props = page.evaluate("[...document.querySelectorAll('#inventory .items .item')].map(b => b.dataset.testid)")
+    ok(f"6: the mushroom world's Props tab starts with its own Path ({props})", props[:1] == ["item-m_path"] and "item-path" not in props)
+    page.click("[data-testid=item-m_path]")
+    for c, r in cells:
+        click_cell(page, c, r)
+        page.wait_for_timeout(150)
+    page.keyboard.press("Escape")
+    look_at(page, start[0] + 2, start[1] + 1)
+    page.screenshot(path=dec11_out() / "dec11_6_mushroom_path.png")
+    keys = page.evaluate(PATH_KEYS, "m_path_")
+    shapes = {(c, r): k for c, r, k in keys}
+    ok(f"6: six blocks of mushroom path drawn and joined: an end, a straight, a corner ({free}, {len(keys)} tiles)",
+       free and shapes.get(cells[0]) == "m_path_0100" and shapes.get(cells[1]) == "m_path_0101" and shapes.get(cells[3]) == "m_path_0011" and shapes.get(cells[5]) == "m_path_1000")
+    # a desert path does not go on mushroom ground
+    off = page.evaluate(f"window.__game.placeProblem('path', {start[0]}, {start[1] + 3})")
+    ok(f"6: the desert's path is not for mushroom ground ({off})", off == "world")
+    ok(f"6: no page errors {errors}", not errors)
+    ctx.close()
+    # on a phone, a line of shipwreck path drawn with one finger
+    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
+    seed_land(page, ALL_OPEN, stars=500)
+    start = page.evaluate(FIND_SPOT, ["s_path", "shipwreck", 18, 36])
+    look_at(page, start[0] + 2, start[1], zoom=1.2)
+    page.tap("[data-testid=world-shipwreck]")
+    page.tap("[data-testid=tab-props]")
+    page.wait_for_timeout(200)
+    props = page.evaluate("[...document.querySelectorAll('#inventory .items .item')].map(b => b.dataset.testid)")
+    ok(f"6 phone: the shipwreck's Props tab starts with its own Path ({props})", props[:1] == ["item-s_path"])
+    page.tap("[data-testid=item-s_path]")
+    page.wait_for_timeout(200)
+    cdp = ctx.new_cdp_session(page)
+    scr = lambda c, r: tuple(page.evaluate(f"window.__game.cellToScreen({c}, {r})").values())
+    finger_drag(cdp, page, scr(start[0], start[1]), scr(start[0] + 4, start[1]), steps=12)
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    keys = page.evaluate(PATH_KEYS, "s_path_")
+    row = sorted(c for c, r, k in keys if r == start[1])
+    page.screenshot(path=dec11_out() / "dec11_6_shipwreck_path_phone.png")
+    ok(f"6 phone: one finger draws a joined line of shipwreck path ({keys})", len(row) >= 4 and row == list(range(row[0], row[0] + len(row)))
+       and all(k in ("s_path_0101", "s_path_0100", "s_path_0001") for c, r, k in keys))
+    ok(f"6 phone: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3, "4": dec11_4, "5": dec11_5, "6": dec11_6}
 
 
 def dec11_run(browser, ok):

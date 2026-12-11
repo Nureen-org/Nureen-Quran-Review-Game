@@ -19,6 +19,8 @@ const COLOURS = {
   dark: "#2b2236",
   edge: "#0d0814",
   path: "#cf9550",
+  m_path: "#386568",
+  s_path: "#eeaa6c",
   water: "#62c1b4",
   tree: "#4f9a35",
   cactus: "#3f7f2c",
@@ -32,7 +34,7 @@ const COLOURS = {
 
 function colourFor(kind) {
   const def = ITEMS[kind];
-  if (def.flat) return COLOURS.path;
+  if (def.flat) return COLOURS[kind] ?? COLOURS.path;
   if (def.tab === "buildings") return COLOURS.building;
   if (def.tab === "props") return COLOURS.prop;
   if (def.world) return /rock/.test(kind) ? COLOURS.rock : COLOURS.tree;

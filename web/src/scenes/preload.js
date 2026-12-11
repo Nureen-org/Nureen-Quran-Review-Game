@@ -12,8 +12,12 @@ export const CAMPFIRE_FRAME = [128, 155];
 const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "0111", "1000", "1001", "1010", "1011", "1100", "1101", "1110", "1111"];
 
 export function preloadAll(scene) {
-  for (const t of ["sand", "sand2", "path", "patch", "ash", "mushroom", "mushroom2", "shipwreck", "shipwreck2"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
-  for (const sides of PATH_SIDES) scene.load.image(`path_${sides}`, `/assets/tiles/path_${sides}.png`);
+  for (const t of ["sand", "sand2", "patch", "ash", "mushroom", "mushroom2", "shipwreck", "shipwreck2"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
+  // each world's path: the full tile and one for each set of joined sides
+  for (const p of new Set(Object.values(ITEMS).filter((it) => it.path).map((it) => it.sprite))) {
+    scene.load.image(`tile_${p}`, `/assets/tiles/${p}.png`);
+    for (const sides of PATH_SIDES) scene.load.image(`${p}_${sides}`, `/assets/tiles/${p}_${sides}.png`);
+  }
   const sprites = new Set(Object.values(ITEMS).filter((it) => !it.flat).map((it) => it.sprite));
   for (const sprite of sprites) scene.load.image(sprite, `/assets/props/${sprite}.png`);
   for (const [s, n] of Object.entries(FLAMES)) for (let i = 1; i <= n; i++) scene.load.image(`flame${s}_${i}`, `/assets/fx/flame${s}_${i}.png`);

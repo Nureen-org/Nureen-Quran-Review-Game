@@ -694,7 +694,7 @@ export class CityScene extends Phaser.Scene {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
       const x = it.col * CELL, y = it.row * CELL;
-      if (it.kind !== "path") {
+      if (!def.path) {
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setDisplaySize(CELL, CELL));
         continue;
       }
@@ -703,11 +703,11 @@ export class CityScene extends Phaser.Scene {
       const sides = fronts.has(`${it.col},${it.row}`) ? `1${look.sides.slice(1)}` : look.sides;
       const corners = look.corners;
       // and up to the wall itself, which stands a little above the bottom of its cell in the picture
-      if (sides !== look.sides) this.pathLayer.add(this.add.image(x, y - 0.4 * CELL, `path_${sides}`).setOrigin(0).setScale(scale));
-      this.pathLayer.add(this.add.image(x, y, `path_${sides}`).setOrigin(0).setScale(scale));
+      if (sides !== look.sides) this.pathLayer.add(this.add.image(x, y - 0.4 * CELL, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
+      this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
         const [qx, qy] = quarter[k];
-        this.pathLayer.add(this.add.image(x, y, "tile_path").setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
+        this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
   }
@@ -791,7 +791,7 @@ export class CityScene extends Phaser.Scene {
       if (pinch) return;
       down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, dragged: false, touch: this.lastTouch, onGhost: this.onGhost(p), onItem: this.onGhost(p, true) };
       // with the path in hand on a touch screen, a drag paints path instead of panning
-      if (down.touch && state.tool?.type === "place" && state.tool.kind === "path" && state.mode === "city") {
+      if (down.touch && state.tool?.type === "place" && ITEMS[state.tool.kind]?.path && state.mode === "city") {
         down.paint = true;
         down.startCell = this.plainCell(p);
       }
@@ -994,7 +994,7 @@ export class CityScene extends Phaser.Scene {
     this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.4).fillRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
     this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
     if (def.flat) {
-      const key = tool.kind === "path" ? "path_0000" : `tile_${def.sprite}`;
+      const key = def.path ? `${def.sprite}_0000` : `tile_${def.sprite}`;
       this.ghost.setTexture(key).setOrigin(0).setPosition(c * CELL, r * CELL).setDisplaySize(CELL, CELL);
     } else {
       this.ghost.setTexture(def.sprite).setOrigin(0.5, 1).setPosition((c + def.w / 2 + pictureShift(def)) * CELL, (r + def.h) * CELL - 4);

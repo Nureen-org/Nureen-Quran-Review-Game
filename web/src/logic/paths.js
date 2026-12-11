@@ -1,14 +1,17 @@
 // How each path cell looks, from the path cells round it. A path is one block
 // in the bar; placed next to another it joins up: an end, a straight, a
 // corner, a T or a crossing, picked from which of its four sides run on.
-// Pure functions over the world object.
+// Pure functions over the world object. Every world has its own path (the
+// catalogue marks each with path: true); they all join and lanterns glide on all.
+
+import { ITEMS } from "./catalogue.js";
 
 const key = (c, r) => `${c},${r}`;
 
 /** Every path cell, as "col,row" keys. */
 export function pathCells(world) {
   const out = new Set();
-  for (const it of world.items) if (it.kind === "path") out.add(key(it.col, it.row));
+  for (const it of world.items) if (ITEMS[it.kind]?.path) out.add(key(it.col, it.row));
   return out;
 }
 
