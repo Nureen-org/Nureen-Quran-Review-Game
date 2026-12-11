@@ -891,7 +891,17 @@ function openUpTo(upTo) {
   }
   showHint();
   const lastOpen = wordSpans(true).filter((sp) => !sp.classList.contains("blank")).at(-1);
-  lastOpen?.scrollIntoView?.({ block: "nearest" });
+  if (lastOpen) keepInView(lastOpen);
+}
+
+// Scroll the word box, and only the word box, so a word just opened shows.
+// scrollIntoView also scrolled the panel and the page round it, which moved
+// the whole text (Bayan, 11 December: keep the Quran text still).
+function keepInView(span) {
+  const box = $("ayah-words");
+  const top = span.offsetTop - box.offsetTop, bottom = top + span.offsetHeight;
+  if (top < box.scrollTop) box.scrollTop = top;
+  else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
 }
 
 // While recording: one window at a time goes to the checker; a window turned

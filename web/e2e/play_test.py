@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 # E2E_URL runs it against the game on another port; away from 3946 the game
@@ -2976,7 +2977,54 @@ def dec11_2(browser, ok):
     ctx.close()
 
 
-DEC11 = {"2": dec11_2}
+WORD_WATCH = """(() => { window.__wordMoves = []; const pos = () => JSON.stringify([...document.querySelectorAll('#ayah-words .w, #ayah-words, #battle-panel')].map(e => {
+  const r = e.getBoundingClientRect(); return [Math.round(r.left * 2), Math.round(r.top * 2), Math.round(r.width * 2), Math.round(r.height * 2)]; }).concat([document.scrollingElement.scrollTop, document.getElementById('battle-panel').scrollTop]));
+  let last = pos(); window.__wordFrames = 0; const f = () => { const now = pos(); window.__wordFrames++; if (now !== last) window.__wordMoves.push(performance.now() | 0); last = now; if (!window.__wordStop) requestAnimationFrame(f); }; f(); })()"""
+
+
+def dec11_1(browser, ok):
+    # 1: the Quran text, the word popup and the battle panel stay still while Nureen shakes and light flies
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        # al-Fatihah recited before, stopped after ayah 5: the battle goes on, with Nureen held and shaking
+        power_world(page, {"1": 1}, {})
+        start_battle(page)
+        page.click("[data-testid=surah-1]")
+        page.wait_for_timeout(500)
+        page.evaluate(WORD_WATCH)
+        FAKE["step"] = 3
+        page.click("[data-testid=record]")
+        page.wait_for_timeout(5000)
+        shots_live = page.evaluate("window.__game.game.scene.getScene('battle').shots.length")
+        FAKE["stop_after"] = 5
+        page.click("[data-testid=record]")
+        page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Keep going')", timeout=10000)
+        page.wait_for_timeout(2500)
+        FAKE["step"] = 1
+        moves = page.evaluate("({ moves: window.__wordMoves.length, frames: window.__wordFrames })")
+        ok(f"1 {tag}: no word, word box or panel moves while she recites and light flies ({moves}, {shots_live} ayahs thrown)",
+           moves["moves"] == 0 and moves["frames"] > 100 and shots_live >= 1)
+        # Nureen shakes and the screen shakes hard: the panel is the same picture, pixel for pixel
+        page.evaluate("window.__game.game.scene.getScene('battle').cameras.main.shake(20000, 0.02)")
+        box = page.evaluate("(() => { const r = document.getElementById('battle-panel').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()")
+        # whole-page pictures only: a clipped one leaves a see-through patch in the next whole one (Chromium);
+        # the panel inside its rounded corners, where the shaking scene shows
+        frames, xs = [], []
+        for k in range(2):
+            page.wait_for_timeout(170)
+            path = dec11_out() / f"dec11_1_shake_frame{k + 1}_{tag}.png"
+            page.screenshot(path=path)
+            xs.append(page.evaluate("(() => { const s = window.__game.game.scene.getScene('battle'); return [s.cameras.main.shakeEffect.isRunning, Math.round(s.lantern.x * 10) / 10]; })()"))
+            with Image.open(path) as im:
+                scale = im.width / size["width"]
+                crop = im.convert("RGB").crop(tuple(round(v * scale) for v in (box["x"] + 16, box["y"] + 16, box["x"] + box["width"] - 16, box["y"] + box["height"] - 16)))
+                frames.append(crop.tobytes())
+        ok(f"1 {tag}: with the scene shaking ({xs}), two pictures of the panel are the same, pixel for pixel", frames[0] == frames[1] and all(x[0] for x in xs))
+        ok(f"1 {tag}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+DEC11 = {"1": dec11_1, "2": dec11_2}
 
 
 def dec11_run(browser, ok):

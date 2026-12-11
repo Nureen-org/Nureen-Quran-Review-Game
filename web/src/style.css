@@ -7,6 +7,7 @@
   --ok: #2f8a3a;
   --bad: #b3261e;
   --panel: rgba(255, 246, 225, 0.96);
+  --battle-panel: rgb(250, 244, 230); /* solid under the battle panel's content (Bayan, 11 December) */
   /* Word popup: blank slots, hinted words and missed words */
   --word-blank: #e3d7c1;
   --word-blank-edge: #cdbb9b;
@@ -128,6 +129,10 @@ body.battle-mode .town-only { display: none !important; }
 body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/shovel.svg") 3 29, crosshair; }
 
 #battle-panel { position: fixed; left: 12px; right: 12px; bottom: 12px; height: 310px; background: rgba(250, 244, 230, 0.97); border: 2px solid #4b3166; border-radius: 16px; padding: 10px 16px; overflow: auto; box-shadow: 0 4px 0 rgba(0,0,0,0.35); }
+/* the scene behind never shows through the panel, so nothing in it moves when the
+   battle shakes (Bayan, 11 December). Solid as a layer under the content: a solid
+   background on the panel itself left a see-through patch in headless Chromium's pictures. */
+#battle-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--battle-panel); }
 .meter { display: flex; align-items: center; gap: 10px; font-weight: 700; }
 .meter .bar { flex: 1; height: 14px; background: #ddd2c0; border-radius: 999px; overflow: hidden; }
 #dark-bar { height: 100%; background: linear-gradient(90deg, #2a1838, #5b3a78); transition: width 0.8s; }
@@ -182,8 +187,10 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #ayah-words .correct { background: #d6f5d6; color: #0b5d1e; }
 #ayah-words .wrong { background: #fde2e1; color: var(--bad); }
 #ayah-words .missed { background: var(--word-missed-bg); color: var(--word-missed); text-decoration: line-through; }
+/* a word opens by fading in where it stands: the Quran text never moves or grows
+   (Bayan, 11 December: "please keep the quran text stable") */
 #ayah-words .pop { animation: word-pop 0.32s ease-out both; }
-@keyframes word-pop { from { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } to { transform: scale(1); } }
+@keyframes word-pop { from { opacity: 0.15; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #ayah-words .pop { animation: none; } }
 .recite-row { display: flex; justify-content: center; gap: 16px; align-items: center; }
 #btn-record { background: #3a2550; color: #fff; border: 0; border-radius: 999px; padding: 12px 26px; font-size: 1.1rem; font-weight: 800; box-shadow: 0 3px 0 #120b1c; }
