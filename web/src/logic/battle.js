@@ -6,6 +6,12 @@
 // time: double, normal, half, then it needs recharging (power.js). An ayah throws light only when at
 // least HIT_SHARE of its words were right without a hint (Bayan, 9 December
 // evening), so a weak recital may leave the darkness standing.
+// Limit (Bayan, 11 December, "Limits"): a battle never needs more than 3 small
+// surahs, and any one surah longer than 10 lines beats the darkness alone,
+// "otherwise it is frustrating". The game holds ayahs and words but no mushaf
+// lines, so "more than 10 lines" is more than BIG_AYAHS (10) ayahs. A small
+// surah always pushes at least a third of the darkness, so three of them end it
+// whatever power they have; a big one pushes all that is left.
 
 import { HALF, SPENT, levelOf, surahFinished } from "./power.js";
 import { TODAY_STARS, isToday, recordRecital, useToday } from "./today.js";
@@ -19,7 +25,15 @@ export const HIT_SHARE = 0.5; // share of an ayah's words right without a hint f
 // least MIN_SURAH_STARS, twice as many for a new surah.
 export const STARS_PER_WORD = 0.6;
 export const MIN_SURAH_STARS = 5;
+export const BIG_AYAHS = 10; // a surah with more ayahs than this counts as longer than 10 lines
+export const SMALL_LIMIT = 3; // most small surahs a battle can need
+export const MIN_SMALL_POWER = DARKNESS_FULL / SMALL_LIMIT;
 const EPS = 1e-6;
+
+/** Whether a surah of this many ayahs is longer than 10 lines. */
+export function isBig(ayahCount) {
+  return ayahCount > BIG_AYAHS;
+}
 
 export function isNew(world, surah) {
   return !world.recited[String(surah)];
@@ -28,11 +42,15 @@ export function isNew(world, surah) {
 /**
  * Power of the whole surah: double if new, normal if recited in an earlier
  * battle, half after a good recital at normal power, nothing when spent (it cannot be picked then).
+ * A big surah (see isBig) has all the power at any level, and a small one never
+ * less than a third, so a battle takes at most SMALL_LIMIT small surahs.
  */
-export function surahPower(world, surah) {
-  if (isNew(world, surah)) return NEW_POWER;
+export function surahPower(world, surah, ayahCount = 0) {
   const level = levelOf(world, surah);
-  return level === HALF ? HALF_POWER : level === SPENT ? 0 : OLD_POWER;
+  if (level === SPENT) return 0;
+  if (isBig(ayahCount)) return NEW_POWER;
+  const own = isNew(world, surah) ? NEW_POWER : level === HALF ? HALF_POWER : OLD_POWER;
+  return Math.max(own, MIN_SMALL_POWER);
 }
 
 /**
@@ -70,7 +88,7 @@ export function startSurah(battle, world, surah, ayahCount, words = 0) {
   if (battle.run && !battle.run.done) battle.darkness = battle.run.from;
   const fresh = isNew(world, surah);
   const daily = isToday(world, surah);
-  const power = surahPower(world, surah);
+  const power = surahPower(world, surah, ayahCount);
   const share = Math.min(power, battle.darkness);
   battle.run = {
     surah, ayahCount, words, fresh, daily, power, index: 0, from: battle.darkness, share,

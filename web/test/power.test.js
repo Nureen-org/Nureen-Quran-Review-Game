@@ -23,7 +23,7 @@ test("A: a surah recited at 90% goes full, then half, then spent and cannot be p
   assert.equal(surahPower(w, 108), 50);
   surahFinished(w, 108, 0.9);
   assert.equal(levelOf(w, 108), HALF);
-  assert.equal(surahPower(w, 108), 25);
+  assert.equal(surahPower(w, 108), 100 / 3, "half power, but a small surah keeps a third (the limit of three)");
   assert.ok(canPick(w, 108));
   surahFinished(w, 108, 1);
   assert.equal(levelOf(w, 108), SPENT);
@@ -120,7 +120,7 @@ test("A: a new surah recited at 90% goes double, then normal, then half, then ne
   res = recite(newBattle(), w, 112, 4, 15, 15);
   assert.ok(res.power.drained);
   assert.equal(levelOf(w, 112), HALF);
-  assert.equal(surahPower(w, 112), 25);
+  assert.equal(surahPower(w, 112), 100 / 3);
   recite(newBattle(), w, 112, 4, 15, 15);
   assert.equal(levelOf(w, 112), SPENT);
   assert.ok(!canPick(w, 112));
@@ -148,9 +148,9 @@ test("A: with two surahs below double power it takes a third to win", () => {
   surahFinished(w, 108, 1);
   const b = newBattle();
   recite(b, w, 112, 4, 15, 15); // full: 50
-  recite(b, w, 108, 3, 10, 10); // half: 25
+  recite(b, w, 108, 3, 10, 10); // half: a third of the darkness, not a quarter
   assert.ok(!won(b));
-  assert.equal(b.darkness, 25);
+  assert.ok(Math.abs(b.darkness - (50 - 100 / 3)) < 1e-6);
   assert.equal(levelOf(w, 108), SPENT);
   recite(b, w, 113, 5, 23, 23);
   assert.ok(won(b));

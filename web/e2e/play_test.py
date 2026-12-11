@@ -1428,14 +1428,14 @@ def power_3(browser, ok):
     page.wait_for_timeout(900)
     lv = page.evaluate("window.__game.state.world.power.surahs")
     ok(f"A: a recital under 90% (8 of 10 words) takes no power, so al-Kawthar stays ready to retry ({lv})", "108" not in lv and lv["112"]["level"] == "half")
-    # battle two: half-power al-Ikhlas pushes a quarter and is then spent
+    # battle two: half-power al-Ikhlas pushes a third (the limit of three small surahs, 11 December) and is then spent
     start_battle(page)
     page.click("[data-testid=surah-112]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_timeout(3600)
     pick = page.evaluate(PICKER)
-    ok(f"A: al-Ikhlas at half power pushes the darkness a quarter, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
-       abs(darkness_bar(page) - 75) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
+    ok(f"A: al-Ikhlas at half power pushes the darkness a third, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
+       abs(darkness_bar(page) - 66.67) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
        and "5 surahs or tomorrow" in pick["112"]["text"])
     page.screenshot(path=SHOTS / "power_spent_after_two.png")
     page.click("[data-testid=surah-108]")
@@ -1443,7 +1443,7 @@ def power_3(browser, ok):
     page.wait_for_timeout(3600)
     pick = page.evaluate(PICKER)
     ok(f"A: al-Kawthar recited well is half, al-Ikhlas one recital nearer ({pick['108']['power']}, {pick['112']['text']})",
-       pick["108"]["power"] == "half" and "4 surahs or tomorrow" in pick["112"]["text"] and abs(darkness_bar(page) - 25) < 0.5)
+       pick["108"]["power"] == "half" and "4 surahs or tomorrow" in pick["112"]["text"] and abs(darkness_bar(page) - 16.67) < 0.5)
     ok("A: two surahs below double power leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
