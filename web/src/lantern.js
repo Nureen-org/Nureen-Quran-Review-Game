@@ -82,9 +82,10 @@ function makeLanternGlow(scene) {
   if (scene.textures.exists("lantern_glow")) return;
   const g = scene.textures.createCanvas("lantern_glow", 128, 128), ctx = g.getContext();
   const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
-  grad.addColorStop(0, "rgba(255,238,160,0.95)");
-  grad.addColorStop(0.35, "rgba(255,230,140,0.5)");
-  grad.addColorStop(0.7, "rgba(255,215,120,0.16)");
+  // A creamy white light near her, so it still shows on the yellow sand, fading out through warm gold.
+  grad.addColorStop(0, "rgba(255,252,232,1)");
+  grad.addColorStop(0.45, "rgba(255,249,222,0.8)");
+  grad.addColorStop(0.72, "rgba(255,226,160,0.32)");
   grad.addColorStop(1, "rgba(255,215,120,0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
@@ -129,7 +130,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   // only the light round her shows; it breathes slowly, each lantern on her own phase, and goes dim in the dark.
   makeLanternGlow(scene);
   const glow = scene.add.image(0, -BODY.h * 0.5, "lantern_glow").setAlpha(GLOW_LO);
-  glow.setDisplaySize(BODY.w * 2.6, BODY.w * 2.6);
+  glow.setDisplaySize(BODY.w * 3, BODY.w * 3);
   const c = scene.add.container(x, y, [glow, ...(ring ? [ring] : []), body, cover, ...whites, left, right, ...brows, fear, sweat]);
   c.glow = glow;
   c.body = body;
