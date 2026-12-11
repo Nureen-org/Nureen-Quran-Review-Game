@@ -291,18 +291,6 @@ function renderInventory() {
     };
     items.append(b);
   }
-  {
-    // How to play as the last tile of the items; shown on a phone, where the bar has no room for the button
-    const help = document.createElement("button");
-    help.type = "button";
-    help.className = "item help-tile";
-    help.dataset.testid = "help-tile";
-    help.innerHTML = '<span class="q" aria-hidden="true">?</span>';
-    help.setAttribute("aria-label", TUTORIAL_HELP);
-    help.title = TUTORIAL_HELP;
-    help.onclick = () => openTutorial();
-    items.append(help);
-  }
   $("btn-shovel").classList.toggle("selected", state.tool?.type === "shovel");
   $("btn-shovel").setAttribute("aria-pressed", String(state.tool?.type === "shovel"));
 }
@@ -448,6 +436,9 @@ $("btn-battle").onclick = () => {
   bus.emit("start-capture");
 };
 $("btn-help").onclick = () => openTutorial();
+$("btn-help-tile").onclick = () => openTutorial();
+$("btn-help-tile").setAttribute("aria-label", TUTORIAL_HELP);
+$("btn-help-tile").title = TUTORIAL_HELP;
 $("btn-sound").onclick = () => {
   sound.unlock();
   sound.setEnabled(!sound.enabled);

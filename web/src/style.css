@@ -101,7 +101,7 @@ button { font: inherit; cursor: pointer; }
 /* In a battle the bar goes; the stars and the sound symbol move to the top left (#hud). */
 body.battle-mode #bar { display: none !important; }
 body.battle-mode .town-only { display: none !important; }
-/* How to play: a button in the bar on a computer, the last tile of the items on a phone */
+/* How to play: a button in the bar on a computer, a round ? beside the shovel on an upright phone */
 .help-tile { display: none !important; }
 #inventory .items { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .item { flex: 0 0 auto; width: 80px; height: 80px; display: grid; grid-template-rows: 52px auto; justify-items: center; align-items: center; background: #fffaf0; border: 2px solid #ead2a2; border-radius: 12px; padding: 4px; }
@@ -238,6 +238,8 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
   #hud-town #stars { font-size: 1rem; padding: 2px 8px 2px 4px; min-height: 44px; }
   #hud-town #stars img { width: 20px; height: 20px; }
   .help-tile { display: grid !important; }
+  #btn-help-tile { flex: 0 0 52px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; place-items: center; box-shadow: none; }
+  #btn-help-tile .q { width: 34px; height: 34px; font-size: 1.4rem; }
   #btn-help { display: none; }
   #inventory .items { touch-action: pan-x; }
   .item { width: 68px; height: 70px; grid-template-rows: 44px auto; }
