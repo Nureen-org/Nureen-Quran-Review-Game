@@ -11,6 +11,9 @@ const PX = 5; // minimap pixels per cell
 
 const COLOURS = {
   sand: "#f0c272",
+  // each world's ground by its name (worldAt): the desert is the sand (Bayan,
+  // 11 December: the desert in the middle was missing on the bigger map)
+  desert: "#f0c272",
   mushroom: "#6fb3ad",
   shipwreck: "#9a6440",
   dark: "#2b2236",

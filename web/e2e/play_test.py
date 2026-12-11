@@ -3024,7 +3024,43 @@ def dec11_1(browser, ok):
         ctx.close()
 
 
-DEC11 = {"1": dec11_1, "2": dec11_2}
+# How the minimap's base picture colours the map: for cells of each world (cell centres where no item stands), the share drawn in that world's colour.
+MINIMAP_COLOURS = """(() => { const g = window.__game, m = g.minimap, f = m.frame(), ctx = m.base.getContext('2d');
+  const want = { desert: [240, 194, 114], mushroom: [111, 179, 173], shipwreck: [154, 100, 64] }, out = {};
+  for (let c = f.c0; c < f.c1; c += 2) for (let r = f.r0; r < f.r1; r += 2) {
+    if (!g.land.isOpen(g.state.world.land, c, r) || g.itemAt(c, r)) continue;
+    const w = g.worldAt(c, r), p = ctx.getImageData(Math.floor(f.ox + (c - f.c0 + 0.5) * f.px), Math.floor(f.oy + (r - f.r0 + 0.5) * f.px), 1, 1).data;
+    const o = out[w] || (out[w] = { n: 0, right: 0 }); o.n++;
+    if (Math.abs(p[0] - want[w][0]) + Math.abs(p[1] - want[w][1]) + Math.abs(p[2] - want[w][2]) < 12) o.right++; }
+  return out; })()"""
+
+
+def dec11_3(browser, ok):
+    # 3: the minimap draws each world's ground in its own colour, the desert yellow in the middle
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
+        # normal play once the worlds have land, and the link with every world open
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        seed_land(page, outer_land(6))
+        cols = page.evaluate(MINIMAP_COLOURS)
+        ok(f"3 {tag}: in normal play with land past the desert, the desert is yellow and the mushroom land teal ({cols})",
+           all(cols.get(w, {}).get("n", 0) > 10 and cols[w]["right"] == cols[w]["n"] for w in ("desert", "mushroom")))
+        page.locator("#minimap").screenshot(path=dec11_out() / f"dec11_3_minimap_normal_{tag}.png")
+        page.goto(URL + "?worlds=open")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1500)
+        if page.is_visible("#tutorial"):
+            for _ in range(5):
+                page.click("[data-testid=tutorial-next]")
+        cols = page.evaluate(MINIMAP_COLOURS)
+        # (where the map is shown small a cell is under 2 pixels, so a few cells on a world's edge show the next world's colour)
+        ok(f"3 {tag}: with ?worlds=open the desert in the middle is yellow, and each world in its colour ({cols})",
+           all(cols.get(w, {}).get("n", 0) > 10 and cols[w]["right"] >= 0.95 * cols[w]["n"] for w in ("desert", "mushroom", "shipwreck")))
+        page.screenshot(path=dec11_out() / f"dec11_3_minimap_worlds_open_{tag}.png")
+        ok(f"3 {tag}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3}
 
 
 def dec11_run(browser, ok):
