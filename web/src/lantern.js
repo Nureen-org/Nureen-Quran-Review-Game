@@ -76,6 +76,22 @@ export function preloadLantern(scene) {
   scene.load.image("eye_right", "/assets/lantern/eye_right.png");
 }
 
+// One soft golden-orange round texture, made once and shared by every lantern. It is drawn with the
+// normal blend (not additive), so it stays in the same batch as the body and costs a phone almost nothing.
+function makeLanternGlow(scene) {
+  if (scene.textures.exists("lantern_glow")) return;
+  const g = scene.textures.createCanvas("lantern_glow", 128, 128), ctx = g.getContext();
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, "rgba(255,238,160,0.95)");
+  grad.addColorStop(0.35, "rgba(255,230,140,0.5)");
+  grad.addColorStop(0.7, "rgba(255,215,120,0.16)");
+  grad.addColorStop(1, "rgba(255,215,120,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  g.refresh();
+}
+const GLOW_LO = 0.55, GLOW_HI = 0.9, GLOW_SCARED = 0.1, GLOW_MS = 3200;
+
 export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns = false } = {}) {
   addFrames(scene);
   // the body is drawn at its old size of 336 x 484, so every position below stays in those pixels
@@ -109,7 +125,13 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   const top = FACING !== null && turns;
   const k = BODY.h / TOP.frame[1];
   const ring = top ? scene.add.image(TOP.ringAt[0] * k, TOP.ringAt[1] * k, "top_ring", "ring").setScale(k) : null;
-  const c = scene.add.container(x, y, [...(ring ? [ring] : []), body, cover, ...whites, left, right, ...brows, fear, sweat]);
+  // Nureen's warm glow (Bayan, 11 December): drawn first so the body and its window cover the middle and
+  // only the light round her shows; it breathes slowly, each lantern on her own phase, and goes dim in the dark.
+  makeLanternGlow(scene);
+  const glow = scene.add.image(0, -BODY.h * 0.5, "lantern_glow").setAlpha(GLOW_LO);
+  glow.setDisplaySize(BODY.w * 2.6, BODY.w * 2.6);
+  const c = scene.add.container(x, y, [glow, ...(ring ? [ring] : []), body, cover, ...whites, left, right, ...brows, fear, sweat]);
+  c.glow = glow;
   c.body = body;
   c.ring = ring;
   c.setScale(height / BODY.h);
@@ -121,6 +143,8 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
     for (const ch of c.list) ch.y = ch.baseY + v;
   };
   c.tint = tint;
+  c.glowTween = scene.tweens.add({ targets: glow, alpha: GLOW_HI, duration: GLOW_MS / 2, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+  c.glowTween.seek(Math.random() * GLOW_MS);
 
   // Seen from above her eyes are drawn in the picture, so a blink shows a second
   // picture of the same face, exactly over the first, with the eyes closed to a thin line
@@ -194,6 +218,14 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
 
   c.setScared = (on) => {
     c.scared = on;
+    // captured, the glow is dim and still; freed, it breathes again
+    if (on) {
+      c.glowTween.pause();
+      glow.setAlpha(GLOW_SCARED);
+    } else {
+      glow.setAlpha(GLOW_LO);
+      c.glowTween.resume();
+    }
     // seen from above she turns back to her front picture while scared, where the scared face was drawn
     if (top) {
       if (on) front();
@@ -234,6 +266,7 @@ export function makeLantern(scene, x, y, { tint = 0xffffff, height = 72, turns =
   c.once("destroy", () => {
     c.blinkTimer.remove();
     c.sweatTimer.remove();
+    c.glowTween.remove();
   });
   return c;
 }
