@@ -9,9 +9,16 @@
 // Limit (Bayan, 11 December, "Limits"): a battle never needs more than 3 small
 // surahs, and any one surah longer than 10 lines beats the darkness alone,
 // "otherwise it is frustrating". The game holds ayahs and words but no mushaf
-// lines, so "more than 10 lines" is more than BIG_AYAHS (10) ayahs. A small
-// surah always pushes at least a third of the darkness, so three of them end it
-// whatever power they have; a big one pushes all that is left.
+// lines, so "more than 10 lines" is more than BIG_AYAHS (10) ayahs.
+// Bayan, 11 December: "I read a second and third surah and it hardly gave any
+// health away. ... most of the time 2 surahs are enough and only if they
+// perform poorly it goes to 3." The floor above was on a surah's power, but
+// what it took was that power times the share of its ayahs that landed, and
+// never more than was left, so a weak recital took a sliver and the darkness
+// shrank by smaller and smaller steps. Now a finished surah takes at least
+// GOOD_TAKE (half the bar) when at least GOOD_SHARE of its words were right
+// without a hint, and at least POOR_TAKE (a third) otherwise, whatever landed;
+// a big one takes all that is left. Two good surahs or three of any kind win.
 
 import { HALF, SPENT, levelOf, surahFinished } from "./power.js";
 import { TODAY_STARS, isToday, recordRecital, useToday } from "./today.js";
@@ -28,6 +35,9 @@ export const MIN_SURAH_STARS = 5;
 export const BIG_AYAHS = 10; // a surah with more ayahs than this counts as longer than 10 lines
 export const SMALL_LIMIT = 3; // most small surahs a battle can need
 export const MIN_SMALL_POWER = DARKNESS_FULL / SMALL_LIMIT;
+export const GOOD_SHARE = 0.7; // share of a surah's words right without a hint for a good recital
+export const GOOD_TAKE = DARKNESS_FULL / 2; // the least a good recital of a finished surah takes
+export const POOR_TAKE = DARKNESS_FULL / SMALL_LIMIT; // the least any finished surah takes
 const EPS = 1e-6;
 
 /** Whether a surah of this many ayahs is longer than 10 lines. */
@@ -80,12 +90,13 @@ export function newBattle() {
 /**
  * Start reciting a surah. Its share of the darkness is spread evenly over its
  * ayahs, and never more than the darkness left, so the darkness can only reach
- * zero on the last ayah. Picking another surah part way through puts the
- * darkness back where this surah started. Whether the surah is new is fixed
- * here, at the pick, so its power and its stars do not change half way.
+ * zero on the last ayah. Picking another surah part way through keeps the
+ * light of the ayahs that landed (Bayan, 11 December: the darkness never grows
+ * back during a battle); the surah left is not counted as recited. Whether
+ * the surah is new is fixed here, at the pick, so its power and its stars do
+ * not change half way.
  */
 export function startSurah(battle, world, surah, ayahCount, words = 0) {
-  if (battle.run && !battle.run.done) battle.darkness = battle.run.from;
   const fresh = isNew(world, surah);
   const daily = isToday(world, surah);
   const power = surahPower(world, surah, ayahCount);
@@ -100,6 +111,24 @@ export function startSurah(battle, world, surah, ayahCount, words = 0) {
 /** How far each ayah of the current surah pushes the darkness. */
 export function ayahPush(battle) {
   return battle.run ? battle.run.share / battle.run.ayahCount : 0;
+}
+
+/** Whether the words of the current surah so far make a good recital (see GOOD_SHARE). */
+export function goodRecital(run) {
+  return run.checked > 0 && run.clean / run.checked >= GOOD_SHARE - EPS;
+}
+
+/**
+ * Where the darkness stands when a surah is finished: the light of its ayahs
+ * that landed, but never less than GOOD_TAKE for a good recital or POOR_TAKE
+ * for any other, and all that is left for a big surah.
+ */
+export function finalDarkness(run) {
+  const all = run.landed.length >= run.ayahCount;
+  const landed = run.ends && all ? run.from : run.from - darknessAfter(run);
+  const least = isBig(run.ayahCount) ? run.from : goodRecital(run) ? GOOD_TAKE : POOR_TAKE;
+  const left = run.from - Math.max(landed, least);
+  return left <= EPS ? 0 : left;
 }
 
 /** Where the darkness stands with the ayahs that have landed so far (and `extra` more). */
@@ -121,8 +150,7 @@ export function ayahRecited(battle, world, lands = true) {
   const surahDone = run.index >= run.ayahCount;
   let power = null;
   if (surahDone) {
-    const all = run.landed.length >= run.ayahCount;
-    battle.darkness = run.ends && all ? 0 : Math.max(all ? 0 : EPS * 10, darknessAfter(run));
+    battle.darkness = finalDarkness(run);
     run.done = true;
     finishSurah(world, battle, run.surah);
     const share = run.checked > 0 ? run.clean / run.checked : 0;

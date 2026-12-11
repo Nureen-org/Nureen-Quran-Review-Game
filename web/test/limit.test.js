@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BIG_AYAHS, SMALL_LIMIT, ayahRecited, isBig, newBattle, startSurah, won } from "../src/logic/battle.js";
+import { BIG_AYAHS, GOOD_SHARE, GOOD_TAKE, POOR_TAKE, SMALL_LIMIT, ayahRecited, isBig, newBattle, startSurah, wordsChecked, won } from "../src/logic/battle.js";
 import { ENTRIES, entryAyahs } from "../src/logic/surahs.js";
 import { HALF, SPENT } from "../src/logic/power.js";
 
@@ -96,4 +96,96 @@ test("a spent surah still cannot be picked, so the limit holds for the ones that
   const b = newBattle(w);
   startSurah(b, w, 108, 3, 10);
   assert.equal(b.run.share, 0);
+});
+
+// Bayan, 11 December: "I read a second and third surah and it hardly gave any
+// health away. ... most of the time 2 surahs are enough and only if they
+// perform poorly it goes to 3." The push of a surah was its power times the
+// share of its ayahs that landed, taken from what was left, so a weak recital
+// took only a sliver and the darkness shrank by smaller and smaller steps.
+
+/** Recite a whole surah with `clean` of its words right and `lands(a)` for each ayah. */
+function reciteWith(b, w, id, clean, lands = () => true) {
+  const count = entryAyahs(quran, id).length;
+  startSurah(b, w, id, count, 20);
+  wordsChecked(b, Math.round(clean * 20), 20);
+  let res;
+  for (let a = 1; a <= count; a++) res = ayahRecited(b, w, lands(a));
+  return res;
+}
+
+const smallIds = offered.filter((e) => !isBig(e.ayahs)).map((e) => e.id);
+
+test("two small surahs recited well always finish a battle, even when some ayahs do not land", () => {
+  for (const level of LEVELS)
+    for (const a of smallIds)
+      for (const c of smallIds) {
+        if (a === c) continue;
+        const w = worldFor([a, c], [level, level]);
+        const b = newBattle();
+        const first = reciteWith(b, w, a, GOOD_SHARE, (k) => k % 2 === 0);
+        assert.ok(first.surahDone && b.darkness <= 100 - GOOD_TAKE + 1e-9, `${a} at ${level}: ${b.darkness}`);
+        reciteWith(b, w, c, 0.9, () => false);
+        assert.ok(won(b), `${a} ${c} at ${level}: ${b.darkness}`);
+      }
+});
+
+test("three small surahs recited poorly always finish a battle, even with no ayah landing", () => {
+  for (const level of LEVELS)
+    for (const ids of [[103, 108, 112], [1, 114, 113], [110, 106, 105]]) {
+      const w = worldFor(ids, [level, level, level]);
+      const b = newBattle();
+      const bars = [];
+      for (const id of ids) {
+        reciteWith(b, w, id, 0.2, () => false);
+        bars.push(b.darkness);
+      }
+      assert.ok(won(b), `${ids} at ${level}: ${bars}`);
+      // the bar drops by at least a third after each surah
+      assert.ok(bars[0] <= 100 - POOR_TAKE + 1e-9 && bars[1] <= bars[0] - POOR_TAKE + 1e-9, String(bars));
+    }
+});
+
+test("a good and a poor surah leave little, and any third surah finishes it", () => {
+  const w = worldFor([108, 112, 103], ["old", "old", "half"]);
+  const b = newBattle();
+  reciteWith(b, w, 108, 0.95, (k) => k !== 2);
+  reciteWith(b, w, 112, 0.3, () => false);
+  assert.ok(!won(b) && b.darkness <= 100 - GOOD_TAKE - POOR_TAKE + 1e-9, String(b.darkness));
+  reciteWith(b, w, 103, 0.1, () => false);
+  assert.ok(won(b));
+});
+
+test("a surah longer than 10 ayahs finishes a battle alone even with weak ayahs", () => {
+  for (const e of offered.filter((x) => isBig(x.ayahs))) {
+    const w = worldFor([e.id], ["half"]);
+    const b = newBattle();
+    reciteWith(b, w, e.id, 0.3, (k) => k % 3 === 0);
+    assert.ok(won(b), `${e.id}: ${b.darkness}`);
+  }
+});
+
+test("a well recited new surah with every ayah landing still wins alone", () => {
+  const w = worldFor([108], ["new"]);
+  const b = newBattle();
+  reciteWith(b, w, 108, 1);
+  assert.ok(won(b));
+});
+
+test("picking another surah part way keeps the light that landed: the darkness never grows back in a battle", () => {
+  const w = worldFor([114, 112], ["old", "old"]);
+  const b = newBattle();
+  startSurah(b, w, 114, 6, 20);
+  ayahRecited(b, w, true);
+  ayahRecited(b, w, true);
+  const left = b.darkness;
+  assert.ok(left < 100);
+  startSurah(b, w, 112, 4, 15);
+  assert.equal(b.darkness, left);
+  // the surah left part way is not counted as recited again
+  assert.equal(w.recited["114"], 1);
+  // and the surah picked next still pushes from there
+  wordsChecked(b, 15, 15);
+  for (let a = 1; a <= 4; a++) ayahRecited(b, w, true);
+  assert.ok(b.darkness <= left - GOOD_TAKE + 1e-9, String(b.darkness));
 });

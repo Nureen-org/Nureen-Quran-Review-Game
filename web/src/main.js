@@ -806,7 +806,7 @@ function pickSurah(s) {
   const before = battle.darkness;
   const count = ayahs.reduce((n, a) => n + a.words.length, 0);
   startSurah(battle, state.world, s, ayahs.length, count);
-  // a surah left part way gives its push back
+  // the darkness stays where it is: a surah left part way keeps the light that landed
   if (battle.darkness !== before) bus.emit("battle-hit", battle.darkness, 0);
   showDarkness();
   // every word of the surah in reading order, numbered from its first word;
@@ -950,10 +950,11 @@ function halfWordOf(ayah) {
 }
 
 // The meter after the light of `ayah`: every ayah up to it that has landed
-// (or been thrown while she recites) has pushed its share. It reaches zero
-// only at Stop, when the last ayah lands and every ayah before it did.
+// (or been thrown while she recites) has pushed its share. At Stop, the light
+// of the last ayah of a finished surah takes the meter to where the surah
+// leaves it: at least half or a third down (battle.js, Bayan 11 December).
 function meterAt(run, ayah, final) {
-  if (final && ayah >= run.ayahCount && run.ends && run.landed.length >= run.ayahCount) return 0;
+  if (final && ayah >= run.ayahCount && run.done) return battle.darkness;
   const lit = new Set([...run.landed, ...current.live]);
   const n = [...lit].filter((a) => a <= ayah).length;
   return Math.max(0.5, run.from - (run.share * n) / run.ayahCount);
@@ -1183,8 +1184,12 @@ function countVerdict(run, result, from, upTo) {
   }
   if (res.surahDone) persist();
   if (final) {
+    const thisBattle = battle;
     setTimeout(() => {
-      if (battle && current === run) showDarkness();
+      if (battle !== thisBattle || current !== run) return;
+      showDarkness();
+      // a finished surah always moves the darkness, even when its last ayah threw no light
+      if (res.surahDone && !res.won) bus.emit("battle-hit", battle.darkness, 0);
     }, 450 * k);
   }
   run.from = Math.max(run.from, lastHeard + 1);

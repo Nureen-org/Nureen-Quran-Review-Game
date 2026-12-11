@@ -77,15 +77,16 @@ test("a child who has finished all eleven surahs can still win with two", () => 
   assert.equal(reward(b), 6 + 16);
 });
 
-test("a surah left part way is not recited and its push is taken back", () => {
+test("a surah left part way is not recited and its push stays (the darkness never grows back)", () => {
   const w = world();
   const b = newBattle(w);
   startSurah(b, w, 114, 6);
   ayahRecited(b, w);
   ayahRecited(b, w);
-  assert.ok(b.darkness < 100);
+  const left = b.darkness;
+  assert.ok(left < 100);
   startSurah(b, w, 112, 4);
-  assert.equal(b.darkness, 100);
+  assert.equal(b.darkness, left);
   assert.ok(isNew(w, 114));
   assert.equal(w.recited["114"], undefined);
 });

@@ -143,17 +143,23 @@ test("A: hinted words count against the 90%", () => {
   assert.equal(levelOf(w, 112), FULL);
 });
 
-test("A: with two surahs below double power it takes a third to win", () => {
+test("A: two surahs below double power recited well win; with a poor one it takes a third", () => {
   const w = world({ 108: 1, 112: 1, 113: 1 });
   surahFinished(w, 108, 1);
   const b = newBattle();
   recite(b, w, 112, 4, 15, 15); // full: 50
-  recite(b, w, 108, 3, 10, 10); // half: a third of the darkness, not a quarter
-  assert.ok(!won(b));
-  assert.ok(Math.abs(b.darkness - (50 - 100 / 3)) < 1e-6);
-  assert.equal(levelOf(w, 108), SPENT);
-  recite(b, w, 113, 5, 23, 23);
+  recite(b, w, 108, 3, 10, 10); // half, but recited well: half the darkness (Bayan, 11 December)
   assert.ok(won(b));
+  assert.equal(levelOf(w, 108), SPENT);
+  const w2 = world({ 108: 1, 112: 1, 113: 1 });
+  surahFinished(w2, 108, 1);
+  const b2 = newBattle();
+  recite(b2, w2, 112, 4, 15, 15);
+  recite(b2, w2, 108, 3, 10, 5); // half power and half the words: a third of the darkness
+  assert.ok(!won(b2));
+  assert.ok(Math.abs(b2.darkness - (50 - 100 / 3)) < 1e-6);
+  recite(b2, w2, 113, 5, 23, 23);
+  assert.ok(won(b2));
 });
 
 test("A: localDay gives the local date", () => {

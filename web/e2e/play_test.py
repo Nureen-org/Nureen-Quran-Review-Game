@@ -1428,29 +1428,38 @@ def power_3(browser, ok):
     page.wait_for_timeout(900)
     lv = page.evaluate("window.__game.state.world.power.surahs")
     ok(f"A: a recital under 90% (8 of 10 words) takes no power, so al-Kawthar stays ready to retry ({lv})", "108" not in lv and lv["112"]["level"] == "half")
-    # battle two: half-power al-Ikhlas pushes a third (the limit of three small surahs, 11 December) and is then spent
+    # battle two: half-power al-Ikhlas recited well takes half the darkness (Bayan, 11 December) and is then spent
     start_battle(page)
     page.click("[data-testid=surah-112]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_timeout(3600)
     pick = page.evaluate(PICKER)
-    ok(f"A: al-Ikhlas at half power pushes the darkness a third, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
-       abs(darkness_bar(page) - 66.67) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
+    ok(f"A: al-Ikhlas at half power recited well takes half the darkness, then is recharging and greyed out ({darkness_bar(page)}, {pick['112']})",
+       abs(darkness_bar(page) - 50) < 0.5 and pick["112"]["power"] == "spent" and pick["112"]["disabled"]
        and "5 surahs or tomorrow" in pick["112"]["text"])
     page.screenshot(path=SHOTS / "power_spent_after_two.png")
+    # al-Kawthar with 4 of its 10 words wrong: a poor recital still takes a third, and keeps its power
     page.click("[data-testid=surah-108]")
+    FAKE["wrong"] = {1: 2, 2: 1, 3: 1}
     recite_surah(page, 1000, "Well done")
     page.wait_for_timeout(3600)
     pick = page.evaluate(PICKER)
-    ok(f"A: al-Kawthar recited well is half, al-Ikhlas one recital nearer ({pick['108']['power']}, {pick['112']['text']})",
-       pick["108"]["power"] == "half" and "4 surahs or tomorrow" in pick["112"]["text"] and abs(darkness_bar(page) - 16.67) < 0.5)
-    ok("A: two surahs below double power leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
+    ok(f"A: al-Kawthar recited poorly takes a third, keeps its power, al-Ikhlas one recital nearer ({darkness_bar(page)}, {pick['108']['power']}, {pick['112']['text']})",
+       pick["108"]["power"] == "normal" and "4 surahs or tomorrow" in pick["112"]["text"] and abs(darkness_bar(page) - 16.67) < 0.5)
+    ok("A: one good and one poor surah leave the darkness standing, so she needs a third", page.is_visible("#surah-pick") and not page.is_visible("[data-testid=win]"))
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-    lv = page.evaluate("window.__game.state.world.power.surahs")
-    ok(f"A: when every recited surah is spent, the ones spent longest ago open again ({lv})", lv == {})
     page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    # battle three: al-Kawthar at half power recited well is spent, and every recited surah is spent
+    start_battle(page)
+    page.click("[data-testid=surah-108]")
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    lv = page.evaluate("window.__game.state.world.power.surahs")
+    ok(f"A: when every recited surah is spent, the ones spent longest ago open again ({lv}, {darkness_bar(page)})", lv == {} and abs(darkness_bar(page) - 50) < 0.5)
+    page.click("#surah-list .leave")
     page.wait_for_timeout(900)
     before = page.evaluate("window.__game.state.world.power")
     page.reload()
@@ -2896,6 +2905,87 @@ def worlds_run(browser, ok):
         worlds_demo(browser, ok, size, phone, tag)
 
 
+# ---------- Bayan's mails of 11 December, 10:52 to 11:05 (E2E_ONLY=dec11, DEC11_ONLY=1,2 runs some) ----------
+# DEC11_OUT names a folder for the pictures sent to Bayan (the shots folder when not given).
+
+def dec11_out():
+    out = Path(os.environ.get("DEC11_OUT") or SHOTS)
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+DARK_NOW = "(() => ({ bar: parseFloat(document.getElementById('dark-bar').style.width), scene: window.__game.game.scene.getScene('battle').darkness }))()"
+
+
+def dec11_2(browser, ok):
+    # 2: two surahs recited well always win; a poor one still takes a third; the bar drops after each surah
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    power_world(page, {"108": 1, "112": 1, "113": 1, "110": 1}, {})
+    start_battle(page)
+    # al-Kawthar recited well (9 of 10 words), but its first ayah has 2 of 3 wrong and throws no light
+    page.click("[data-testid=surah-108]")
+    FAKE["wrong"] = {1: 2}
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_timeout(3600)
+    one = page.evaluate(DARK_NOW)
+    page.screenshot(path=dec11_out() / "dec11_2_bar_after_one_good_surah.png")
+    ok(f"2: one good surah takes half the darkness even with an ayah that threw no light (bar and scene: {one})",
+       abs(one["bar"] - 50) < 0.5 and abs(one["scene"] - 50) < 0.5)
+    page.click("[data-testid=surah-112]")
+    FAKE["wrong"] = {3: 3}
+    recite_surah(page, 1000, "Well done")
+    page.wait_for_function("parseFloat(document.getElementById('dark-bar').style.width) === 0", timeout=6000)
+    page.wait_for_timeout(300)
+    two = page.evaluate(DARK_NOW)
+    page.screenshot(path=dec11_out() / "dec11_2_bar_after_two_good_surahs.png")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    ok(f"2: a second good surah finishes the battle ({two})", two["bar"] == 0)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    # three poor surahs: under half the words right in every ayah, so no light at all
+    start_battle(page)
+    bars = []
+    for sid in ("113", "110", "108"):
+        page.click(f"[data-testid=surah-{sid}]")
+        # every word wrong but the last of each ayah
+        FAKE["wrong"] = {a["ayah"]: len(a["words"]) - 1 for a in QURAN["surahs"][sid]["ayahs"]}
+        recite_surah(page, 1000, "Well done")
+        page.wait_for_timeout(2600)
+        bars.append(page.evaluate(DARK_NOW))
+        if page.is_visible("[data-testid=win]"):
+            break
+    ok(f"2: three poor surahs with no light each take a third, bar and scene together ({bars})",
+       len(bars) == 3 and abs(bars[0]["bar"] - 66.67) < 0.5 and abs(bars[0]["scene"] - 66.67) < 0.5
+       and abs(bars[1]["bar"] - 33.33) < 0.5 and bars[2]["bar"] == 0)
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
+    page.click("[data-testid=win-close]")
+    page.wait_for_timeout(900)
+    # picking another surah part way keeps the light that landed
+    start_battle(page)
+    page.click("[data-testid=surah-113]")
+    FAKE["stop_after"] = 2
+    recite_surah(page, 1000, "Keep going")
+    page.wait_for_timeout(1500)
+    part = darkness_bar(page)
+    page.click("#btn-other-surah")
+    page.click("[data-testid=surah-112]")
+    page.wait_for_timeout(1200)
+    ok(f"2: picking another surah part way keeps the darkness where it was ({part} then {page.evaluate(DARK_NOW)})",
+       part < 100 and abs(darkness_bar(page) - part) < 0.5)
+    ok(f"2: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC11 = {"2": dec11_2}
+
+
+def dec11_run(browser, ok):
+    only = os.environ.get("DEC11_ONLY")
+    for k, run in DEC11.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -2919,9 +3009,9 @@ def main() -> int:
                 ctx.add_init_script("window.__noToday = true")
             return ctx
         browser.new_context = seeded
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds"):
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11"):
             {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -3253,7 +3343,7 @@ def main() -> int:
         page.click("[data-testid=win-close]")
         page.wait_for_timeout(1500)
 
-        # battle two: picking another surah part way puts the darkness back; a whole surah in one go wins
+        # battle two: picking another surah part way keeps the darkness where it was (Bayan, 11 December); a whole surah in one go wins
         start_battle(page)
         old = page.evaluate("(() => { const b = document.querySelector('[data-testid=surah-112]'); return { cls: b.className, width: getComputedStyle(b).borderTopWidth, text: b.innerText }; })()")
         ok(f"I: al-Ikhlas, recited now, is offered at normal power with no gold rim; al-Falaq keeps its rim ({old})",
@@ -3267,7 +3357,7 @@ def main() -> int:
            abs(darkness_bar(page) - 60) < 0.5 and page.inner_text("[data-testid=record]") == "Recite from ayah 3")
         page.click("#btn-other-surah")
         page.click("[data-testid=surah-114]")
-        ok("picking another surah part way puts the darkness back", abs(darkness_bar(page) - 100) < 0.5)
+        ok(f"picking another surah part way keeps the light that landed: the darkness does not grow back ({darkness_bar(page)})", abs(darkness_bar(page) - 60) < 0.5)
         ok("al-Falaq not counted as recited", page.evaluate("window.__game.state.world.recited['113']") is None)
         max_id = page.evaluate("Math.max(...window.__game.state.world.items.map(i => i.id))")
         land1 = page.evaluate(LAND_NOW)
