@@ -2813,8 +2813,56 @@ def worlds_win(browser, ok):
     ctx.close()
 
 
+BORDER_SPOTS = """() => { const g = window.__game, out = {};
+  for (const [kind, home, other] of [["s_house_tall", "shipwreck", "desert"], ["m_house", "mushroom", "desert"], ["castle_round", "desert", "mushroom"], ["castle_round", "desert", "shipwreck"]]) {
+    const w = g.items[kind].w, h = g.items[kind].h; let top = null, base = null;
+    for (let r = 58; r >= -30; r--) for (let c = -30; c < 70; c++) {
+      const cells = []; for (let dc = 0; dc < w; dc++) for (let dr = 0; dr < h; dr++) cells.push([c + dc, r + dr]);
+      const baseOk = cells.filter(([, y]) => y === r + h - 1).every(([x, y]) => g.worldAt(x, y) === home);
+      const crosses = cells.some(([x, y]) => g.worldAt(x, y) !== home);
+      const sees = cells.some(([x, y]) => g.worldAt(x, y) === other);
+      if (baseOk && crosses && sees && !top && g.placeProblem(kind, c, r) === null) top = [c, r];
+      if (!baseOk && cells.filter(([, y]) => y === r + h - 1).some(([x, y]) => g.worldAt(x, y) === other) && !base && g.placeProblem(kind, c, r) === "world") base = [c, r];
+    }
+    out[kind + ">" + other] = { top, base };
+  }
+  return out; }"""
+
+
+def worlds_border(browser, ok):
+    # Bayan, 11 December: the world rule counts only an item's base box, not the top of its picture
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    seed_land(page, {"rects": [[12, 8, 28, 20], FULL_DESERT], "outer": [FULL_DESERT, [-8, -8, 48, 36]]}, stars=2000)
+    spots = page.evaluate(BORDER_SPOTS)
+    for key, v in spots.items():
+        ok(f"worlds border: {key}: a spot with the base in its world and the top over the border, and one with the base over it ({v})", bool(v["top"]) and bool(v["base"]))
+    kind = "s_house_tall"
+    c, r = spots[kind + ">desert"]["top"]
+    page.evaluate(f"window.__game.bus.emit('tool-changed')")
+    look_at(page, c + 2, r + 1, zoom=0.8)
+    page.evaluate(f"(() => {{ const g = window.__game; g.state.tool = {{ type: 'place', kind: '{kind}' }}; const s = g.city(); s.pointerCell = [{c}, {r}]; s.updateGhost(); }})()")
+    tint = page.evaluate("window.__game.city().ghost.tintTopLeft")
+    ok(f"worlds border: the placing square of a tall boat house with its top over the desert is not red ({tint:#x})", tint == 0xffffff)
+    page.screenshot(path=SHOTS / "w_border_tower_ok.png")
+    c2, r2 = spots[kind + ">desert"]["base"]
+    page.evaluate(f"(() => {{ const s = window.__game.city(); s.pointerCell = [{c2}, {r2}]; s.updateGhost(); }})()")
+    tint = page.evaluate("window.__game.city().ghost.tintTopLeft")
+    ok(f"worlds border: with its base over the desert it is red ({tint:#x})", tint == 0xff8080)
+    before = page.evaluate("window.__game.state.world.items.length")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {c}, {r})")
+    page.wait_for_timeout(300)
+    items = page.evaluate("window.__game.state.world.items")
+    ok(f"worlds border: clicking there places the tower ({before} -> {len(items)})", len(items) == before + 1 and items[-1]["kind"] == kind and items[-1]["col"] == c)
+    ok(f"worlds border: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
+    if os.environ.get("WORLDS_ONLY") == "border":
+        return worlds_border(browser, ok)
     worlds_win(browser, ok)
+    worlds_border(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
         worlds_tabs(browser, ok, size, phone, tag)

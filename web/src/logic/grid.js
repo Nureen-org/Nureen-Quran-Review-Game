@@ -50,8 +50,9 @@ export function itemAt(world, col, row, { flat, ignore } = {}) {
 
 /**
  * Why an item of this kind does not fit here ("dark", "world" or "taken"), or null.
- * Its whole footprint must be open land of its own world (Bayan, 10 December:
- * "You can only place an item of a world on the tiles of that world"), and
+ * Its whole footprint must be open land, its base box must be on the tiles of its
+ * own world (Bayan, 10 December: "You can only place an item of a world on the tiles
+ * of that world"; 11 December: only the base counts, not the picture's top), and
  * its base clear of every other base; a path only of other paths. `ignore` is
  * an item id to leave out.
  */
@@ -60,7 +61,8 @@ export function fitProblem(world, kind, col, row, ignore) {
   if (!def) return "unknown";
   for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.land, c, r)) return "dark";
   const home = worldOf(kind);
-  for (const [c, r] of cellsOf(kind, col, row)) if (worldAt(c, r) !== home) return "world";
+  // only the base box must lie in the item's own world: a tall tower's top may reach over a border (Bayan, 11 December)
+  for (const [c, r] of baseCells(kind, col, row)) if (worldAt(c, r) !== home) return "world";
   if (def.flat) {
     for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { flat: true, ignore })) return "taken";
     return null;

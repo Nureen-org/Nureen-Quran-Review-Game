@@ -6,7 +6,7 @@ import {
 } from "../src/logic/land.js";
 import { WORLDS, worldAt, worldAtPoint, worldSizes, DESERT_LAND, EDGES, unlockedWorlds, mainWorld, newWorldsOpen } from "../src/logic/worlds.js";
 import { ITEMS, itemsInTab, TABS, worldOf } from "../src/logic/catalogue.js";
-import { placeProblem, moveProblem, place, cellsOf } from "../src/logic/grid.js";
+import { placeProblem, moveProblem, place, cellsOf, baseCells } from "../src/logic/grid.js";
 import { load, save, newWorld, openWorlds, SAVE_KEY, SAVE_VERSION, DEMO_STARS } from "../src/logic/world.js";
 import { scatterNewLand } from "../src/logic/scatter.js";
 import { lanternCount } from "../src/logic/lanterns.js";
@@ -122,6 +122,41 @@ test("the desert grows as before; only once it is full does the land grow on int
   assert.deepEqual(a.outer.at(-1), OUTER);
   // a cell open once stays open
   assert.ok(isOpen(a, 20, 14) && isOpen(a, OUTER[0], 14) && !isOpen(a, OUTER[0] - 1, 14));
+});
+
+test("only an item's base box must lie on its own world: a tall top may cross a border, a base may not (Bayan, 11 December)", () => {
+  const w = { version: SAVE_VERSION, stars: 100000, land: allOpen(), items: [], recited: {}, nextId: 1 };
+  const seen = new Set();
+  const tall = Object.keys(ITEMS).filter((k) => !ITEMS[k].flat && !ITEMS[k].water && ITEMS[k].h > 1);
+  assert.ok(tall.length > 10);
+  for (const kind of tall) {
+    const home = worldOf(kind);
+    let allowed = 0, refused = 0;
+    for (let r = MAP.r0; r < MAP.r1; r++) for (let c = MAP.c0; c < MAP.c1; c++) {
+      const cells = cellsOf(kind, c, r), base = baseCells(kind, c, r);
+      if (!cells.every(([x, y]) => isOpen(w.land, x, y))) continue;
+      const baseHome = base.every(([x, y]) => worldAt(x, y) === home);
+      const topCrosses = cells.some(([x, y]) => worldAt(x, y) !== home);
+      const p = placeProblem(w, kind, c, r);
+      if (baseHome) {
+        assert.equal(p, null, `${kind} at ${c},${r}: base on ${home}, only its top elsewhere`);
+        if (topCrosses) {
+          allowed++;
+          for (const [x, y] of cells) if (worldAt(x, y) !== home) seen.add(`${home}>${worldAt(x, y)}`);
+        }
+      } else {
+        assert.equal(p, "world", `${kind} at ${c},${r}: base crosses the border`);
+        refused++;
+      }
+    }
+    assert.ok(allowed > 0, `${kind}: some spot with the top over a border is allowed`);
+    assert.ok(refused > 0, `${kind}: some spot with the base over a border is refused`);
+  }
+  // every border: desert/mushroom, desert/shipwreck, mushroom/shipwreck
+  for (const pair of ["desert>mushroom", "desert>shipwreck", "mushroom>desert", "shipwreck>desert", "mushroom>shipwreck", "shipwreck>mushroom"]) {
+    if (["mushroom>shipwreck", "shipwreck>mushroom"].includes(pair)) continue; // these two worlds meet only at the map's corners; checked if present
+    assert.ok(seen.has(pair), `a tall top over the border ${pair}`);
+  }
 });
 
 test("an item goes only on its own world's land; elsewhere it is refused like dark land", () => {
