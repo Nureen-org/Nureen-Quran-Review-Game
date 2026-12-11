@@ -8,6 +8,8 @@ come into the repo. Sources and licences are listed in CREDITS.md.
 Run: python3 -I scripts/prepare_assets.py [unzipped_dir] [nureen_art_dir]
      python3 -I scripts/prepare_assets.py --lantern nureen_art_dir   (Nureen only)
      python3 -I scripts/prepare_assets.py --worlds worlds2_dir        (the mushroom and shipwreck worlds only)
+     python3 -I scripts/prepare_assets.py --world-paths worlds2_dir   (their path tiles only)
+     python3 -I scripts/prepare_assets.py --lamp worlds2_dir          (the flower lamp without its dots only)
 Needs Pillow.
 """
 
@@ -21,7 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "public" / "assets"
 ONLY_LANTERN = len(sys.argv) > 1 and sys.argv[1] == "--lantern"
 ONLY_WORLDS = len(sys.argv) > 1 and sys.argv[1] == "--worlds"
-SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not (ONLY_LANTERN or ONLY_WORLDS) else Path.home() / "projects/lantern-game-assets/x")
+ONLY_WORLD_PATHS = len(sys.argv) > 1 and sys.argv[1] == "--world-paths"
+ONLY_LAMP = len(sys.argv) > 1 and sys.argv[1] == "--lamp"
+SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not (ONLY_LANTERN or ONLY_WORLDS or ONLY_WORLD_PATHS or ONLY_LAMP) else Path.home() / "projects/lantern-game-assets/x")
 ART = Path(sys.argv[2]) if len(sys.argv) > 2 and not ONLY_LANTERN else None
 SOUND_SRC = SRC.parent / "raw" / "sound"
 
@@ -221,7 +225,10 @@ def worlds(src: Path) -> None:
     for folder, (png, prefix, props) in packs.items():
         for key, name, cells in props:
             im = rgba(png / f"{prefix}_Prop - {name}.png")
+            if folder == "mushroom" and key == "lamp":
+                im = without_dots(im)
             save(im, f"props/{folder}/{key}.png", min(im.width, round(cells * 0.95 * 64 * 1.8)))
+    world_paths(src)
     # each world's own ground, plain tiles in two looks: the mushroom world's
     # light teal, the shipwreck's dark brown earth
     save(rgba(packs["mushroom"][0] / "Top-Down Field of Giant Mushrooms_Ground 43.png"), "tiles/mushroom.png", 128)
@@ -235,8 +242,118 @@ def worlds(src: Path) -> None:
     print("world assets written to", OUT)
 
 
+def mean_colour(im: Image.Image) -> tuple[float, float, float]:
+    px = im.load()
+    n = im.width * im.height
+    return tuple(sum(px[x, y][i] for x in range(im.width) for y in range(im.height)) / n for i in range(3))
+
+
+def clear_ground(im: Image.Image, ground: tuple[float, float, float], near: int = 45, soft: int = 15) -> Image.Image:
+    """clear_sand for any ground colour: the plain ground round a path becomes see-through."""
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            d = abs(r - ground[0]) + abs(g - ground[1]) + abs(b - ground[2])
+            if d < near:
+                px[x, y] = (r, g, b, int(a * max(0.0, min(1.0, (d - (near - soft)) / soft))))
+    return out
+
+
+def recolour(im: Image.Image, fill: tuple[float, float, float], to: tuple[float, float, float], near: int = 60) -> Image.Image:
+    """Pixels near `fill` (the path and its specks) moved to the same shades of `to`; the dark outline stays."""
+    out = im.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a and abs(r - fill[0]) + abs(g - fill[1]) + abs(b - fill[2]) < near:
+                px[x, y] = tuple(max(0, min(255, round(v - f + t))) for v, f, t in zip((r, g, b), fill, to)) + (a,)
+    return out
+
+
+# Paths for the mushroom world and the shipwreck (Bayan, 11 December: "I am
+# missing the paths for the mushroom world and shipwreck, please add them to
+# the props like with desert"). Both packs lay out their 56 ground tiles as the
+# desert's does, so the same tile numbers make each join. In the mushroom world
+# the plain ground is the light teal (tile 43) and the path the dark teal, as in
+# the desert. The shipwreck's plain ground is the dark earth (tile 14), the
+# colour of the pack's own path, so there the path takes the pack's light sand
+# colour (tile 43) and keeps its dark edge.
+WORLD_PATHS = {
+    "m_path": ("giant-mushroom", "Top-Down Field of Giant Mushrooms", False),
+    "s_path": ("ship-graveyard", "Top-Down Ship Graveyard", True),
+}
+
+
+def world_paths(src: Path) -> None:
+    for key, (folder, prefix, light_path) in WORLD_PATHS.items():
+        png = src / folder / "PNG"
+        light = mean_colour(rgba(png / f"{prefix}_Ground 43.png"))
+        dark = mean_colour(rgba(png / f"{prefix}_Ground 14.png"))
+        for sides, n in PATH_TILES.items():
+            tile = clear_ground(rgba(png / f"{prefix}_Ground {n:02d}.png"), light)
+            save(recolour(tile, dark, light) if light_path else tile, f"tiles/{key}_{sides}.png", PATH_PX)
+        full = rgba(png / f"{prefix}_Ground 14.png")
+        save(recolour(full, dark, light) if light_path else full, f"tiles/{key}.png", PATH_PX)
+    print("world path tiles written to", OUT / "tiles")
+
+
+def without_dots(im: Image.Image, max_area: int = 400) -> Image.Image:
+    """The flower lamp with the little light dots in its glow painted over with the
+    glow round them, so the game can draw dots of its own that float (Bayan, 11
+    December). A dot is a small patch of solid yellow with only the faint glow round it."""
+    im = im.copy()
+    px = im.load()
+    w, h = im.size
+
+    def dot(p: tuple[int, int, int, int]) -> bool:
+        return p[3] >= 90 and p[0] > 230 and p[1] > 195 and p[2] < 150
+
+    seen: set[tuple[int, int]] = set()
+    for y0 in range(h):
+        for x0 in range(w):
+            if (x0, y0) in seen or not dot(px[x0, y0]):
+                continue
+            comp, stack = [], [(x0, y0)]
+            seen.add((x0, y0))
+            while stack:
+                cx, cy = stack.pop()
+                comp.append((cx, cy))
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        n = (cx + dx, cy + dy)
+                        if 0 <= n[0] < w and 0 <= n[1] < h and n not in seen and dot(px[n]):
+                            seen.add(n)
+                            stack.append(n)
+            if len(comp) > max_area:
+                continue
+            xs, ys = [c[0] for c in comp], [c[1] for c in comp]
+            a0, a1, b0, b1 = min(xs) - 2, max(xs) + 2, min(ys) - 2, max(ys) + 2
+            ring = [px[x, y] for x in range(a0 - 2, a1 + 3) for y in range(b0 - 2, b1 + 3)
+                    if 0 <= x < w and 0 <= y < h and not (a0 <= x <= a1 and b0 <= y <= b1)]
+            avg = tuple(round(sum(p[i] for p in ring) / len(ring)) for i in range(4))
+            if avg[3] > 130:
+                continue  # part of the lamp or its stem, not a dot in the glow
+            for x in range(max(0, a0), min(w, a1 + 1)):
+                for y in range(max(0, b0), min(h, b1 + 1)):
+                    px[x, y] = avg
+    return im
+
+
+def lamp(src: Path) -> None:
+    im = without_dots(rgba(src / "giant-mushroom" / "PNG" / "Top-Down Field of Giant Mushrooms_Prop - Lantern.png"))
+    save(im, "props/mushroom/lamp.png", min(im.width, round(2 * 0.95 * 64 * 1.8)))
+    print("flower lamp written to", OUT / "props" / "mushroom")
+
+
 if __name__ == "__main__":
-    if ONLY_WORLDS:
+    if ONLY_WORLD_PATHS:
+        world_paths(Path(sys.argv[2]))
+    elif ONLY_LAMP:
+        lamp(Path(sys.argv[2]))
+    elif ONLY_WORLDS:
         worlds(Path(sys.argv[2]))
     elif ONLY_LANTERN:
         lantern(Path(sys.argv[2]))

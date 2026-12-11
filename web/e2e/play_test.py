@@ -3040,7 +3040,50 @@ def dec11_4(browser, ok):
     ctx.close()
 
 
-DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3, "4": dec11_4}
+MOTES = """(() => { const s = window.__game.city(); return s.motes.map(m => [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.alpha * 100) / 100]); })()"""
+
+
+def dec11_5(browser, ok):
+    # 5: the flower lamp's little light dots float: rising, swaying, fading, each lamp on its own phase
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    seed_land(page, outer_land(16), stars=500)
+    spots = []
+    for c in (17, 21):
+        spot = page.evaluate(FIND_SPOT, ["m_lamp", "mushroom", c, -8])
+        page.evaluate(f"window.__game.state.world.items.push({{ id: window.__game.state.world.nextId++, kind: 'm_lamp', col: {spot[0]}, row: {spot[1]} }})")
+        spots.append(spot)
+    page.evaluate("(() => { localStorage.setItem('lantern-game-world', JSON.stringify(window.__game.state.world)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__game.city().calm = true")
+    look_at(page, spots[0][0] + 1, spots[0][1] + 1, zoom=2.4)
+    frames = []
+    for k in range(3):
+        frames.append(page.evaluate(MOTES))
+        page.screenshot(path=dec11_out() / f"dec11_5_floating_dots_{k + 1}.png")
+        page.wait_for_timeout(700)
+    n = len(frames[0])
+    moved = sum(1 for a, b in zip(frames[0], frames[2]) if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 0.5)
+    fades = sum(1 for a, b in zip(frames[0], frames[2]) if abs(a[2] - b[2]) > 0.02)
+    ok(f"5: two flower lamps, each with its 7 floating dots ({n})", n == 14)
+    ok(f"5: the dots move and fade over time ({moved} moved, {fades} faded of {n})", moved >= n - 1 and fades >= n // 2)
+    # each lamp on its own phase: the same dot of the two lamps is not at the same point of its loop
+    a, b = frames[0][:7], frames[0][7:]
+    ok(f"5: the two lamps' dots are not in step ({[x[2] for x in a]} vs {[x[2] for x in b]})", any(abs(x[2] - y[2]) > 0.1 for x, y in zip(a, b)))
+    # the dots stay near their lamp: never more than a cell and a half away
+    lamp = page.evaluate(f"(() => {{ const it = window.__game.itemAt({spots[0][0]}, {spots[0][1] + 1}); return it && [it.col, it.row]; }})()")
+    near = all(abs(x / 64 - (spots[0][0] + 1)) < 1.5 and -0.5 < (spots[0][1] + 2) - y / 64 < 2.5 for f in frames for x, y, _ in f[:7])
+    ok(f"5: the dots stay round the lamp ({lamp})", near)
+    # dug up, its dots go with it
+    page.evaluate(f"(() => {{ const w = window.__game.state.world; w.items = w.items.filter(it => !(it.kind === 'm_lamp' && it.col === {spots[1][0]} && it.row === {spots[1][1]})); window.__game.bus.emit('world-changed'); }})()")
+    page.wait_for_timeout(300)
+    ok(f"5: a lamp taken away takes its dots ({len(page.evaluate(MOTES))})", len(page.evaluate(MOTES)) == 7)
+    ok(f"5: no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3, "4": dec11_4, "5": dec11_5}
 
 
 def dec11_run(browser, ok):

@@ -85,7 +85,11 @@ export const ITEMS = {
   m_rock1: { world: "mushroom", tab: "nature", name: "Big rock", price: 16, w: 3, h: 2, sprite: "mushroom/rock1", base: [0.08, 0.95] },
   m_giant1: { world: "mushroom", tab: "nature", name: "Giant mushroom", price: 18, w: 3, h: 3, sprite: "mushroom/giant1", base: [0.25, 0.75] },
   m_fence: { world: "mushroom", tab: "props", name: "Fence", price: 4, w: 2, h: 1, sprite: "mushroom/fence", base: [0.02, 0.98] },
-  m_lamp: { world: "mushroom", tab: "props", name: "Flower lamp", price: 10, w: 2, h: 2, sprite: "mushroom/lamp", base: [0.35, 0.62] },
+  // motes: the little light dots round the lamp, as shares of its picture
+  // [across, down]: drawn by the game so they float (Bayan, 11 December); the
+  // picture's own dots are painted out (scripts/prepare_assets.py --lamp)
+  m_lamp: { world: "mushroom", tab: "props", name: "Flower lamp", price: 10, w: 2, h: 2, sprite: "mushroom/lamp", base: [0.35, 0.62],
+    motes: [[0.45, 0.26], [0.3, 0.34], [0.7, 0.44], [0.4, 0.56], [0.55, 0.57], [0.36, 0.57], [0.42, 0.61]] },
   m_chest: { world: "mushroom", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 2, sprite: "mushroom/chest", base: [0.08, 0.92] },
   m_tower_short: { world: "mushroom", tab: "props", name: "Lookout", price: 20, w: 2, h: 3, sprite: "mushroom/tower_short", base: [0.1, 0.9] },
   m_tower_tall: { world: "mushroom", tab: "props", name: "Tall lookout", price: 26, w: 2, h: 3, sprite: "mushroom/tower_tall", base: [0.1, 0.9] },

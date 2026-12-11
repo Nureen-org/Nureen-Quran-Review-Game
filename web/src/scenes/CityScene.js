@@ -24,6 +24,24 @@ function extent() {
 // Standing things and lanterns sort by their feet; the map reaches ARM cells
 // above the desert's top, so every such depth is raised past the layers below.
 const Y_DEPTH = 10 + (ARM + 8) * CELL;
+// The flower lamp's floating dots: drawn this share of the picture's width
+// across, each rising this share of its height and swaying this share of its
+// width over about MS milliseconds.
+const MOTE = { SIZE: 0.055, RISE: 0.16, SWAY: 0.035, MS: 3800 };
+
+/** A little dot of warm light with a soft edge, for the lamp's floating dots. */
+function makeMote(scene) {
+  if (scene.textures.exists("mote")) return;
+  const g = scene.textures.createCanvas("mote", 32, 32), ctx = g.getContext();
+  const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+  grad.addColorStop(0, "rgba(255,248,190,1)");
+  grad.addColorStop(0.3, "rgba(255,226,110,0.9)");
+  grad.addColorStop(1, "rgba(255,210,80,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 32);
+  g.refresh();
+}
+
 // Each world's ground (worlds.js says where each one lies); the desert keeps its sand.
 const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom", "tile_mushroom2"], shipwreck: ["tile_shipwreck", "tile_shipwreck2"] };
 // the plain colour of each world's ground tiles, for the small squares along an
@@ -118,7 +136,9 @@ export class CityScene extends Phaser.Scene {
   create() {
     createAnims(this);
     makeGlow(this, "fire_glow", "255,170,70");
-    this.itemExtras = new Map(); // a campfire's flame and glow, by item id
+    makeMote(this);
+    this.itemExtras = new Map(); // a campfire's flame and glow, or a lamp's floating dots, by item id
+    this.motes = []; // every floating dot in the town, moved in update()
     this.doorGfx = new Map(); // a building's door drawn open, by item id
     this.groundLayer = this.add.layer().setDepth(0);
     this.pathLayer = this.add.layer().setDepth(1);
@@ -590,7 +610,43 @@ export class CityScene extends Phaser.Scene {
     // hidden by it. A pool is flat, so a lantern beside it always shows whole.
     img.setDepth(def.water ? WATER_DEPTH : Y_DEPTH + img.y);
     if (item.kind === "campfire") this.lightFire(item, img);
+    if (def.motes) this.floatMotes(item, img, def.motes);
     return img;
+  }
+
+  // The flower lamp's little light dots float (Bayan, 11 December: "the dots on
+  // the lantern, can you make them feel like they are floating?"): each one rises
+  // slowly from its place in the picture, swaying side to side, fades in and out
+  // and starts again, every lamp on its own phase. One loop in update() moves
+  // them all, so many lamps cost little on a phone.
+  floatMotes(item, img, spots) {
+    const w = img.displayWidth, h = img.displayHeight;
+    const left = img.x - w / 2, top = img.y - h;
+    const motes = spots.map(([fx, fy], k) => {
+      const m = this.add.image(left + fx * w, top + fy * h, "mote").setBlendMode(Phaser.BlendModes.ADD).setDepth(img.depth + 0.1);
+      m.setDisplaySize(w * MOTE.SIZE, w * MOTE.SIZE);
+      m.float = {
+        x: m.x, y: m.y, size: m.scaleX,
+        rise: h * MOTE.RISE * (0.7 + 0.6 * hash2(item.id * 7 + k, 11)),
+        sway: w * MOTE.SWAY * (0.6 + 0.8 * hash2(item.id + k, 13)),
+        ms: MOTE.MS * (0.75 + 0.5 * hash2(k, item.id * 3 + 1)),
+        phase: hash2(item.id * 13 + k, 17),
+      };
+      this.motes.push(m);
+      return m;
+    });
+    this.itemExtras.set(item.id, { motes });
+  }
+
+  /** Where each floating dot is at `time`: rising, swaying, fading in and out. */
+  moveMotes(time) {
+    for (const m of this.motes) {
+      const f = m.float;
+      const t = (time / f.ms + f.phase) % 1;
+      m.setPosition(f.x + Math.sin((t + f.phase) * Math.PI * 2) * f.sway, f.y - t * f.rise);
+      m.setAlpha(Math.sin(t * Math.PI) * 0.95);
+      m.setScale(f.size * (0.8 + 0.3 * Math.sin(t * Math.PI)));
+    }
   }
 
   // A happy red flame dances in the fire pit, with a warm glow on the sand round
@@ -607,13 +663,19 @@ export class CityScene extends Phaser.Scene {
     this.itemExtras.set(item.id, { flame, glow, breathe });
   }
 
-  /** Take away a campfire's flame and glow. */
+  /** Take away a campfire's flame and glow, or a lamp's floating dots. */
   putOut(id) {
-    const fire = this.itemExtras.get(id);
-    if (!fire) return;
-    fire.breathe.stop();
-    fire.flame.destroy();
-    fire.glow.destroy();
+    const extra = this.itemExtras.get(id);
+    if (!extra) return;
+    if (extra.motes) {
+      const gone = new Set(extra.motes);
+      this.motes = this.motes.filter((m) => !gone.has(m));
+      for (const m of extra.motes) m.destroy();
+    } else {
+      extra.breathe.stop();
+      extra.flame.destroy();
+      extra.glow.destroy();
+    }
     this.itemExtras.delete(id);
   }
 
@@ -1338,6 +1400,7 @@ export class CityScene extends Phaser.Scene {
     for (const l of this.lanterns) {
       if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
+    this.moveMotes(time);
     this.catchNearDark(time);
     if (this.siren && !this.warning && !this.captive && performance.now() - this.siren.at > SIREN_GIVE_UP_MS) {
       // she turned away after all: the siren stops
