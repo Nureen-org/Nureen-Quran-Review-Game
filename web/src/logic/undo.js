@@ -3,7 +3,7 @@
 // land, scattered nature). Pure functions over the world object.
 
 import { ITEMS } from "./catalogue.js";
-import { fitProblem, moveProblem } from "./grid.js";
+import { fitProblem, moveProblem, pathKindAt } from "./grid.js";
 
 export const UNDO_DEPTH = 30;
 
@@ -52,6 +52,7 @@ function takeBack(world, step) {
     const problem = moveProblem(world, step.id, ...step.from);
     if (problem) return problem;
     [item.col, item.row] = step.from;
+    item.kind = pathKindAt(item.kind, ...step.from); // a path moved over a border and back is the path of the world it returns to
     return null;
   }
   if (step.type === "dig") {

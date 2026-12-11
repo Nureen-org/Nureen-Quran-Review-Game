@@ -4,6 +4,19 @@ import { ITEMS, refund, baseRows, worldOf } from "./catalogue.js";
 import { isOpen } from "./land.js";
 import { worldAt } from "./worlds.js";
 
+/**
+ * The path block that goes on a cell: every world has its own path, and a path
+ * drawn across a border takes the look of the world each cell is in (Bayan,
+ * 11 December: "allow that they can draw a path across worlds and that it
+ * automatically puts the right path color of the world"). Any other kind is
+ * returned as it is.
+ */
+export function pathKindAt(kind, col, row) {
+  if (!ITEMS[kind]?.path) return kind;
+  const home = worldAt(col, row);
+  return Object.keys(ITEMS).find((k) => ITEMS[k].path && worldOf(k) === home) ?? kind;
+}
+
 export function cellsOf(kind, col, row) {
   const { w, h } = ITEMS[kind];
   const cells = [];
@@ -57,6 +70,7 @@ export function itemAt(world, col, row, { flat, ignore } = {}) {
  * an item id to leave out.
  */
 export function fitProblem(world, kind, col, row, ignore) {
+  kind = pathKindAt(kind, col, row);
   const def = ITEMS[kind];
   if (!def) return "unknown";
   for (const [c, r] of cellsOf(kind, col, row)) if (!isOpen(world.land, c, r)) return "dark";
@@ -75,7 +89,7 @@ export function fitProblem(world, kind, col, row, ignore) {
 
 /** Why an item cannot go here, or null if it can. */
 export function placeProblem(world, kind, col, row) {
-  const def = ITEMS[kind];
+  const def = ITEMS[pathKindAt(kind, col, row)];
   if (!def) return "unknown";
   if (world.stars < def.price) return "stars";
   return fitProblem(world, kind, col, row);
@@ -96,12 +110,14 @@ export function moveItem(world, id, col, row) {
   const from = [item.col, item.row];
   item.col = col;
   item.row = row;
+  item.kind = pathKindAt(item.kind, col, row); // a path moved over a border changes with its world
   return { ok: true, item, from };
 }
 
 export function place(world, kind, col, row) {
   const problem = placeProblem(world, kind, col, row);
   if (problem) return { ok: false, problem };
+  kind = pathKindAt(kind, col, row);
   const item = { id: world.nextId++, kind, col, row };
   world.items.push(item);
   world.stars -= ITEMS[kind].price;

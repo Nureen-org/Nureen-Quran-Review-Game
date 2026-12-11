@@ -2858,11 +2858,93 @@ def worlds_border(browser, ok):
     ctx.close()
 
 
+
+# a column of cells that runs from `top` into `bottom` (worlds) with every cell free to take path, and the row where it changes
+FIND_BORDER_COLUMN = """([top, bottom, span]) => { const g = window.__game;
+  for (let c = 6; c < 34; c++) for (let r = -12; r < 40; r++) {
+    if (g.worldAt(c, r) !== top || g.worldAt(c, r + 1) !== bottom) continue;
+    const cells = []; for (let k = -span; k <= span; k++) cells.push([c, r + k]);
+    if (cells.every(([x, y]) => g.placeProblem('path', x, y) === null)) return { c, r, cells };
+  } return null; }"""
+PATH_OF = {"desert": "path", "mushroom": "m_path", "shipwreck": "s_path"}
+
+
+def worlds_cross_path(browser, ok):
+    # Bayan, 11 December: a path can be drawn across worlds and takes each world's own path colour
+    out = Path(os.environ.get("CROSS_OUT") or SHOTS)
+    out.mkdir(parents=True, exist_ok=True)
+    kinds_in = lambda page, cells: page.evaluate(f"""(() => {{ const cells = {json.dumps(cells)}, items = window.__game.state.world.items;
+      return cells.map(([c, r]) => {{ const it = items.find(i => i.col === c && i.row === r); return it ? it.kind : null; }}); }})()""")
+    # on a computer: clicking a line of the plain desert path across the top edge of the desert
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    seed_land(page, ALL_OPEN, stars=500)
+    spot = page.evaluate(FIND_BORDER_COLUMN, ["mushroom", "desert", 3])
+    ok(f"cross: a free line of cells over the mushroom/desert border ({spot})", spot is not None)
+    cells = spot["cells"]
+    look_at(page, spot["c"], spot["r"], zoom=1.8)
+    page.click("[data-testid=world-desert]")
+    page.click("[data-testid=tab-props]")
+    page.wait_for_timeout(200)
+    page.click("[data-testid=item-path]")
+    stars0 = page.evaluate("window.__game.state.world.stars")
+    for c, r in cells:
+        click_cell(page, c, r)
+        page.wait_for_timeout(120)
+    page.keyboard.press("Escape")
+    look_at(page, spot["c"], spot["r"])
+    page.screenshot(path=out / "path_cross.png")
+    got = kinds_in(page, cells)
+    want = [PATH_OF[page.evaluate(f"window.__game.worldAt({c}, {r})")] for c, r in cells]
+    ok(f"cross: each clicked cell has its own world's path ({got})", got == want and {"m_path", "path"} <= set(got))
+    spent = stars0 - page.evaluate("window.__game.state.world.stars")
+    ok(f"cross: the same price as a normal path, 2 stars a block ({spent})", spent == 2 * len(cells))
+    keys = page.evaluate(PATH_KEYS, "")
+    textures = {(c, r): k for c, r, k in keys if c == spot["c"]}
+    border = [textures.get((spot["c"], spot["r"])), textures.get((spot["c"], spot["r"] + 1))]
+    ok(f"cross: the two cells at the border join up with the tiles of their own worlds ({border})",
+       border[0] and border[0].startswith("m_path_") and border[0][-4:][2] == "1" and border[1] and border[1].startswith("path_") and border[1][-4:][0] == "1")
+    ok(f"cross: no page errors {errors}", not errors)
+    ctx.close()
+    # on a phone: one finger draws the line across the border, and one Undo takes all of it back
+    ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
+    seed_land(page, ALL_OPEN, stars=500)
+    spot = page.evaluate(FIND_BORDER_COLUMN, ["shipwreck", "desert", 2])
+    if spot is None:
+        spot = page.evaluate(FIND_BORDER_COLUMN, ["desert", "shipwreck", 2])
+    ok(f"cross phone: a free line of cells over a border ({spot})", spot is not None)
+    cells = spot["cells"]
+    look_at(page, spot["c"], spot["r"], zoom=1.4)
+    page.tap("[data-testid=tab-props]")
+    page.wait_for_timeout(200)
+    page.tap("[data-testid=item-path]")
+    page.wait_for_timeout(200)
+    cdp = ctx.new_cdp_session(page)
+    scr = lambda c, r: tuple(page.evaluate(f"window.__game.cellToScreen({c}, {r})").values())
+    stars0 = page.evaluate("window.__game.state.world.stars")
+    finger_drag(cdp, page, scr(*cells[0]), scr(*cells[-1]), steps=24)
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    got = kinds_in(page, cells)
+    want = [PATH_OF[page.evaluate(f"window.__game.worldAt({c}, {r})")] for c, r in cells]
+    ok(f"cross phone: one drag across the border puts each world's own path on every cell ({got})", got == want and len(set(got)) == 2)
+    ok("cross phone: the price is 2 stars a block", stars0 - page.evaluate("window.__game.state.world.stars") == 2 * len(cells))
+    page.tap("#btn-undo")
+    page.wait_for_timeout(300)
+    left = kinds_in(page, cells)
+    ok(f"cross phone: one Undo takes the whole drag back, stars returned ({left})",
+       all(k is None for k in left) and page.evaluate("window.__game.state.world.stars") == stars0)
+    ok(f"cross phone: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "cross":
+        return worlds_cross_path(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
+    worlds_cross_path(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
         worlds_tabs(browser, ok, size, phone, tag)
@@ -3159,9 +3241,9 @@ def dec11_6(browser, ok):
     shapes = {(c, r): k for c, r, k in keys}
     ok(f"6: six blocks of mushroom path drawn and joined: an end, a straight, a corner ({free}, {len(keys)} tiles)",
        free and shapes.get(cells[0]) == "m_path_0100" and shapes.get(cells[1]) == "m_path_0101" and shapes.get(cells[3]) == "m_path_0011" and shapes.get(cells[5]) == "m_path_1000")
-    # a desert path does not go on mushroom ground
+    # a desert path on mushroom ground becomes the mushroom path (paths cross worlds since 11 December)
     off = page.evaluate(f"window.__game.placeProblem('path', {start[0]}, {start[1] + 3})")
-    ok(f"6: the desert's path is not for mushroom ground ({off})", off == "world")
+    ok(f"6: the plain path is allowed on mushroom ground, where it turns into the mushroom path ({off})", off is None)
     ok(f"6: no page errors {errors}", not errors)
     ctx.close()
     # on a phone, a line of shipwreck path drawn with one finger

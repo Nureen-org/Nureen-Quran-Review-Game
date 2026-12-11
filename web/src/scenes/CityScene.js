@@ -5,7 +5,7 @@ import Phaser from "phaser";
 import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, START_RECT, MAP, ARM, openRect, boundRect, hasOuter, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
 import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld } from "../logic/worlds.js";
-import { itemAt, placeProblem, moveProblem } from "../logic/grid.js";
+import { itemAt, placeProblem, moveProblem, pathKindAt } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
@@ -985,7 +985,7 @@ export class CityScene extends Phaser.Scene {
       this.ghostBox.lineStyle(3, 0xffe9a8, 1).strokeRect(c * CELL, r * CELL, CELL, CELL);
       return;
     }
-    const def = ITEMS[tool.kind];
+    const def = ITEMS[pathKindAt(tool.kind, c, r)]; // a path shows the look of the world under it
     const ok = tool.type === "move" ? !moveProblem(state.world, tool.id, c, r) : !placeProblem(state.world, tool.kind, c, r);
     // only its base, where it meets the ground, as wide as in its picture (Bayan,
     // 9 December evening: no square over the whole item, and smaller for a palm)
