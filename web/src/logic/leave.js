@@ -12,6 +12,11 @@
 // Winning any battle puts the count back to nought.
 //
 // world.leave = { count }
+//
+// The town of the link with every world open (?worlds=open, world.freeLeave)
+// has no limits on leaving (Bayan, 11 December: "Keep the second link of the
+// open world with no limits on leaving of battles"): a battle left there is not
+// counted, the darkness keeps its usual 7 minutes, and leaving is never locked.
 
 export const LEAVE = {
   CATCH_AFTER_LEAVE_S: 240,
@@ -36,8 +41,14 @@ export function leftCount(world) {
   return leave(world).count;
 }
 
+/** Whether leaving a battle is free of limits in this town (the open-worlds link). */
+export function leaveFree(world) {
+  return world?.freeLeave === true;
+}
+
 /** She left a battle before winning it. */
 export function battleLeft(world) {
+  if (leaveFree(world)) return;
   leave(world).count += 1;
 }
 
@@ -48,10 +59,10 @@ export function battleWon(world) {
 
 /** Seconds of play with no battle before the darkness takes a lantern. */
 export function catchAfterS(world, mostS, l = LEAVE) {
-  return leftCount(world) > 0 ? l.CATCH_AFTER_LEAVE_S : mostS;
+  return !leaveFree(world) && leftCount(world) > 0 ? l.CATCH_AFTER_LEAVE_S : mostS;
 }
 
 /** Whether the next battle opens at the list with the leave button disabled. */
 export function leaveLocked(world, l = LEAVE) {
-  return leftCount(world) >= l.LOCK_AT;
+  return !leaveFree(world) && leftCount(world) >= l.LOCK_AT;
 }

@@ -10,7 +10,8 @@ import { placeProblem, moveProblem, place, cellsOf } from "../src/logic/grid.js"
 import { load, save, newWorld, openWorlds, SAVE_KEY, SAVE_VERSION, DEMO_STARS } from "../src/logic/world.js";
 import { scatterNewLand } from "../src/logic/scatter.js";
 import { lanternCount } from "../src/logic/lanterns.js";
-import { surahStars, setDemoStars, DEMO_STAR_TIMES, newBattle, startSurah, ayahRecited, wordsChecked, reward } from "../src/logic/battle.js";
+import { surahStars, newBattle, startSurah, ayahRecited, wordsChecked, reward } from "../src/logic/battle.js";
+import { battleLeft, catchAfterS, leaveLocked, leftCount } from "../src/logic/leave.js";
 
 const memory = () => {
   const m = new Map();
@@ -257,15 +258,10 @@ test("new land in a new world gets that world's own nature", () => {
   assert.ok(START_RECT.c0 > 0);
 });
 
-test("in the mode for filming a surah earns 20 times the stars; in normal play the same as before", () => {
+test("stars are earned as in normal play everywhere, ?worlds=open too: the 20 times are gone (Bayan, 11 December)", () => {
   const run = { words: 29, fresh: false, correct: 29, checked: 29 };
-  assert.equal(DEMO_STAR_TIMES, 20);
   assert.equal(surahStars(run), 17);
-  assert.equal(surahStars(run, true), 340);
-  assert.equal(surahStars({ ...run, fresh: true, correct: 20 }, true), 20 * surahStars({ ...run, fresh: true, correct: 20 }));
-  // the switch the page sets for ?worlds=open, through a whole battle
-  const battleStars = () => {
-    const w = newWorld();
+  const battleStars = (w) => {
     const b = newBattle();
     startSurah(b, w, 112, 4, 15);
     for (let k = 0; k < 4; k++) {
@@ -274,15 +270,43 @@ test("in the mode for filming a surah earns 20 times the stars; in normal play t
     }
     return reward(b);
   };
-  const plain = battleStars();
-  setDemoStars(true);
-  try {
-    assert.equal(battleStars(), plain * 20);
-  } finally {
-    setDemoStars(false);
-  }
-  assert.equal(battleStars(), plain);
-  assert.ok(plain > 0);
+  const plain = battleStars(newWorld());
+  assert.ok(plain > 0 && plain < 40);
+  assert.equal(battleStars(openWorlds(newWorld())), plain);
+});
+
+test("?worlds=open: leaving a battle is always allowed with no penalty, and a fast town from before is normal", () => {
+  const old = newWorld();
+  old.mode = "fast";
+  old.fastSurahs = 3;
+  old.leave = { count: 3 };
+  const w = openWorlds(old);
+  assert.equal(w.mode, undefined);
+  assert.equal(w.fastSurahs, undefined);
+  assert.equal(leftCount(w), 0);
+  for (let k = 0; k < 6; k++) battleLeft(w);
+  assert.equal(leftCount(w), 0);
+  assert.equal(leaveLocked(w), false);
+  assert.equal(catchAfterS(w, 420), 420);
+  // the real town keeps its rules
+  const real = newWorld();
+  for (let k = 0; k < 3; k++) battleLeft(real);
+  assert.ok(leaveLocked(real) && catchAfterS(real, 420) === 240);
+});
+
+test("a town saved in the fast mode for judges loads as the normal game, with no error", () => {
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const w = newWorld();
+  w.stars = 77;
+  w.mode = "fast";
+  w.fastSurahs = 2;
+  save(storage, w, SAVE_KEY);
+  const back = load(storage, SAVE_KEY);
+  assert.equal(back.stars, 77);
+  assert.equal(back.mode, undefined);
+  assert.equal(back.fastSurahs, undefined);
+  assert.equal(back.freeLeave, undefined);
 });
 
 test("each strip of new land past the desert gets its own scatter, not the last one's again", () => {

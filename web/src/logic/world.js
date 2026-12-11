@@ -79,8 +79,10 @@ export function load(storage, key = SAVE_KEY) {
     landEdges(w);
     if (w.version === 3) grownBuildings(w);
     withLanterns(withLeave(withToday(withSurahs(withPower(w)))));
-    // a town saved before the two modes, or with a broken one, plays as normal
-    if (w.mode !== "fast" && w.mode !== "normal") delete w.mode;
+    // the Normal or Fast choice is gone (Bayan, 11 December): a town saved in
+    // either mode plays the one normal game
+    delete w.mode;
+    delete w.fastSurahs;
     w.version = SAVE_VERSION;
     return w;
   } catch {
@@ -187,7 +189,9 @@ export function save(storage, world, key = SAVE_KEY) {
  * weeks (Bayan, 10 December 22:53: "I can show it in the video"): the desert
  * full, the mushroom world and the shipwreck open to the border, nature
  * scattered on the new land as a won battle would, a lantern for each 5% of
- * the desert, and at least DEMO_STARS stars to build with. The page does this
+ * the desert, at least DEMO_STARS stars to build with, and leaving a battle
+ * always allowed with no penalty (leave.js). Stars are earned as in normal
+ * play (Bayan, 11 December). The page does this
  * for ?worlds=open, on a town saved under DEMO_KEY, never on the real one.
  */
 export function openWorlds(world, seed = 23) {
@@ -200,8 +204,10 @@ export function openWorlds(world, seed = 23) {
   scatterNewLand(world, before, land, seed);
   while (world.lanterns.length < lanternCount(land)) world.lanterns.push({ born: null });
   world.stars = Math.max(world.stars, DEMO_STARS);
-  // filming plays in the fast mode for judges (modes.js)
-  world.mode = "fast";
-  world.fastSurahs = Math.max(world.fastSurahs ?? 0, 3);
+  // no limits on leaving a battle in this town (Bayan, 11 December; leave.js)
+  world.freeLeave = true;
+  world.leave = { count: 0 };
+  delete world.mode;
+  delete world.fastSurahs;
   return world;
 }

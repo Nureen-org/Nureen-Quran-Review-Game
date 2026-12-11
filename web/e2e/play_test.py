@@ -2813,92 +2813,7 @@ def worlds_win(browser, ok):
     ctx.close()
 
 
-MODE_STATE = """(() => { const m = document.getElementById('mode-pick'), t = document.getElementById('tutorial');
-  const b = [...m.querySelectorAll('button')].map(x => { const r = x.getBoundingClientRect(); return { id: x.dataset.testid, text: x.textContent, w: r.width, h: r.height,
-    inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; });
-  const w = window.__game.state.world;
-  return { shown: !m.hidden, tutorial: !t.hidden, buttons: b, mode: w.mode || null, saved: (JSON.parse(localStorage.getItem('lantern-game-world') || 'null') || {}).mode || null }; })()"""
-
-
-def mode_page(browser, size, phone):
-    """A brand new game with the start choice turned back on."""
-    if phone:
-        ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
-    else:
-        ctx = browser.new_context(viewport=size)
-    ctx.add_init_script("window.__skipMode = false")
-    page = ctx.new_page()
-    errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    page.route(CHECKER_ROUTE, fake_check)
-    page.goto(URL)
-    page.wait_for_load_state("networkidle")
-    page.evaluate("localStorage.clear()")
-    page.reload()
-    page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(1200)
-    return ctx, page, errors
-
-
-def worlds_modes(browser, ok):
-    # Bayan, 10 December 23:34: a new game asks Normal or Fast (for judges); a saved town never asks
-    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
-        ctx, page, errors = mode_page(browser, size, phone)
-        st = page.evaluate(MODE_STATE)
-        ok(f"modes ({tag}): a new game first asks how to play, two big buttons on screen, the tutorial after ({[b['text'] for b in st['buttons']]})",
-           st["shown"] and not st["tutorial"] and [b["id"] for b in st["buttons"]] == ["mode-normal", "mode-fast"]
-           and all(b["inside"] and b["h"] >= 44 for b in st["buttons"]) and "Fast (for judges)" in st["buttons"][1]["text"])
-        page.screenshot(path=SHOTS / f"w_{tag}_start_choice.png")
-        press(page, phone, "[data-testid=mode-normal]" if tag != "desktop" else "[data-testid=mode-fast]")
-        page.wait_for_timeout(300)
-        st = page.evaluate(MODE_STATE)
-        want = "fast" if tag == "desktop" else "normal"
-        ok(f"modes ({tag}): the choice is kept in the save and the tutorial opens ({st['mode']}, saved {st['saved']})", not st["shown"] and st["tutorial"] and st["mode"] == want and st["saved"] == want)
-        page.reload()
-        page.wait_for_load_state("networkidle")
-        page.wait_for_timeout(1000)
-        st = page.evaluate(MODE_STATE)
-        ok(f"modes ({tag}): a saved town does not ask again", not st["shown"] and st["mode"] == want)
-        ok(f"modes ({tag}): no page errors {errors}", not errors)
-        ctx.close()
-    # an old save (no mode) loads as normal play with no question
-    ctx, page, errors = mode_page(browser, {"width": 1280, "height": 800}, False)
-    page.evaluate("localStorage.setItem('lantern-game-world', JSON.stringify({ version: 10, stars: 31, land: { rects: [[12, 8, 28, 20]] }, items: [], recited: {}, nextId: 1, tutorialDone: true }))")
-    page.reload()
-    page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(1000)
-    st = page.evaluate(MODE_STATE)
-    ok(f"modes: an old save loads as normal play and never asks ({st})", not st["shown"] and st["mode"] is None and page.evaluate("window.__game.state.world.stars") == 31)
-    ctx.close()
-    # fast mode for judges: three surahs, three battles won, from a new town to the whole map
-    ctx, page, errors = mode_page(browser, {"width": 1280, "height": 800}, False)
-    press(page, False, "[data-testid=mode-fast]")
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
-    page.evaluate("window.__game.city().calm = true")
-    page.wait_for_timeout(500)
-    got = []
-    for k, surah in enumerate(["112", "113", "114"]):
-        stars0 = stars(page)
-        start_battle(page)
-        win_new_surah(page, surah)
-        page.wait_for_timeout(1200)
-        got.append(page.evaluate("""(() => { const g = window.__game, w = g.state.world; return { stars: w.stars, rects: w.land.rects.length, outer: (w.land.outer || []).length,
-          worlds: g.newWorldsOpen(), full: !!(w.land.outer && w.land.outer.at(-1).join(',') === '-20,-20,60,48'), surahs: w.fastSurahs }; })()""") | {"earned": stars(page) - stars0})
-        if k == 0:
-            page.screenshot(path=SHOTS / "w_desktop_fast_after_1.png")
-    ok(f"modes fast: the 1st surah grows 20 strips and earns 20 times the stars ({got[0]})", got[0]["rects"] == 21 and got[0]["earned"] == 20 * 18 and not got[0]["worlds"])
-    ok(f"modes fast: by the 2nd surah a new world has land ({got[1]})", got[1]["worlds"] and not got[1]["full"])
-    ok(f"modes fast: by the 3rd surah the whole map is open ({got[2]})", got[2]["full"])
-    page.evaluate("(() => { const s = window.__game.city(); s.setZoom(s.minZoom()); s.centreInView(20 * 64, 14 * 64); })()")
-    page.wait_for_timeout(1000)
-    page.screenshot(path=SHOTS / "w_desktop_fast_after_3.png")
-    ok(f"modes fast: no page errors {errors}", not errors)
-    ctx.close()
-
-
 def worlds_run(browser, ok):
-    worlds_modes(browser, ok)
     worlds_win(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
@@ -3060,7 +2975,72 @@ def dec11_3(browser, ok):
         ctx.close()
 
 
-DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3}
+START_STATE = """(() => ({ choice: !!document.getElementById('mode-pick'), tutorial: !document.getElementById('tutorial').hidden,
+  mode: window.__game.state.world.mode ?? null, stars: window.__game.state.world.stars }))()"""
+
+
+def dec11_4(browser, ok):
+    # 4: no Normal or Fast question: a new game starts straight as the normal game
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
+        ctx, page, errors = fresh_page(browser, size, phone=phone, tutorial=False)
+        st = page.evaluate(START_STATE)
+        page.screenshot(path=dec11_out() / f"dec11_4_new_game_start_{tag}.png")
+        ok(f"4 {tag}: a new game opens straight on How to play, with no question first ({st})", not st["choice"] and st["tutorial"] and st["mode"] is None)
+        ok(f"4 {tag}: no page errors {errors}", not errors)
+        ctx.close()
+    # a town saved in the fast mode loads as the normal game, with no error
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("(() => { const w = window.__game.state.world; w.mode = 'fast'; w.fastSurahs = 3; w.tutorialDone = true; w.stars = 31; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    st = page.evaluate(START_STATE)
+    ok(f"4: a town saved in the fast mode loads as normal ({st}, {errors})", st["mode"] is None and st["stars"] == 31 and not st["tutorial"] and not errors)
+    # a battle won grows one strip of land, as in normal play
+    rects = page.evaluate("window.__game.state.world.land.rects.length")
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page)
+    win_new_surah(page, "112")
+    got = page.evaluate("({ rects: window.__game.state.world.land.rects.length, stars: window.__game.state.world.stars })")
+    ok(f"4: that town wins normal stars and one strip of land ({rects} then {got})", got["rects"] == rects + 1 and got["stars"] == 31 + 18)
+    ctx.close()
+    # the link with every world open: 2000 stars, normal stars for a surah, and leaving a battle is always free
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.goto(URL + "?worlds=open")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(2000)
+    st = page.evaluate(START_STATE)
+    ok(f"4: ?worlds=open starts with How to play and 2000 stars, no question ({st})", not st["choice"] and st["tutorial"] and st["stars"] == 2000 and st["mode"] is None)
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page)
+    win_new_surah(page, "112")
+    ok(f"4: in ?worlds=open a new al-Ikhlas earns 18 stars, as in normal play ({stars(page)})", stars(page) == 2000 + 18)
+    left = []
+    for k in range(5):
+        start_battle(page)
+        page.wait_for_selector("#surah-list .leave")
+        left.append(page.evaluate("(() => { const b = document.querySelector('#surah-list .leave'); return [b.disabled, b.textContent]; })()"))
+        if k == 2:
+            page.screenshot(path=dec11_out() / "dec11_4_worlds_open_leave_free.png")
+        page.click("#surah-list .leave")
+        page.wait_for_timeout(700)
+    rules = page.evaluate("({ count: window.__game.state.world.leave.count, free: window.__game.state.world.freeLeave, mode: window.__game.state.mode })")
+    ok(f"4: in ?worlds=open she can leave a battle again and again, never locked and never counted ({left}, {rules})",
+       all(not d and t == "Leave" for d, t in left) and rules["count"] == 0 and rules["free"] is True and rules["mode"] == "city")
+    ok(f"4: ?worlds=open no page errors {errors}", not errors)
+    ctx.close()
+
+
+DEC11 = {"1": dec11_1, "2": dec11_2, "3": dec11_3, "4": dec11_4}
 
 
 def dec11_run(browser, ok):
@@ -3086,8 +3066,6 @@ def main() -> int:
 
         def seeded(*args, **kwargs):
             ctx = plain(*args, **kwargs)
-            # every part starts a new game without the Normal or Fast choice (the worlds part turns it back on)
-            ctx.add_init_script("window.__skipMode = true")
             # the older parts check a list with no surah of the day, whatever the date
             if only != "today":
                 ctx.add_init_script("window.__noToday = true")

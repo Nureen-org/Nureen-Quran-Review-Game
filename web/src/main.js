@@ -4,16 +4,15 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist, layout, RES, FRESH } from "./state.js";
+import { bus, state, persist, layout, RES } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
 import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
-import { isFast, fastGrowth } from "./logic/modes.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
-import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked, setDemoStars } from "./logic/battle.js";
+import { ayahLands, ayahRecited, ballsPerAyah, canStillLand, isNew, newBattle, reward, startSurah, wordsChecked } from "./logic/battle.js";
 import { canPick, levelOf, localDay, rechargeLeft, refreshPower, HALF, SPENT } from "./logic/power.js";
 import { isToday, refreshToday, todayLeft } from "./logic/today.js";
 import { simple } from "./logic/translit.js";
@@ -27,11 +26,9 @@ import { Minimap } from "./minimap.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
 import { HANDOVER, Relay } from "./logic/handover.js";
-import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE, MODE } from "./copy.js";
+import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
-// the fast mode for judges (and ?worlds=open): 20 times the stars for a surah (Bayan, 10 December)
-setDemoStars(isFast(state.world));
 const sound = new Sound();
 
 // The canvas has RES pixels for each CSS pixel and is shown at the window's
@@ -1245,9 +1242,7 @@ function winBattle() {
   if (!full) {
     const land = state.world.land;
     const before = { rects: land.rects.slice(), outer: land.outer && land.outer.slice() };
-    // the fast mode grows 20 times as much, a new world by the 2nd surah and the whole map by the 3rd (modes.js)
-    if (isFast(state.world)) fastGrowth(state.world, state.world.captureSide, battle.earned.length);
-    else growAny(land, state.world.captureSide);
+    growAny(land, state.world.captureSide);
     scatterNewLand(state.world, before, state.world.land);
     bornLanterns(state.world, Date.now());
   }
@@ -1343,28 +1338,7 @@ showSoundButton();
 placeHud();
 renderInventory();
 showStars();
-// A new game first asks how to play (Bayan, 10 December 23:34): Normal, or
-// Fast for judges. A saved town never asks; the browser tests skip it with window.__skipMode.
-function pickMode(mode) {
-  sound.unlock();
-  state.world.mode = mode;
-  setDemoStars(isFast(state.world));
-  persist();
-  $("mode-pick").hidden = true;
-  sound.hold(false);
-  if (!state.world.tutorialDone) openTutorial();
-}
-$("mode-title").textContent = MODE.title;
-for (const m of ["normal", "fast"]) {
-  const b = $(`mode-${m}`);
-  b.querySelector("strong").textContent = MODE[m];
-  b.querySelector("span").textContent = MODE[`${m}Line`];
-  b.onclick = () => pickMode(m);
-}
-if (FRESH && !state.world.mode && !window.__skipMode) {
-  sound.hold(true);
-  $("mode-pick").hidden = false;
-} else if (!state.world.tutorialDone) openTutorial();
+if (!state.world.tutorialDone) openTutorial();
 
 // For the browser test: read the state and speed up a capture.
 window.__game = {
@@ -1392,7 +1366,6 @@ window.__game = {
   newWorldsOpen: () => newWorldsOpen(state.world.land),
   worldsSeen: () => worldsSeen,
   shopWorld: () => shopWorld,
-  setDemoStars,
   blockedCells: (opts) => [...blockedCells(state.world, opts)],
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   doorOf: (it) => doorOf(it),

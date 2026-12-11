@@ -7,14 +7,6 @@ import { load, save, openWorlds, SAVE_KEY, DEMO_KEY } from "./logic/world.js";
 // the real one, so the real town never changes. Leave the address without it to go back.
 export const DEMO = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("worlds") === "open";
 const KEY = DEMO ? DEMO_KEY : SAVE_KEY;
-// No town saved yet: a new game, which first asks how to play (main.js).
-export const FRESH = (() => {
-  try {
-    return !window.localStorage.getItem(KEY);
-  } catch {
-    return true;
-  }
-})();
 function start() {
   const world = load(window.localStorage, KEY);
   if (DEMO) {

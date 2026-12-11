@@ -123,14 +123,5 @@ export const MANAGE = {
 
 export const SOUND = { on: "Sound on", off: "Sound off" };
 
-// The choice at the start of a new game (Bayan, 10 December 23:34).
-export const MODE = {
-  title: "How do you want to play?",
-  normal: "Normal",
-  normalLine: "Build your town bit by bit.",
-  fast: "Fast (for judges)",
-  fastLine: "See all three worlds in three surahs.",
-};
-
 // The battle button in the bar: Resume battle while a battle left part way waits.
 export const BATTLE_BUTTON = { start: "Start battle", resume: "Resume battle" };
