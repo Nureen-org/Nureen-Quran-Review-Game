@@ -3283,6 +3283,256 @@ def dec11_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Karim's idea, Bayan 11 December: prayer times, the athan, the lanterns in rows (E2E_ONLY=prayer, PRAYER_ONLY=1,2 runs some; PRAYER_OUT names a folder for its pictures) ----------
+
+CLOCK_RE = re.compile(r"^(Fajr|Dhuhr|Asr|Maghrib|Isha) \d+:\d\d(:\d\d)?$")
+ROW_STATE = """(() => { const pr = window.__game.prayerScene(), a = pr.active; if (!a) return null;
+  return { neat: a.neat, praying: a.praying, arrivedAll: a.arrivedAll, name: a.name, pose: pr.pose,
+    cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length }; })()"""
+
+
+def prayer_out():
+    out = Path(os.environ.get("PRAYER_OUT") or SHOTS)
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def prayer_town(page):
+    """A saved town with more land (so seven lanterns) and open sand round its pools (the start town's palms and rocks taken away), tutorial done."""
+    page.evaluate("""(() => { const w = window.__game.state.world; w.tutorialDone = true; w.items = w.items.filter(i => i.kind.startsWith('water'));
+      w.land = { rects: [[12, 8, 28, 20], [6, 5, 34, 23]] }; while (w.lanterns.length < 7) w.lanterns.push({ born: null });
+      localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()""")
+
+
+def prayer_open(page, prayer_ms):
+    """Open the game with ?prayer=now; one touch of the page lets the browser play sound before the call at 5 seconds."""
+    page.goto(URL + "?prayer=now", wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer")
+    page.mouse.click(640, 120)
+    page.evaluate(f"window.__game.city().calm = true; window.__game.prayerScene().prayMs = {prayer_ms}")
+
+
+def prayer_demo(browser, ok, size, phone, tag):
+    # ?prayer=now: the countdown shows (Makkah's times, no place needed), 5 seconds on the panel and the rows form,
+    # the lanterns bow and prostrate, the buttons close the panel, and they walk back after the prayer
+    ctx, page, errors = fresh_page(browser, size, phone=phone)
+    prayer_town(page)
+    prayer_open(page, 34000)
+    clock = page.evaluate("window.__game.prayer.clock()")
+    box = page.evaluate("""(() => { const r = document.getElementById('prayer-clock').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, bar: [b.left, b.top, b.right, b.bottom], vw: innerWidth, vh: innerHeight }; })()""")
+    ok(f"prayer {tag}: the countdown to the next prayer shows with its name ({clock!r})", bool(CLOCK_RE.match(clock)))
+    ok(f"prayer {tag}: the countdown sits inside the bar and the screen, at least 40 pixels high ({box})",
+       box["l"] >= box["bar"][0] and box["r"] <= box["bar"][2] and box["t"] >= box["bar"][1] and box["b"] <= box["bar"][3] and box["r"] <= box["vw"] and box["h"] >= 40)
+    overlap = page.evaluate("""(() => { const c = document.getElementById('prayer-clock').getBoundingClientRect();
+      return [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent).some(e => { const r = e.getBoundingClientRect();
+        return r.left < c.right - 1 && r.right > c.left + 1 && r.top < c.bottom - 1 && r.bottom > c.top + 1; }); })()""")
+    ok(f"prayer {tag}: the countdown overlaps no other control", not overlap)
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
+    page.screenshot(path=prayer_out() / f"prayer_panel_{tag}.png")
+    ok(f"prayer {tag}: five seconds after load the pray-along panel shows its two buttons", page.is_visible("[data-testid=prayer-along]") and page.is_visible("[data-testid=prayer-later]"))
+    page.wait_for_timeout(1500)
+    music_quiet = all(m["paused"] or m["volume"] == 0 for m in music(page).values())
+    snd = page.evaluate("(() => { const s = window.__game.sound; return { on: s.adhanOn, src: s.adhanAudio ? s.adhanAudio.src : null, unlocked: s.unlocked, suspended: s.suspended, enabled: s.enabled, focus: document.hasFocus() }; })()")
+    ok(f"prayer {tag}: the athan plays and the music is quiet ({snd}, music {music_quiet})", snd["on"] and snd["src"] and "adhan." in snd["src"] and music_quiet)
+    page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=90000)
+    rows = page.evaluate(ROW_STATE)
+    cells = rows["cells"]
+    by_row = {}
+    for c, r in cells:
+        by_row.setdefault(r, []).append(c)
+    neat = all(sorted(cs) == list(range(min(cs), min(cs) + len(cs))) for cs in by_row.values())
+    ok(f"prayer {tag}: the lanterns stand in neat rows, one to a cell ({by_row})", rows["neat"] and neat and len(set(map(tuple, cells))) == len(cells) == rows["all"] and len(by_row) >= 2)
+    # the pose loop: standing, bowing and prostrating on the shared tween
+    seen = []
+    shot = False
+    closed = False
+    for _ in range(220):
+        pose = page.evaluate("window.__game.prayerScene().pose")
+        seen.append((round(pose["angle"]), round(pose["squash"], 2)))
+        if not shot and pose["angle"] > 30:
+            shot = True
+            if tag == "desktop":
+                page.screenshot(path=prayer_out() / "prayer_rows.png")
+            else:
+                page.screenshot(path=prayer_out() / "prayer_phone.png")
+            # a button closes the panel (a tap on a phone) and the Nureens go on
+            press(page, phone, "[data-testid=prayer-later]")
+            page.wait_for_timeout(300)
+            closed = not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on")
+        if not page.evaluate("window.__game.prayerScene().on"):
+            break
+        page.wait_for_timeout(250)
+    ok(f"prayer {tag}: the Later button closes the panel and they go on praying", closed)
+    bowed = any(a >= 25 for a, s in seen)
+    down = any(a >= 45 and s <= 0.8 for a, s in seen)
+    sat = any(a <= 2 and s <= 0.85 for a, s in seen)
+    stood = any(a <= 1 and s >= 0.99 for a, s in seen)
+    ok(f"prayer {tag}: they stand, bow, prostrate and sit ({bowed} {down} {sat} {stood})", bowed and down and sat and stood)
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=60000)
+    ok(f"prayer {tag}: after the prayer the panel is gone and the lanterns are free to walk",
+       not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.angle === 0 && Math.abs(l.scaleY - l.scaleX) < 1e-6)"))
+    ok(f"prayer {tag}: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def prayer_buttons(browser, ok):
+    # each button closes the panel and the Nureens keep praying; a prayer that comes during a battle waits for it
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    prayer_town(page)
+    prayer_open(page, 20000)
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
+    page.click("[data-testid=prayer-later]")
+    ok("prayer buttons: Later closes the panel and the Nureens go on", not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on"))
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=120000)
+    # a second prayer: Pray along closes it too; with the sound off no athan plays
+    page.evaluate("window.__game.sound.setEnabled(false); window.__game.prayerScene().prayMs = 8000; window.__game.prayer.trigger('asr')")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=15000)
+    ok("prayer buttons: with the sound off no athan plays", not page.evaluate("window.__game.sound.adhanOn"))
+    page.click("[data-testid=prayer-along]")
+    ok("prayer buttons: Pray along closes the panel and they go on", not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on"))
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=120000)
+    ok("prayer buttons: the prayer ends by itself after its time", not page.is_visible("[data-testid=prayer-panel]"))
+    # during a battle the prayer waits for it
+    page.evaluate("window.__game.state.mode = 'battle'; window.__game.prayer.trigger('maghrib')")
+    page.wait_for_timeout(2500)
+    waiting = not page.evaluate("window.__game.prayerScene().on") and page.evaluate("window.__game.prayer.pending() !== null")
+    page.evaluate("window.__game.state.mode = 'city'")
+    page.wait_for_function("window.__game.prayerScene().on", timeout=10000)
+    ok("prayer buttons: a prayer during a battle waits until it ends, then begins", waiting)
+    # Start battle while they pray stops the prayer
+    page.evaluate("window.__game.prayerScene().end(true)")
+    ok(f"prayer buttons: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def prayer_place(browser, ok):
+    # the place is asked for once, kept to 2 decimals in the browser only; a refusal leaves a small button to try again
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, geolocation={"latitude": 51.50735, "longitude": -0.127758}, permissions=["geolocation"])
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "51.5" in r.url or "0.127" in r.url else None)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
+    ok("prayer place: no countdown and no question before the tutorial is done", not page.is_visible("[data-testid=prayer-ask]"))
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.wait_for_selector("[data-testid=prayer-ask]", state="visible", timeout=10000)
+    ok("prayer place: after the tutorial a short question about the place shows once", page.is_visible("[data-testid=prayer-ask-yes]") and page.is_visible("[data-testid=prayer-ask-no]"))
+    page.click("[data-testid=prayer-ask-yes]")
+    page.wait_for_selector("[data-testid=prayer-clock]", state="visible", timeout=10000)
+    saved = page.evaluate("localStorage.getItem('lantern-game-location')")
+    clock = page.evaluate("window.__game.prayer.clock()")
+    ok(f"prayer place: the place is kept to 2 decimals in the browser ({saved}), the countdown shows ({clock})", saved == '{"lat":51.51,"lon":-0.13}' and bool(CLOCK_RE.match(clock)))
+    ok(f"prayer place: the place is sent nowhere ({sent})", not sent)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    ok("prayer place: after a reload it is not asked again and the countdown is there", not page.is_visible("[data-testid=prayer-ask]") and page.is_visible("[data-testid=prayer-clock]"))
+    ctx.close()
+    # a refusal: no countdown, a small button to try again; the game goes on as before
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors2 = []
+    page.on("pageerror", lambda e: errors2.append(str(e)))
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.wait_for_selector("[data-testid=prayer-ask]", state="visible", timeout=10000)
+    page.click("[data-testid=prayer-ask-yes]")
+    page.wait_for_timeout(1500)
+    ok("prayer place: refused: no countdown, a small button to try again", not page.is_visible("[data-testid=prayer-clock]") and page.is_visible("[data-testid=prayer-find]") and not page.evaluate("localStorage.getItem('lantern-game-location')"))
+    ok("prayer place: refused: the game works as before (stars, bar, no question again)", page.is_visible("[data-testid=stars]") and not page.is_visible("[data-testid=prayer-ask]"))
+    ctx.grant_permissions(["geolocation"])
+    ctx.set_geolocation({"latitude": 21.4225, "longitude": 39.8262})
+    page.click("[data-testid=prayer-find]")
+    page.wait_for_selector("[data-testid=prayer-clock]", state="visible", timeout=10000)
+    ok("prayer place: the button tries again and the countdown comes", page.evaluate("localStorage.getItem('lantern-game-location')") == '{"lat":21.42,"lon":39.83}' and not page.is_visible("[data-testid=prayer-find]"))
+    ok(f"prayer place: no page errors {errors} {errors2}", not errors and not errors2)
+    ctx.close()
+
+
+def prayer_layout(browser, ok):
+    # the countdown fits the bar at other sizes too: a small laptop, a phone on its side, a small phone; the panel fits above the bar
+    for size, phone in (({"width": 1024, "height": 768}, False), ({"width": 900, "height": 640}, False), ({"width": 844, "height": 390}, True), ({"width": 360, "height": 780}, True)):
+        tag = f"{size['width']}x{size['height']}"
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        prayer_town(page)
+        page.goto(URL + "?prayer=now", wait_until="commit")
+        page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer")
+        page.wait_for_selector("[data-testid=prayer-clock]", state="visible", timeout=20000)
+        page.evaluate("window.__game.city().calm = true")
+        page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
+        box = page.evaluate("""(() => { const q = id => document.getElementById(id).getBoundingClientRect(), c = q('prayer-clock'), b = q('bar'), p = q('prayer-panel');
+          const hit = [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent).some(e => { const r = e.getBoundingClientRect();
+            return r.left < c.right - 1 && r.right > c.left + 1 && r.top < c.bottom - 1 && r.bottom > c.top + 1; });
+          return { clock: [c.left, c.top, c.right, c.bottom], bar: [b.left, b.top, b.right, b.bottom], panel: [p.left, p.top, p.right, p.bottom], vw: innerWidth, vh: innerHeight, hit,
+            page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+            // no two controls of the bar overlap, and each lies inside it
+            crowd: (() => { const els = [...document.querySelectorAll('#bar button:not(.help-tile), #stars, #minimap, #prayer-clock')].filter(e => e.offsetParent && e.getClientRects().length && !e.closest('.items'));
+              const bad = []; els.forEach((a, i) => { const r = a.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1) bad.push(a.id || a.className || a.textContent.trim());
+                els.slice(i + 1).forEach(o => { const s = o.getBoundingClientRect(); if (r.left < s.right - 2 && r.right > s.left + 2 && r.top < s.bottom - 2 && r.bottom > s.top + 2 && !a.contains(o) && !o.contains(a)) bad.push((a.id || a.textContent.trim()) + ' x ' + (o.id || o.textContent.trim())); }); });
+              return bad; })() }; })()""")
+        c, b, pn = box["clock"], box["bar"], box["panel"]
+        fits = c[0] >= b[0] and c[2] <= b[2] and c[1] >= b[1] and c[3] <= b[3] and c[2] <= box["vw"] and c[3] <= box["vh"] and not box["hit"]
+        ok(f"prayer layout {tag}: the countdown is inside the bar and the screen and overlaps nothing ({box})", fits)
+        ok(f"prayer layout {tag}: no control of the bar is pushed out of it or over another ({box['crowd']})", not box["crowd"])
+        ok(f"prayer layout {tag}: the panel is on screen and above the bar", pn[0] >= 0 and pn[2] <= box["vw"] and pn[1] >= 0 and pn[3] <= b[1] + 1 and box["page"][0] <= box["vw"] and box["page"][1] <= box["vh"])
+        page.screenshot(path=prayer_out() / f"prayer_layout_{tag}.png")
+        ok(f"prayer layout {tag}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+def prayer_worlds(browser, ok):
+    # ?prayer=now&worlds=open, the video link: the whole map open, nineteen lanterns, none lost, rows near the middle, the call begins at once
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(URL + "?worlds=open", wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city()")
+    page.evaluate("(() => { const w = window.__game.state.world; w.tutorialDone = true; localStorage.setItem('lantern-game-world-demo', JSON.stringify(w)); })()")
+    page.goto(URL + "?prayer=now&worlds=open", wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer")
+    page.mouse.click(640, 120)
+    page.evaluate("window.__game.city().calm = true; window.__game.prayerScene().prayMs = 20000")
+    n = page.evaluate("window.__game.city().lanterns.length")
+    page.evaluate("""(() => { const pr = window.__game.prayerScene(), o = pr.start.bind(pr); window.__ms = []; pr.start = (...a) => { const t = performance.now(), r = o(...a); window.__ms.push(performance.now() - t); return r; }; })()""")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
+    ms = page.evaluate("window.__ms[0]")
+    ok(f"prayer worlds: with the whole map open ({n} lanterns) the prayer starts in {ms:.0f} ms", n >= 15 and ms < 250)
+    page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=120000)
+    rows = page.evaluate(ROW_STATE)
+    ok(f"prayer worlds: every lantern reached her place, in neat rows ({rows['all']} of {n}, neat {rows['neat']})", rows["all"] == n and len(rows["cells"]) == n and rows["neat"])
+    page.screenshot(path=prayer_out() / "prayer_worlds_open.png")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=120000)
+    ok(f"prayer worlds: no page errors {errors}", not errors)
+    ctx.close()
+
+
+PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
+          "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
+          "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds}
+
+
+def prayer_run(browser, ok):
+    only = os.environ.get("PRAYER_ONLY")
+    for k, run in PRAYER.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -3302,11 +3552,14 @@ def main() -> int:
             # the older parts check a list with no surah of the day, whatever the date
             if only != "today":
                 ctx.add_init_script("window.__noToday = true")
+            # no countdown, question or prayer in the other parts (the prayer part turns it on)
+            if only != "prayer":
+                ctx.add_init_script("window.__noPrayer = true")
             return ctx
         browser.new_context = seeded
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11"):
+        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer"):
             {"touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")

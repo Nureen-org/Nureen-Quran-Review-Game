@@ -41,10 +41,12 @@ The file names follow Pixabay's pattern (uploader, title, number), so they are t
 - Stars earned: "Cash register kaching" by dragon-studio (Pixabay 376867).
 - Shovel: "shovel" by freesound_community (Pixabay 36732; file name NEW_shovel_freesound_community-085296_shovel-36732.mp3, given by Bayan), trimmed to its 0.7 seconds of digging, and made 1.3 times as loud (Bayan, 9 December evening; its loudest moment is still at a quarter of full scale).
 - Stars spent: "Dropping a coin" by dragon-studio (Pixabay 478359).
+- Call to prayer (the athan at prayer time): "call-to-prayer from the prophet's mosque" by ejaz215 (Freesound), CC BY 3.0, via Wikimedia Commons, https://commons.wikimedia.org/wiki/File:33937_ejaz215_call-to-prayer-from-the-prophet-s-mo.ogg, licence https://creativecommons.org/licenses/by/3.0/. `web/public/assets/sounds/adhan.ogg` is the file as downloaded; `adhan.m4a` (for Safari and iPhone) is the same recording with the silence trimmed from its two ends and converted to AAC at 96 kbit/s. Nothing else was changed.
 
 ## Game libraries
 
 - Phaser 3 (MIT)
+- adhan-js by Batoul Apps (MIT), https://github.com/batoulapps/adhan-js: the prayer times, worked out on the device (Muslim World League, Shafi)
 - Vite (MIT)
 - Playwright for the browser tests (Apache-2.0)
 

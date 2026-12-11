@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "adhan": "^4.4.6",
     "phaser": "^3.90.0"
   },
   "devDependencies": {

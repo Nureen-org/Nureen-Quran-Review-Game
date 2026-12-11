@@ -23,6 +23,7 @@ import { bornLanterns, lanternProgress } from "./logic/lanterns.js";
 import { speakable, pickVoice } from "./logic/speech.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
+import { initPrayer } from "./prayerUi.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
 import { HANDOVER, Relay } from "./logic/handover.js";
@@ -1342,8 +1343,13 @@ renderInventory();
 showStars();
 if (!state.world.tutorialDone) openTutorial();
 
+// Prayer times: the countdown in the bar, the call to prayer and the Nureens' rows (prayerUi.js)
+const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast });
+
 // For the browser test: read the state and speed up a capture.
 window.__game = {
+  prayer: prayerUi,
+  prayerScene: () => game.scene.getScene("city").prayer,
   state,
   sound,
   bus,

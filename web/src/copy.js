@@ -125,3 +125,23 @@ export const SOUND = { on: "Sound on", off: "Sound off" };
 
 // The battle button in the bar: Resume battle while a battle left part way waits.
 export const BATTLE_BUTTON = { start: "Start battle", resume: "Resume battle" };
+
+// Prayer times (Bayan, 11 December): few words, for children. The game has English
+// text only, so the names are given in English and Arabic (logic/prayer.js).
+export const PRAYER = {
+  ask: {
+    title: "Prayer times",
+    text: "Where are you? Nureen can tell you when it is time to pray. Your place stays on this device.",
+    yes: "Yes",
+    no: "No thanks",
+  },
+  find: "Prayer times",
+  noPlace: "Could not find your place.",
+  panel: {
+    title: (name) => `Time for ${name}`,
+    text: "The Nureens are praying. Pray along?",
+    along: "Pray along",
+    later: "Later",
+  },
+  clock: (name) => `Next prayer: ${name}`,
+};

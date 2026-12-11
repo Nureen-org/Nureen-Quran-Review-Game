@@ -12,6 +12,7 @@ import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./
 import { TOWN_CENTRE } from "../logic/world.js";
 import { lanternSize } from "../logic/lanterns.js";
 import { pathCells, pathLook } from "../logic/paths.js";
+import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, walkBlocked, pebbleCells, PEBBLE_SLOW } from "../logic/wander.js";
@@ -191,6 +192,9 @@ export class CityScene extends Phaser.Scene {
     // Play since the last battle, for the 7 minutes at most with no battle.
     this.battleClock = newBattleClock();
     this.scheduleCapture();
+    // at prayer time the lanterns stand in rows and pray (prayer.js)
+    this.prayer = new Prayer(this, { cell: CELL, yDepth: Y_DEPTH, walkSpeed: WALK_SPEED, lanternH: LANTERN_H });
+    this.praying = false;
 
     bus.on("world-changed", this.onWorldChanged, this);
     bus.on("land-grew", this.onLandGrew, this);
@@ -205,6 +209,7 @@ export class CityScene extends Phaser.Scene {
       bus.off("tool-changed", this.onToolChanged, this);
       bus.off("battle-over", this.onBattleOver, this);
       bus.off("minimap-go", this.centreOnWorld, this);
+      this.prayer.end(true);
     });
     this.scale.on("resize", () => this.fitView());
   }
@@ -227,7 +232,7 @@ export class CityScene extends Phaser.Scene {
   /** A young lantern grows a little: her size follows the clock. */
   grow() {
     for (const l of this.lanterns) {
-      if (l.born == null || l.captured || !l.visible || l.popping) continue;
+      if (l.born == null || l.captured || !l.visible || l.popping || l.praying) continue;
       const want = this.fullScale(l);
       if (Math.abs(l.scaleY - want) > 1e-4) l.setScale(want);
     }
@@ -1097,7 +1102,7 @@ export class CityScene extends Phaser.Scene {
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
   wander(l, pause = true) {
-    if (!l.active || l.captured || l.inside) return;
+    if (!l.active || l.captured || l.inside || l.praying) return;
     this.stopWalk(l);
     l.toDark = false;
     const world = state.world;
@@ -1162,7 +1167,7 @@ export class CityScene extends Phaser.Scene {
 
   /** Whether the fire may draw a lantern in now: in the town, after the tutorial and the quiet time, with no lantern held. */
   mayPull() {
-    return !this.calm && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= this.catchAfter;
+    return !this.calm && !this.praying && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= this.catchAfter;
   }
 
   // She walks to the edge cell nearest `near` (or nearest her) and the darkness
@@ -1398,8 +1403,9 @@ export class CityScene extends Phaser.Scene {
       this.forceIfDue();
     }
     for (const l of this.lanterns) {
-      if (!l.captured) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
+      if (!l.captured && !l.praying) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
     }
+    this.prayer.update();
     this.moveMotes(time);
     this.catchNearDark(time);
     if (this.siren && !this.warning && !this.captive && performance.now() - this.siren.at > SIREN_GIVE_UP_MS) {
@@ -1464,7 +1470,7 @@ export class CityScene extends Phaser.Scene {
 
   // A lantern that comes close to the fire is grabbed, wherever she was going.
   catchNearDark(time) {
-    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return;
+    if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.praying) return;
     // in the quiet time after a battle only the lantern the 7 minutes sent to the edge is caught
     const quiet = this.playMs < this.catchAfter;
     const sent = this.forcedWalk && this.forcedWalk.l;
@@ -1493,7 +1499,7 @@ export class CityScene extends Phaser.Scene {
   // cannot go (a warning running, every lantern inside) only puts it off.
   forceIfDue() {
     const limitS = catchAfterS(state.world, DARKNESS.BATTLE_AT_MOST_S);
-    if (this.calm || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
+    if (this.calm || this.praying || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
     if (this.captive) return this.startCapture(null);
     // Bayan, 10 December 18:40: "If the lantern gets close to the fire, let it
     // get captured, let it feel more natural. Now it feels too forced." So the
@@ -1575,7 +1581,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   stray(chosen) {
-    if (this.calm || state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return this.retryStray();
+    if (this.calm || this.praying || state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning) return this.retryStray();
     const free = this.lanterns.filter((l) => !l.captured && !l.inside && l.visible && !l.toDark);
     if (chosen && free.includes(chosen)) {
       if (!this.goToDark(chosen)) return this.retryStray();
@@ -1615,6 +1621,8 @@ export class CityScene extends Phaser.Scene {
   // random one, who glides to the nearest open cell on the edge first.
   startCapture(chosen, now = false) {
     if (state.mode !== "city" || this.warning) return;
+    // the child pressed Start battle while they pray: they stop and the battle begins
+    if (this.praying) this.prayer.end(true);
     if (this.dryRun) return this.countCapture(chosen);
     // With an item or the shovel in hand, the siren rings first and she has
     // CAPTURE_WARN_MS to finish (Bayan, 9 December); a lantern already at the

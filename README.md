@@ -26,6 +26,8 @@ The canvas has as many pixels as the screen (up to two for each CSS pixel, `RES`
 
 In the town Nureen is seen from above and turns to the way she walks (Bayan, game doc 10 December). `scripts/make_top_facing.py` makes the four poses and the ring on her top from Bayan's picture `art/nureen_top_bayan.png` into `web/public/assets/lantern/top/`: facing down shows her face, facing up her back, facing left or right the face moved towards that side. The ring is its own picture and narrows as she turns side on. `?facing=off` shows the old front picture in the town; the battle and a lantern held by the darkness always use it.
 
+Prayer times (Karim's idea, Bayan 11 December): the game asks once for the device's place (the browser shows its own box), keeps it rounded to 2 decimals in this browser only and never sends it anywhere, works the five prayer times out on the device with adhan-js (Muslim World League, Shafi) and shows a countdown to the next one in the bar. At prayer time, while the game is open and no battle is running, the call to prayer plays (not with the sound off, and the music pauses), the lanterns walk into rows near the middle of the town and pray for about five minutes, and a small panel asks the child to pray along. `?prayer=now` starts the prayer 5 seconds after the page loads with a short call to prayer, and counts down to Makkah's times when no place is known; it works with `?worlds=open`. `E2E_ONLY=prayer` is its browser check.
+
 The rules live in `web/src/logic/` as plain modules with no Phaser in them. All the English the game shows is in `web/src/copy.js`.
 
 ## Following along

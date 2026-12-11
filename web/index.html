@@ -19,7 +19,7 @@
   <canvas id="minimap" class="town-only" data-testid="minimap" aria-label="Map of the whole land. Click to look there."></canvas>
   <section id="inventory" class="town-only" aria-label="Build">
     <div id="world-tabs" class="world-tabs" role="tablist" aria-label="Worlds" hidden></div>
-    <div class="tab-row"><div class="tabs" role="tablist"></div><div id="hud-town"><div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span><span id="grow" data-testid="grow" role="progressbar" aria-label="New land to the next lantern" hidden><span id="grow-fill"></span></span></div><button id="btn-sound" type="button" data-testid="sound" aria-pressed="true">Sound on</button></div></div>
+    <div class="tab-row"><div class="tabs" role="tablist"></div><div id="hud-town"><div id="prayer-slot" class="town-only" data-testid="prayer-slot" hidden><div id="prayer-clock" data-testid="prayer-clock" hidden><span id="prayer-name"></span> <span id="prayer-left"></span></div><button id="prayer-find" type="button" data-testid="prayer-find" hidden></button></div><div id="stars" data-testid="stars" title="Stars"><img src="/assets/ui/star.png" alt=""><span id="star-count">0</span><span id="grow" data-testid="grow" role="progressbar" aria-label="New land to the next lantern" hidden><span id="grow-fill"></span></span></div><button id="btn-sound" type="button" data-testid="sound" aria-pressed="true">Sound on</button></div></div>
     <div class="items"></div>
   </section>
   <div class="bar-tools">
@@ -71,6 +71,18 @@
     <p id="manage-note" role="status"></p>
     <button id="btn-manage-done" type="button" data-testid="manage-done"></button>
   </div>
+</div>
+
+<!-- prayer times: the question about the place (asked once), and the panel at prayer time -->
+<div id="prayer-ask" class="prayer-card town-only" hidden data-testid="prayer-ask" role="dialog" aria-labelledby="prayer-ask-title">
+  <h2 id="prayer-ask-title"></h2>
+  <p id="prayer-ask-text"></p>
+  <div class="prayer-buttons"><button id="prayer-ask-yes" type="button" data-testid="prayer-ask-yes"></button><button id="prayer-ask-no" type="button" class="link" data-testid="prayer-ask-no"></button></div>
+</div>
+<div id="prayer-panel" class="prayer-card town-only" hidden data-testid="prayer-panel" role="dialog" aria-labelledby="prayer-title">
+  <h2 id="prayer-title"></h2>
+  <p id="prayer-text"></p>
+  <div class="prayer-buttons"><button id="prayer-along" type="button" data-testid="prayer-along"></button><button id="prayer-later" type="button" class="link" data-testid="prayer-later"></button></div>
 </div>
 
 <div id="tutorial" hidden>

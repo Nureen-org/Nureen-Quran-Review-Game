@@ -10,6 +10,7 @@ const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5, mushroom: 0.45, ship
 // most of the view plays, crossfading over about SONG_FADE_S seconds.
 const SONGS = { desert: "nasheed", mushroom: "song_mushroom", shipwreck: "song_shipwreck" };
 const SONG_FADE_S = 2.5;
+const ADHAN_VOL = 0.8;
 
 function make(name, loop) {
   const a = new Audio(BASE + name + ".mp3");
@@ -31,6 +32,8 @@ export class Sound {
     this.silenced = false; // while the child recites
     this.held = false; // while the tutorial is open
     this.suspended = false; // while the child is away from the page
+    this.adhanOn = false; // while the call to prayer plays: no music
+    this.adhanAudio = null;
     this.effects = new Set(); // effects still playing, so they can be stopped
     // the siren, the shovel and the stars are loaded at the start, so each
     // plays the moment it is wanted (a phone fetching it only then started it late)
@@ -52,7 +55,8 @@ export class Sound {
       for (const a of Object.values(this.music)) a.pause();
       for (const a of this.effects) a.pause();
       this.effects.clear();
-    }
+      this.adhanAudio?.pause();
+    } else if (this.adhanOn && this.adhanAudio?.paused) this.adhanAudio.play().catch(() => {});
     this.step();
   }
 
@@ -68,6 +72,100 @@ export class Sound {
 
   setEnabled(on) {
     this.enabled = on;
+    if (!on) this.stopAdhan();
+  }
+
+  /**
+   * The call to prayer (Bayan, 11 December): the music stops while it plays and
+   * comes back when it ends. Only with the sound on; returns whether it started.
+   * `maxMs` plays just the start of it with a fade out (the demo link), and
+   * `onEnd` runs when it ends or is stopped. The recording is "call to prayer" by
+   * ejaz215 (Freesound), CC BY 3.0, via Wikimedia Commons (CREDITS.md). Safari
+   * plays the .m4a; the original .ogg is kept for a browser without AAC.
+   */
+  adhan({ maxMs = 0, onEnd = null } = {}) {
+    this.stopAdhan();
+    if (!this.enabled || !this.unlocked || this.suspended) return false;
+    const a = this.adhanElement();
+    try {
+      a.currentTime = 0;
+    } catch {
+      // not loaded yet: it starts from the beginning anyway
+    }
+    a.muted = false;
+    a.volume = ADHAN_VOL;
+    this.adhanAudio = a;
+    this.adhanOn = true;
+    this.adhanEnd = onEnd;
+    const finish = () => {
+      if (this.adhanAudio !== a) return;
+      a.onended = a.onerror = null;
+      this.adhanAudio = null;
+      this.adhanOn = false;
+      clearInterval(this.adhanFade);
+      const done = this.adhanEnd;
+      this.adhanEnd = null;
+      this.step();
+      if (done) done();
+    };
+    a.onended = finish;
+    a.onerror = finish;
+    a.play().catch(finish);
+    if (maxMs > 0) {
+      const fadeMs = Math.min(2000, maxMs / 2);
+      this.adhanFade = setInterval(() => {
+        const left = maxMs - a.currentTime * 1000;
+        if (left <= 0) return (a.pause(), finish());
+        a.volume = Math.max(0, Math.min(ADHAN_VOL, (left / fadeMs) * ADHAN_VOL));
+      }, 100);
+    }
+    this.step();
+    return true;
+  }
+
+  /** The one audio element the call to prayer plays on: made once, so it can be started inside a tap (a phone allows sound only from a tap). */
+  adhanElement() {
+    if (!this.adhanEl) {
+      const probe = new Audio();
+      const aac = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') || probe.canPlayType("audio/aac");
+      this.adhanEl = new Audio(BASE + (aac ? "adhan.m4a" : "adhan.ogg"));
+      this.adhanEl.preload = "none";
+    }
+    return this.adhanEl;
+  }
+
+  /** Started and stopped once inside a tap, silently, so the call to prayer can start later with no tap (as worldSongs does for the world songs). */
+  primeAdhan() {
+    if (this.adhanPrimed || !this.unlocked) return;
+    this.adhanPrimed = true;
+    const a = this.adhanElement();
+    a.muted = true;
+    a.play()
+      .then(() => {
+        if (!this.adhanOn) {
+          a.pause();
+          a.currentTime = 0;
+          a.muted = false;
+        }
+      })
+      .catch(() => {
+        this.adhanPrimed = false;
+        a.muted = false;
+      });
+  }
+
+  stopAdhan() {
+    const a = this.adhanAudio;
+    if (!a) return;
+    a.pause();
+    a.onended = a.onerror = null;
+    this.adhanAudio = null;
+    this.adhanOn = false;
+    clearInterval(this.adhanFade);
+    const done = this.adhanEnd;
+    this.adhanEnd = null;
+    this.step();
+    if (done) done();
   }
 
   /**
@@ -130,7 +228,7 @@ export class Sound {
         if (!a.paused) a.pause();
         continue;
       }
-      if (this.silenced) {
+      if (this.silenced || this.adhanOn) {
         // at once, so no music lands in the recording; paused too, as an
         // iPhone does not let a page change a track's volume
         a.volume = 0;

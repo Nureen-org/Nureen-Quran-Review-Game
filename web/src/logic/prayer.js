@@ -1,0 +1,157 @@
+// Prayer times, worked out on the device with adhan-js (MIT, Batoul Apps): no
+// network service, and the place never leaves the browser. Pure functions, so
+// the times, the next prayer and the moment a prayer begins are tested without a page.
+//
+// Karim's idea, Bayan 11 December: "can we get an automatic location and do the
+// prayer times? ... at the prayer there is an athan and the lanterns go into
+// rows to pray. We can have a count-down timer to the next prayer on the
+// dashboard", "then the nureens would pray for about 5 minutes".
+
+import { Coordinates, CalculationMethod, Madhab, HighLatitudeRule, PrayerTimes } from "adhan";
+
+/** The five prayers of the day, in order (sunrise is not one of them). */
+export const PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+export const PRAYER_NAMES = { fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" };
+export const PRAYER_ARABIC = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
+
+/** Makkah, for the demo link ?prayer=now when there is no location. */
+export const MAKKAH = { lat: 21.42, lon: 39.83 };
+
+/** The Nureens pray for about five minutes. */
+export const PRAY_MS = 5 * 60 * 1000;
+/** A prayer is only started if its time passed this long ago at most (a tab asleep for an hour does not pray at once on waking). */
+export const GRACE_MS = 2 * 60 * 1000;
+
+export const LOCATION_KEY = "lantern-game-location";
+
+/** A coordinate rounded to 2 decimals (about a kilometre): all that is kept. */
+export const round2 = (x) => Math.round(x * 100) / 100;
+
+/** The times of the day's five prayers at a place, as Dates (an invalid one, far north in summer, is left out). */
+export function prayerTimes(loc, date) {
+  const coords = new Coordinates(loc.lat, loc.lon);
+  const params = CalculationMethod.MuslimWorldLeague();
+  params.madhab = Madhab.Shafi;
+  params.highLatitudeRule = HighLatitudeRule.recommended(coords);
+  const t = new PrayerTimes(coords, date, params);
+  const out = {};
+  for (const p of PRAYERS) if (t[p] instanceof Date && !Number.isNaN(t[p].getTime())) out[p] = t[p];
+  return out;
+}
+
+/**
+ * The next prayer after `now`: { name, at } (at is a Date). After Isha it is
+ * tomorrow's Fajr. Null when no prayer can be worked out (the far north).
+ */
+export function nextPrayer(loc, now) {
+  for (let day = 0; day <= 2; day++) {
+    const times = prayerTimes(loc, new Date(now.getTime() + day * 86400000));
+    for (const name of PRAYERS) if (times[name] && times[name].getTime() > now.getTime()) return { name, at: times[name] };
+  }
+  return null;
+}
+
+/** The prayer whose time came between `last` (exclusive) and `now` (inclusive), if it is no more than GRACE_MS old; else null. */
+export function prayerDue(loc, last, now, grace = GRACE_MS) {
+  const lastMs = last.getTime(), nowMs = now.getTime();
+  for (let day = -1; day <= 0; day++) {
+    const times = prayerTimes(loc, new Date(nowMs + day * 86400000));
+    for (const name of PRAYERS) {
+      const at = times[name]?.getTime();
+      if (at !== undefined && at > lastMs && at <= nowMs && nowMs - at <= grace) return { name, at: times[name] };
+    }
+  }
+  return null;
+}
+
+/** "1:23:05" for the time left (hours, then two-digit minutes and seconds); under an hour "23:05". */
+export function countdown(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const two = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
+}
+
+/** A saved or newly found place, kept to 2 decimals; null when it is not a real place. */
+export function cleanLocation(v) {
+  if (!v || typeof v.lat !== "number" || typeof v.lon !== "number") return null;
+  if (!(Math.abs(v.lat) <= 90) || !(Math.abs(v.lon) <= 180)) return null;
+  return { lat: round2(v.lat), lon: round2(v.lon) };
+}
+
+export function loadLocation(storage) {
+  try {
+    return cleanLocation(JSON.parse(storage.getItem(LOCATION_KEY)));
+  } catch {
+    return null;
+  }
+}
+
+/** The place stays in this browser's storage only, rounded; nothing is sent anywhere. */
+export function saveLocation(storage, loc) {
+  const clean = cleanLocation(loc);
+  if (clean) storage.setItem(LOCATION_KEY, JSON.stringify(clean));
+  return clean;
+}
+
+/**
+ * Where the lanterns stand to pray: `n` spots in neat rows, the rows facing the
+ * same way, on open ground as near `centre` as there is. `free(c, r)` says whether
+ * a cell can be stood on. A block of rows of up to `perRow` cells is looked for
+ * first (rows one cell apart, the cells next to each other); when the ground is
+ * too crowded for one, the nearest free cells are taken and put into rows by
+ * their row (the array's `neat` is then false). Returns [[col, row], ...] in the order the lanterns should take them
+ * (front row first, left to right), at most n of them.
+ */
+export function prayerSpots(centre, n, free, { perRow = 6, reach = 14 } = {}) {
+  if (n <= 0) return [];
+  const [cc, cr] = centre;
+  const cells = [];
+  for (let dc = -reach; dc <= reach; dc++) for (let dr = -reach; dr <= reach; dr++) if (free(cc + dc, cr + dr)) cells.push([cc + dc, cr + dr]);
+  const freeSet = new Set(cells.map(([c, r]) => `${c},${r}`));
+  for (let most = Math.min(n, perRow); most >= 2; most--) {
+    // as few rows as that length allows, and the rows as even as it can be (7 lanterns: 4 and 3, not 6 and 1)
+    const rows = Math.ceil(n / most);
+    const len = Math.ceil(n / rows);
+    let best = null;
+    for (const [c, r] of cells) {
+      let ok = true;
+      for (let dr = 0; dr < rows && ok; dr++) for (let dc = 0; dc < len && ok; dc++) ok = freeSet.has(`${c + dc},${r + dr}`);
+      if (!ok) continue;
+      // the block's middle as near the centre as possible
+      const d = (c + (len - 1) / 2 - cc) ** 2 + (r + (rows - 1) / 2 - cr) ** 2;
+      if (!best || d < best.d) best = { c, r, d };
+    }
+    if (best) {
+      const out = [];
+      for (let dr = 0; dr < rows; dr++) for (let dc = 0; dc < len; dc++) if (out.length < n) out.push([best.c + dc, best.r + dr]);
+      out.neat = true;
+      return out;
+    }
+  }
+  // crowded ground: the nearest free cells, then rows of them by row number and left to right
+  const near = cells.sort((a, b) => (a[0] - cc) ** 2 + (a[1] - cr) ** 2 - ((b[0] - cc) ** 2 + (b[1] - cr) ** 2)).slice(0, n);
+  const scattered = near.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  scattered.neat = false;
+  return scattered;
+}
+
+/**
+ * One turn of the prayer, as steps a lantern moves through (angle in degrees,
+ * the lean towards the way she faces; squash is her height as a share of
+ * standing; drop is how far she sinks, in her own heights; ms is how long the
+ * move to the step takes and `hold` how long she stays there): standing, bowing
+ * (ruku), standing, prostrating (sujud), sitting, prostrating, sitting, then
+ * standing again. Calm: slow moves, long holds.
+ */
+export const PRAYER_STEPS = [
+  { name: "stand", angle: 0, squash: 1, drop: 0, ms: 1400, hold: 2600 },
+  { name: "ruku", angle: 34, squash: 0.94, drop: 0.02, ms: 1800, hold: 2200 },
+  { name: "stand", angle: 0, squash: 1, drop: 0, ms: 1500, hold: 1200 },
+  { name: "sujud", angle: 58, squash: 0.74, drop: 0.1, ms: 2000, hold: 3000 },
+  { name: "sit", angle: 0, squash: 0.8, drop: 0.02, ms: 1800, hold: 2400 },
+  { name: "sujud", angle: 58, squash: 0.74, drop: 0.1, ms: 1800, hold: 3000 },
+  { name: "sit", angle: 0, squash: 0.8, drop: 0.02, ms: 1800, hold: 2600 },
+];
+/** How long one turn takes, in ms. */
+export const TURN_MS = PRAYER_STEPS.reduce((t, s) => t + s.ms + s.hold, 0);

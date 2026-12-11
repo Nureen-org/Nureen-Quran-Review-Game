@@ -1,0 +1,214 @@
+// The Nureens at prayer time (Bayan, 11 December): the call to prayer plays,
+// the lanterns walk into neat rows on open ground near the middle of the town,
+// all facing the same way, and pray for about five minutes: standing, bowing
+// (ruku), prostrating (sujud) and sitting, slow and calm, made from the
+// lantern's own picture by tweening its lean, its height and how far it sinks.
+// Then they walk off again. One shared tween drives every lantern's pose, so the
+// rows move together.
+
+import { bus, state, visibleHeight, RES } from "../state.js";
+import { openRect } from "../logic/land.js";
+import { PRAY_MS, PRAYER_STEPS, prayerSpots } from "../logic/prayer.js";
+import { blockedCells, findPath, nearestWalkable, reachable, routePoints, unsafeCells } from "../logic/wander.js";
+import { itemAt } from "../logic/grid.js";
+import { pathCells } from "../logic/paths.js";
+
+const ARRIVE_MAX_MS = 40000; // the rows start this long after the call at the latest, whoever is still on the way
+const WALK_FACTOR = 3; // they walk to the rows briskly: the town is big and the call to prayer is not long
+const KEEP_OFF_DARK = [4, 3, 2]; // cells from the darkness the rows keep, the most that fits first
+const LEAVE_MS = 1200; // standing back up at the end
+const PANEL_PX = 130; // the pray-along panel at the top of the screen, in CSS pixels
+
+export class Prayer {
+  /** `scene` is the town; `cell` its cell size, `yDepth` the depth lanterns sort from, `walkSpeed` a walking lantern's pace. */
+  constructor(scene, { cell, yDepth, walkSpeed, lanternH }) {
+    this.scene = scene;
+    this.cell = cell;
+    this.yDepth = yDepth;
+    this.walkSpeed = walkSpeed;
+    this.lanternH = lanternH;
+    this.active = null; // { name, lanterns, started, timers }
+    this.prayMs = PRAY_MS; // the browser test shortens this
+    this.pose = { angle: 0, squash: 1, drop: 0 };
+    this.chain = null;
+  }
+
+  get on() {
+    return this.active !== null;
+  }
+
+  /** Where the rows go: open ground near the middle of the land that the lanterns can walk to and that is clear of the darkness. */
+  spots(n) {
+    const world = state.world;
+    const blocked = blockedCells(world);
+    const r = openRect(world.land);
+    const mid = [Math.floor((r.c0 + r.c1) / 2), Math.floor((r.r0 + r.r1) / 2)];
+    const start = nearestWalkable(world, mid, blocked) ?? mid;
+    const reach = new Set(reachable(world, start, blocked).map(([c, rr]) => `${c},${rr}`));
+    // well clear of the darkness and out from under palms and roofs where there is room, else as far as there is
+    // a palm's crown or a roof is wider than the cells it stands on, so a cell beside one counts as under it
+    const covered = (c, rr) => [-1, 0, 1].some((dc) => itemAt(world, c + dc, rr, { flat: false }));
+    let slots = [];
+    for (const clear of [true, false]) {
+      for (const gap of KEEP_OFF_DARK) {
+        const unsafe = unsafeCells(world.land, gap);
+        const got = prayerSpots(start, n, (c, rr) => reach.has(`${c},${rr}`) && !unsafe.has(`${c},${rr}`) && !(clear && covered(c, rr)));
+        if (got.neat && got.length >= n) return { slots: got, blocked };
+        if (!slots.length || (got.length >= n && slots.length < n)) slots = got;
+      }
+    }
+    return { slots, blocked };
+  }
+
+  /**
+   * Begin: the lanterns that are out and about (not held by the darkness, not
+   * inside a house) walk to the rows. Returns false when nobody can go.
+   * `adhan` is the call to prayer's length in ms: the rows wait, standing, till it ends.
+   */
+  start(name, { adhanMs = 0 } = {}) {
+    if (this.active) return false;
+    const scene = this.scene;
+    const who = scene.lanterns.filter((l) => l.active && !l.captured && !l.inside && l.visible && !l.popping);
+    if (!who.length) return false;
+    const { slots, blocked } = this.spots(who.length);
+    if (!slots.length) return false;
+    const cell = this.cell;
+    const paths = pathCells(state.world);
+    // routes keep off the cells beside the darkness where they can, as an ordinary walk does
+    const avoid = unsafeCells(state.world.land, 1);
+    // each lantern takes the free spot nearest her, the one with most to lose choosing first
+    const left = [...slots];
+    const order = [...who].sort((a, b) => b.y - a.y || a.x - b.x);
+    const mine = [];
+    for (const l of order) {
+      if (!left.length) break;
+      let best = 0;
+      for (let k = 1; k < left.length; k++) {
+        const d = (x) => (x[0] + 0.5 - l.x / cell) ** 2 + (x[1] + 0.8 - l.y / cell) ** 2;
+        if (d(left[k]) < d(left[best])) best = k;
+      }
+      mine.push({ l, slot: left.splice(best, 1)[0], arrived: false, home: null });
+    }
+    const act = (this.active = { name, mine, neat: slots.neat === true, praying: false, timers: [], adhanOver: adhanMs <= 0, arrivedAll: false });
+    scene.praying = true;
+    for (const m of mine) {
+      const l = m.l;
+      scene.stopWalk(l);
+      l.toDark = false;
+      l.visiting = null;
+      l.praying = true;
+      const here = scene.cellOf(l);
+      const path = findPath(state.world, here, m.slot, blocked, paths, avoid) ?? [here, m.slot];
+      const pts = routePoints(path, [l.x / cell, l.y / cell], [m.slot[0] + 0.5, m.slot[1] + 0.8]);
+      scene.walkRoute(l, pts, {
+        speed: this.walkSpeed * scene.walkSpeed * WALK_FACTOR,
+        done: () => {
+          m.arrived = true;
+          l.setAngle(0);
+          if (mine.every((x) => x.arrived)) this.rowsReady();
+        },
+      });
+    }
+    act.timers.push(scene.time.delayedCall(ARRIVE_MAX_MS / scene.walkSpeed, () => this.rowsReady()));
+    // the camera goes to the rows if they are not in view
+    const xs = slots.map((s) => s[0] + 0.5), ys = slots.map((s) => s[1] + 0.8);
+    this.centre = [((Math.min(...xs) + Math.max(...xs)) / 2) * cell, ((Math.min(...ys) + Math.max(...ys)) / 2) * cell];
+    this.showRows();
+    bus.emit("prayer-start", name);
+    return true;
+  }
+
+  /** Bring the rows into view: the camera glides to them, a little low so the panel at the top does not cover them. */
+  showRows() {
+    const scene = this.scene;
+    if (!this.centre) return;
+    const cam = scene.cameras.main;
+    const band = visibleHeight(cam.height) / 2;
+    const lower = (PANEL_PX * RES) / cam.zoom; // the panel's height, so the rows sit in the part of the view below it
+    cam.pan(this.centre[0], this.centre[1] + (cam.height / 2 - band) / cam.zoom - lower / 2, 1600, "Sine.easeInOut");
+  }
+
+  /** The rows are formed: once the call to prayer is over the prayer begins. */
+  rowsReady() {
+    const act = this.active;
+    if (!act || act.arrivedAll) return;
+    act.arrivedAll = true;
+    this.maybeBegin();
+  }
+
+  /** The call to prayer ended (or there was none). */
+  adhanEnded() {
+    const act = this.active;
+    if (!act) return;
+    act.adhanOver = true;
+    this.maybeBegin();
+  }
+
+  maybeBegin() {
+    const act = this.active;
+    if (!act || act.praying || !act.arrivedAll || !act.adhanOver) return;
+    act.praying = true;
+    this.pose.angle = 0;
+    this.pose.squash = 1;
+    this.pose.drop = 0;
+    // one shared tween chain for the whole turn, looped: every lantern takes the same pose
+    this.chain = this.scene.tweens.chain({
+      targets: this.pose,
+      loop: -1,
+      tweens: PRAYER_STEPS.map((s) => ({
+        angle: s.angle,
+        squash: s.squash,
+        drop: s.drop,
+        duration: s.ms,
+        ease: "Sine.easeInOut",
+        completeDelay: s.hold,
+      })),
+    });
+    act.began = this.scene.time.now;
+    act.timers.push(this.scene.time.delayedCall(this.prayMs, () => this.end()));
+    bus.emit("prayer-praying", act.name);
+  }
+
+  /** Every frame: the shared pose goes onto each lantern that has reached her place. */
+  update() {
+    const act = this.active;
+    if (!act || !act.praying) return;
+    const p = this.pose;
+    for (const m of act.mine) {
+      const l = m.l;
+      if (!m.arrived || !l.active) continue;
+      if (m.base === undefined) m.base = { sx: l.scaleX, sy: l.scaleY, y: l.y };
+      l.setAngle(p.angle);
+      l.setScale(m.base.sx, m.base.sy * p.squash);
+      l.y = m.base.y + p.drop * this.lanternH;
+    }
+  }
+
+  /** The prayer is over (or something took the lanterns away): they stand up and walk off. `now` skips the standing up. */
+  end(now = false) {
+    const act = this.active;
+    if (!act) return;
+    this.active = null;
+    for (const t of act.timers) t.remove();
+    if (this.chain) {
+      this.chain.stop();
+      this.chain = null;
+    }
+    const scene = this.scene;
+    scene.praying = false;
+    for (const m of act.mine) {
+      const l = m.l;
+      l.praying = false;
+      if (!l.active) continue;
+      if (m.base) {
+        l.setAngle(0);
+        l.setScale(m.base.sx, m.base.sy);
+        l.y = m.base.y;
+      }
+      // a lantern still walking to her place, or still standing in it: off for a walk
+      if (!m.arrived) scene.stopWalk(l);
+      scene.time.delayedCall((now ? 0 : LEAVE_MS * 0.5 + Math.random() * 2500) / scene.walkSpeed, () => scene.wander(l));
+    }
+    bus.emit("prayer-end", act.name);
+  }
+}
