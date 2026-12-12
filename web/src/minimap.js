@@ -16,8 +16,8 @@ const COLOURS = {
   desert: "#f0c272",
   mushroom: "#6fb3ad",
   shipwreck: "#9a6440",
-  dark: "#2b2236",
-  edge: "#0d0814",
+  dark: "#dfe6eb",
+  edge: "#c3cfd8",
   path: "#cf9550",
   m_path: "#386568",
   s_path: "#eeaa6c",
@@ -120,7 +120,7 @@ export class Minimap {
         const open = isOpen(level, c, r);
         let colour = open ? (worlds ? COLOURS[worldAt(c, r)] : COLOURS.sand) : COLOURS.dark;
         if (!open) {
-          // the dark cells touching the land are the wall of flames
+          // the fog cells touching the land are the bank of fog at its edge
           for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) if (isOpen(level, c + dc, r + dr)) colour = COLOURS.edge;
         }
         g.fillStyle = colour;
