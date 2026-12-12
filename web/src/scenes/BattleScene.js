@@ -61,6 +61,8 @@ export class BattleScene extends Phaser.Scene {
     this.stones = []; // the bridge, one entry for each stone laid: { from, to, cobbles, flowers, parts }
     this.flowerCount = 0;
     this.puffs = []; // the mist over the water
+    this.hitSeq = 0; // meter changes heard, and the newest one shown (onHit)
+    this.appliedSeq = 0;
     this.makeTextures();
 
     // calm water under soft light
@@ -306,11 +308,16 @@ export class BattleScene extends Phaser.Scene {
     this.onHit(darkness, balls);
   }
 
+  // A stone settles after STONE_MS / BALL_SPEED, a meter change with no ayah
+  // (end of a surah, light taken back) after 300 ms; so a later change can land
+  // before an earlier stone, and the earlier one is then dropped (hitSeq).
   onHit(darkness, count = 3) {
     if (this.won) return; // a stone that lands after the win changes nothing
     if (count > 0) this.blowMist();
+    const seq = ++this.hitSeq;
     this.time.delayedCall(count > 0 ? STONE_MS / BALL_SPEED : 300, () => {
-      if (this.won) return;
+      if (this.won || seq < this.appliedSeq) return;
+      this.appliedSeq = seq;
       this.darkness = darkness;
       this.layTo(darkness);
       this.placeMist();

@@ -607,7 +607,10 @@ bus.on("siren-stop", () => {
   warned = false;
 });
 // the bridge scene's calm sounds: a stone settling, flowers growing, Nureen walking home
-bus.on("calm-sound", (name) => sound.effect(name, 0.6));
+// (none while she recites, as the music waits then too: nothing must land in the recording)
+bus.on("calm-sound", (name) => {
+  if (!sound.silenced) sound.effect(name, 0.6);
+});
 
 bus.on("captured", (tint) => {
   state.captive = tint;
