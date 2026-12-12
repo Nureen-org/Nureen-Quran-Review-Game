@@ -115,6 +115,8 @@ export const BATTLE = {
   today: "Daily recitation bonus",
   todayTimes: "x3",
   todayLeft: (n) => `${n} left`,
+  newTimes: "x2",
+  starsAlt: "stars",
 };
 
 // what the win line says about extra stars: x3 for the surah of the day, x2

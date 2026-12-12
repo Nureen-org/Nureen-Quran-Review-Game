@@ -833,11 +833,27 @@ function surahButton(s, surah, first, last, power, today = false) {
   b.querySelector(".sname").textContent = entryLabel(quran, s);
   // a part of al-Baqarah: the surah's name with its ayah numbers
   b.querySelector(".sar").textContent = first ? `${info.name_arabic} ${arabicNumber(first)}${last > first ? `-${arabicNumber(last)}` : ""}` : info.name_arabic;
-  b.querySelector(".ttext").textContent = today ? BATTLE.todayLeft(todayLeft(state.world)) : power === "spent" ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : "";
+  // the surah of the day shows no count of goes left (Bayan, 12 December 12:18:
+  // just the x3 star badge above it); the count stays in data-left for the checks
+  if (today) b.dataset.left = String(todayLeft(state.world));
+  b.querySelector(".ttext").textContent = power === "spent" && !today ? BATTLE.tagSpent(rechargeLeft(state.world, s)) : "";
   b.setAttribute("aria-label", [entryLabel(quran, s), today && BATTLE.today, BATTLE.groups[power], b.querySelector(".ttext").textContent].filter(Boolean).join(", "));
   b.disabled = power === "spent";
   b.onclick = () => pickSurah(s);
   return b;
+}
+
+// a small gold badge, "x3" or "x2" and the star picture, so a child sees it
+// means three or two times the stars (Bayan, 12 December 12:18)
+function starBadge(times) {
+  const badge = document.createElement("span");
+  badge.className = "x3";
+  badge.textContent = times;
+  const star = document.createElement("img");
+  star.src = "/assets/ui/star.png";
+  star.alt = BATTLE.starsAlt;
+  badge.append(star);
+  return badge;
 }
 
 function showSurahList() {
@@ -859,10 +875,7 @@ function showSurahList() {
     const h = document.createElement("h3");
     h.className = "today-head";
     h.textContent = BATTLE.today;
-    const x3 = document.createElement("span");
-    x3.className = "x3";
-    x3.textContent = BATTLE.todayTimes;
-    h.append(" ", x3);
+    h.append(" ", starBadge(BATTLE.todayTimes));
     list.append(h);
     list.append(surahButton(top.id, top.surah, top.first, top.last, top.power, true));
   }
@@ -874,6 +887,7 @@ function showSurahList() {
     h.className = "pgroup";
     h.dataset.group = group;
     h.textContent = BATTLE.groups[group];
+    if (group === "new") h.append(" ", starBadge(BATTLE.newTimes));
     list.append(h);
     for (const { id: s, surah, first, last, power } of members) list.append(surahButton(s, surah, first, last, power));
   }

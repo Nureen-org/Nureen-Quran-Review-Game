@@ -1845,7 +1845,7 @@ PICS = Path(os.environ.get("TODAY_PICS") or SHOTS)
 LIST_ORDER = """[...document.querySelectorAll('#surah-list > *')].map(e => e.matches('.surah') ? 'surah-' + e.dataset.testid.slice(6) : e.className)"""
 TOP = """(() => { const b = document.querySelector('#surah-list .surah.today'); if (!b) return null;
   const h = document.querySelector('#surah-list .today-head');
-  return { id: b.dataset.testid.slice(6), text: b.querySelector('.ttext').innerText, head: h && h.textContent, glow: getComputedStyle(b).boxShadow,
+  return { id: b.dataset.testid.slice(6), text: b.querySelector('.ttext').innerText, left: b.dataset.left, head: h && h.textContent, glow: getComputedStyle(b).boxShadow,
     first: document.querySelector('#surah-list > *') === h, next: h && h.nextElementSibling === b,
     count: document.querySelectorAll(`[data-testid='surah-${b.dataset.testid.slice(6)}']`).length }; })()"""
 # the eleven ticked surahs, all recited and recited well, except al-Kawthar: often, but poorly
@@ -1874,8 +1874,8 @@ def today_1(browser, ok):
         start_battle(page)
         top = page.evaluate(TOP)
         ok(f"1 {tag}: al-Kawthar, recited often but poorly, is the surah of the day ({top})", top and top["id"] == "108")
-        ok(f"1 {tag}: it sits at the top under its own short heading, shown once, with 10 left",
-           top and top["head"] == "Daily recitation bonus x3" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
+        ok(f"1 {tag}: it sits at the top under its own short heading, shown once, 10 goes left but no count shown",
+           top and top["head"] == "Daily recitation bonus x3" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "" and top["left"] == "10")
         ok(f"1 {tag}: it has a small glow ({top and top['glow']})", top and top["glow"] not in ("none", ""))
         order = page.evaluate(LIST_ORDER)
         ok(f"1 {tag}: the power groups follow below it ({order[:4]})", order[:3] == ["today-head", "surah-108", "pgroup"] and "surah-108" not in order[3:])
@@ -1902,7 +1902,7 @@ def today_2(browser, ok):
     top = page.evaluate(TOP)
     ok(f"2: al-Kawthar as the surah of the day gives 3 times its 6 stars ({earned})", earned == [{"surah": 108, "fresh": False, "daily": True, "stars": 18}])
     ok(f"2: it loses no power, stays at the top, 9 left ({top}, {page.evaluate('window.__game.state.world.power.surahs')})",
-       top and top["id"] == "108" and top["text"] == "9 left" and "108" not in page.evaluate("window.__game.state.world.power.surahs"))
+       top and top["id"] == "108" and top["text"] == "" and top["left"] == "9" and "108" not in page.evaluate("window.__game.state.world.power.surahs"))
     ok(f"2: its normal power took the darkness half way ({darkness_bar(page)})", abs(darkness_bar(page) - 50) < 0.5)
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
@@ -1921,7 +1921,7 @@ def today_2(browser, ok):
     ok(f"2: a reload keeps the same pick with 2 used ({t})", t["id"] == 108 and t["uses"] == 2)
     start_battle(page)
     top = page.evaluate(TOP)
-    ok(f"2: after the reload it is still at the top, 8 left ({top})", top and top["id"] == "108" and top["text"] == "8 left")
+    ok(f"2: after the reload it is still at the top, 8 left ({top})", top and top["id"] == "108" and top["text"] == "" and top["left"] == "8")
     ok(f"2: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1932,7 +1932,7 @@ def today_3(browser, ok):
     today_world(page, uses=9)
     start_battle(page)
     top = page.evaluate(TOP)
-    ok(f"3: with 9 used it shows 1 left ({top})", top and top["text"] == "1 left")
+    ok(f"3: with 9 used it shows 1 left ({top})", top and top["text"] == "" and top["left"] == "1")
     page.click("[data-testid=surah-108]")
     recite_surah(page, 1000, "Well done")
     page.wait_for_timeout(3600)
@@ -1984,7 +1984,7 @@ def today_4(browser, ok):
     page.wait_for_timeout(400)
     t = page.evaluate("window.__game.state.world.today")
     top = page.evaluate(TOP)
-    ok(f"4: unticking it picks another ticked surah, the 1 use kept ({first} -> {t})", str(t["id"]) != first and t["uses"] == 1 and top and top["id"] == str(t["id"]) and top["text"] == "9 left")
+    ok(f"4: unticking it picks another ticked surah, the 1 use kept ({first} -> {t})", str(t["id"]) != first and t["uses"] == 1 and top and top["id"] == str(t["id"]) and top["text"] == "" and top["left"] == "9")
     ok(f"4: no page errors {errors}", not errors)
     ctx.close()
 
