@@ -363,6 +363,11 @@ body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .hint-pulse { animation: hint-pulse 1.4s ease-in-out infinite; }
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--hint-ring-soft); } 50% { box-shadow: 0 0 0 7px var(--hint-ring); } }
 @media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px var(--hint-ring); } }
+/* the tutorial's blinking button stands above the panel's shade, and works (main.js, tips): the bar comes
+   above the shade with a shade of its own, and only that button stands above it and can be pressed */
+body.tip-bar #bar { z-index: 11; pointer-events: none; }
+body.tip-bar #bar::after { content: ""; position: absolute; inset: -2px; border-radius: 16px; background: rgba(15, 10, 22, 0.55); }
+body.tip-bar #bar .hint-lift { position: relative; z-index: 1; pointer-events: auto; }
 #toast.long { max-width: min(560px, 90vw); }
 /* While they pray on a narrow phone the countdown and Finished praying fill the row, and the
    longer Start a Quran challenge (greyed out then anyway) waits off it until they finish. */

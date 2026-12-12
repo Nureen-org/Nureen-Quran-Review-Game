@@ -4305,10 +4305,18 @@ def judge_run(browser, ok):
 
 # ---------- Bayan's new start, 11 December: the welcome, the stars line, the first battle's panel (in the main part) ----------
 INTRO_OUT = Path(os.environ.get("INTRO_OUT", "")) if os.environ.get("INTRO_OUT") else None
-WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!", "Start!")
-STARS_LINE = "You can earn more stars with a Quran challenge, or by collecting and selling things with the shovel."
-FIRST_BATTLE_TEXT = "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! New surahs give double practice rewards. A surah you recite often gives less for a while, then its rewards reset. If you get stuck, ask for a hint! Every challenge takes one to three surahs."
+# Bayan's tutorial text of 12 December, second version (web/src/copy.js TUTORIAL)
+WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build a town! Fog lies at the edge of the land. A lantern that wanders too close gets lost in it. Bring her home by reciting surahs. Each time she comes home, you earn stars and the fog lifts from more land.", "Start!")
+FULL_TEXT = "Something is in the way! Tap the shovel, then tap a tree or a rock to collect it."
+CLEARED_TEXT = "You just earned {n} stars and cleared space to build! You can also earn stars with a Quran challenge."
+MOVE_TEXT = "Trees and rocks can move! Hold one and drag it to a new spot."
+FIRST_BATTLE_TITLE = "Bring Nureen home!"
+FIRST_BATTLE_TEXT = "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! If you get stuck, ask for a hint. Every Quran challenge takes one to three surahs."
 PULSE = "['btn-shovel', 'btn-battle'].map(id => document.getElementById(id).classList.contains('hint-pulse'))"
+# the tutorial panel now showing: [which, title shown, text, button]
+TIP_NOW = """(() => { const t = document.getElementById('tutorial'); if (t.hidden) return null;
+  return [t.dataset.tip || null, document.getElementById('tut-title').hidden ? '' : document.getElementById('tut-title').textContent,
+    document.getElementById('tut-text').textContent, document.getElementById('tut-next').textContent]; })()"""
 
 
 def intro_shot(page, name):
@@ -4340,25 +4348,26 @@ def intro_run(browser, ok):
     page.wait_for_timeout(400)
     ok(f"intro: Start! closes it and the game starts with 50 stars ({stars(page)})", not page.is_visible("#tutorial") and stars(page) == 50)
     page.evaluate("window.__game.city().calm = true")
-    # something dearer than her stars: the line about earning stars, and the shovel and Start battle pulse
+    # something dearer than her stars: the tutorial's panel about the shovel (it replaced the stars line), and the shovel blinks
     page.click("[data-testid=item-house1]")
     page.wait_for_timeout(300)
-    toast_now, pulse = page.inner_text("#toast"), page.evaluate(PULSE)
-    ok(f"intro: pressing something she cannot afford shows the stars line ({toast_now!r}) and the shovel and Start battle pulse ({pulse})", toast_now == STARS_LINE and pulse == [True, True])
+    panel, pulse = page.evaluate(TIP_NOW), page.evaluate(PULSE)
+    ok(f"intro: pressing something she cannot afford shows the shovel panel ({panel}) and the shovel blinks ({pulse})", panel == ["full", "", FULL_TEXT, "OK"] and pulse == [True, False])
     intro_shot(page, "lowstars.png")
-    page.mouse.click(640, 300)
-    page.wait_for_timeout(200)
-    ok(f"intro: the next tap stops the pulse ({page.evaluate(PULSE)})", page.evaluate(PULSE) == [False, False])
+    page.click("[data-testid=tip-full]")
+    page.wait_for_timeout(300)
+    ok(f"intro: OK closes it and the shovel goes on blinking ({page.evaluate(PULSE)})", page.evaluate(TIP_NOW) is None and page.evaluate(PULSE) == [True, False])
     page.keyboard.press("Escape")
     page.click("[data-testid=item-house1]")
     page.wait_for_timeout(300)
-    ok(f"intro: the second time only the short line shows ({page.inner_text('#toast')!r}, {page.evaluate(PULSE)})", page.inner_text("#toast") == "Not enough stars." and page.evaluate(PULSE) == [False, False])
+    ok(f"intro: the second time only the short line shows ({page.inner_text('#toast')!r}, {page.evaluate(TIP_NOW)})", page.inner_text("#toast") == "Not enough stars." and page.evaluate(TIP_NOW) is None)
     page.keyboard.press("Escape")
     # the first battle: Bayan's panel with OK
     start_battle(page, intro=False)
     shown = page.is_visible("[data-testid=battle-intro]")
     text = page.inner_text("#battle-intro-text")
-    ok(f"intro: the first battle opens with Bayan's panel ({text!r})", shown and text == FIRST_BATTLE_TEXT and page.inner_text("#btn-battle-intro") == "OK")
+    title = page.inner_text("#battle-intro-title")
+    ok(f"intro: the first battle opens with Bayan's panel ({title!r}, {text!r})", shown and title == FIRST_BATTLE_TITLE and text == FIRST_BATTLE_TEXT and page.inner_text("#btn-battle-intro") == "Start!")
     intro_shot(page, "firstbattle.png")
     page.click("[data-testid=battle-intro-ok]")
     page.wait_for_timeout(300)
@@ -4374,7 +4383,7 @@ def intro_run(browser, ok):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(1200)
     page.evaluate("window.__noHints = false")
-    saved = page.evaluate("(() => { const w = JSON.parse(localStorage.getItem('lantern-game-world')); return [w.tutorialDone, w.starsHintSeen, w.battleIntroSeen]; })()")
+    saved = page.evaluate("(() => { const w = JSON.parse(localStorage.getItem('lantern-game-world')); return [w.tutorialDone, Boolean(w.tips && w.tips.full), w.battleIntroSeen]; })()")
     ok(f"intro: each is kept in the save, so none shows again after a reload ({saved}, welcome {page.is_visible('#tutorial')})", saved == [True, True, True] and not page.is_visible("#tutorial"))
     # How to play still opens its five pages
     page.click("[data-testid=help]")
@@ -4408,8 +4417,9 @@ def intro_run(browser, ok):
     spot = page.evaluate("window.__freeSpotJ('path')")
     page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
     page.wait_for_timeout(300)
-    ok(f"intro: at 20 stars nothing yet ({at20}); below 20 the stars line shows with the pulse ({stars(page)}, {page.inner_text('#toast')!r})",
-       at20[0] == 20 and at20[1] != STARS_LINE and stars(page) < 20 and page.inner_text("#toast") == STARS_LINE and page.evaluate(PULSE) == [True, True])
+    panel = page.evaluate(TIP_NOW)
+    ok(f"intro: at 20 stars nothing yet ({at20}); below 20 the shovel panel shows and the shovel blinks ({stars(page)}, {panel})",
+       at20[0] == 20 and stars(page) < 20 and panel and panel[0] == "full" and page.evaluate(PULSE) == [True, False])
     ok(f"intro (below 20): no page errors {errors}", not errors)
     ctx.close()
     # the judge link: the welcome only
@@ -4420,6 +4430,232 @@ def intro_run(browser, ok):
     start_battle(page, intro=False)
     ok("intro: the judge link's first battle has no panel", not page.is_visible("[data-testid=battle-intro]"))
     ok(f"intro (judge): no page errors {errors}", not errors)
+    ctx.close()
+
+
+# ---------- Bayan's tutorial, mail of 12 December 09:14, text of the fog world (E2E_ONLY=tutorial) ----------
+TUT_OUT = Path(os.environ.get("TUT_OUT", "")) if os.environ.get("TUT_OUT") else None
+# the base cell of the first item of a kind, and its id
+FIRST_OF = """(kinds) => { const it = window.__game.state.world.items.find(i => kinds.includes(i.kind)); if (!it) return null;
+  const d = window.__game.items[it.kind]; return { id: it.id, kind: it.kind, col: it.col, row: it.row, base: [it.col, it.row + d.h - 1], w: d.w }; }"""
+TREES = ["tree1", "tree2", "tree3"]
+ROCKS = ["rock1", "rock2", "rock3", "rock4"]
+LIFTED = "['btn-shovel', 'btn-battle'].map(id => document.getElementById(id).classList.contains('hint-lift'))"
+
+
+def tut_shot(page, name):
+    page.screenshot(path=(TUT_OUT or SHOTS) / name)
+
+
+def tut_page(browser, phone=False):
+    if phone:
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e) + " " + str(getattr(e, "stack", ""))[:600]))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__noHints = false")
+    return ctx, page, errors
+
+
+def item_point(page, cell):
+    """The middle of a cell on the screen, after bringing it into view."""
+    page.evaluate(f"window.__game.centreOnCell({cell[0]}, {cell[1]})")
+    page.wait_for_timeout(300)
+    return page.evaluate(f"window.__game.cellToScreen({cell[0]}, {cell[1]})")
+
+
+def refuse_place(page, cell, js=False):
+    """Take a pebble from the shop and try to put it on a cell that is full (js: pressed from code, under a panel)."""
+    if js:
+        page.evaluate("document.querySelector('[data-testid=tab-nature]').click(); document.querySelector('[data-testid=item-rock4]').click()")
+    else:
+        page.click("[data-testid=tab-nature]")
+        page.click("[data-testid=item-rock4]")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {cell[0]}, {cell[1]})")
+    page.wait_for_timeout(300)
+
+
+def tutorial_run(browser, ok):
+    ctx, page, errors = tut_page(browser)
+    got = page.evaluate("[document.getElementById('tut-title').textContent, document.getElementById('tut-text').textContent, document.getElementById('tut-next').textContent]")
+    ok(f"tutorial: the welcome is Bayan's new text with Start! ({got})", tuple(got) == WELCOME_TEXT)
+    page.click("[data-testid=welcome-start]")
+    page.wait_for_timeout(400)
+    page.evaluate("window.__game.city().calm = true")
+    ok(f"tutorial: no panel after the welcome until something happens ({page.evaluate(TIP_NOW)})", page.evaluate(TIP_NOW) is None)
+    # 2: a spot that is full
+    tree = page.evaluate(FIRST_OF, TREES)
+    page.evaluate(f"window.__game.centreOnCell({tree['base'][0]}, {tree['base'][1]})")
+    refuse_place(page, tree["base"])
+    panel = page.evaluate(TIP_NOW)
+    ok(f"tutorial 2: a placement refused because the spot is full shows the shovel panel ({panel})", panel == ["full", "", FULL_TEXT, "OK"])
+    ok(f"tutorial 2: the shovel blinks above the panel's shade, the challenge button does not ({page.evaluate(PULSE)}, {page.evaluate(LIFTED)})",
+       page.evaluate(PULSE) == [True, False] and page.evaluate(LIFTED) == [True, False])
+    top = page.evaluate("(() => { const b = document.getElementById('btn-shovel').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && (e.id === 'btn-shovel' || e.parentElement.id === 'btn-shovel'); })()")
+    ok("tutorial 2: the blinking shovel is the topmost thing where it stands, so it can be pressed", top)
+    page.wait_for_timeout(500)
+    tut_shot(page, "panel_full.png")
+    page.keyboard.press("Escape")
+    # the shovel pressed through the panel closes it and is in hand
+    page.click("#btn-shovel")
+    page.wait_for_timeout(300)
+    ok(f"tutorial 2: pressing the shovel closes the panel and picks it up; it stops blinking ({page.evaluate(TIP_NOW)}, {page.evaluate('window.__game.state.tool')}, {page.evaluate(PULSE)})",
+       page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool && window.__game.state.tool.type") == "shovel" and page.evaluate(PULSE) == [False, False])
+    # 3: the first tree collected, with the stars it really gave
+    before = stars(page)
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {tree['base'][0]}, {tree['base'][1]})")
+    page.wait_for_timeout(900)
+    gained = stars(page) - before
+    want = page.evaluate(f"window.__game.items['{tree['kind']}'].price / 2")
+    panel = page.evaluate(TIP_NOW)
+    ok(f"tutorial 3: the first tree collected shows Well done with the stars it gave ({gained}, {panel})",
+       gained == want and gained > 0 and panel == ["cleared", "Well done!", CLEARED_TEXT.format(n=gained), "OK"])
+    ok(f"tutorial 3: Start a Quran challenge blinks above the shade ({page.evaluate(PULSE)}, {page.evaluate(LIFTED)}, {page.inner_text('#btn-battle')!r})",
+       page.evaluate(PULSE)[1] and page.evaluate(LIFTED) == [False, True] and page.inner_text("#btn-battle") == "Start a Quran challenge")
+    tut_shot(page, "panel_welldone.png")
+    page.click("[data-testid=tip-cleared]")
+    page.wait_for_timeout(500)
+    ok(f"tutorial 3: OK closes it, the button goes on blinking a while and nothing starts a challenge ({page.evaluate(PULSE)}, {page.evaluate('window.__game.state.mode')})",
+       page.evaluate(TIP_NOW) is None and page.evaluate(PULSE)[1] and page.evaluate("window.__game.state.mode") == "city" and not page.is_visible("#battle-panel"))
+    page.wait_for_timeout(6500)
+    ok(f"tutorial 3: after a few seconds it stops blinking, still no challenge ({page.evaluate(PULSE)})",
+       not page.evaluate(PULSE)[1] and page.evaluate("window.__game.state.mode") == "city")
+    # 4: a rock tapped with nothing in hand
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    rock = page.evaluate(FIRST_OF, ROCKS)
+    pt = item_point(page, rock["base"])
+    page.mouse.click(pt["x"], pt["y"])
+    page.wait_for_timeout(400)
+    panel = page.evaluate(TIP_NOW)
+    ok(f"tutorial 4: the first tap on a rock with nothing in hand shows the panel that they move, and does not pick it up ({panel}, {page.evaluate('window.__game.state.tool')})",
+       panel == ["move", "", MOVE_TEXT, "OK"] and page.evaluate("window.__game.state.tool") is None)
+    tut_shot(page, "panel_move.png")
+    page.click("[data-testid=tip-move]")
+    page.wait_for_timeout(300)
+    # dragging a rock and a tree moves them
+    for kinds, label in ((ROCKS, "rock"), (TREES, "tree")):
+        it = page.evaluate(FIRST_OF, kinds)
+        a = item_point(page, it["base"])
+        moved = False
+        for dc, dr in ((3, 0), (-3, 0), (0, 3), (0, -3), (3, 3), (-3, -3)):
+            if page.evaluate(f"window.__game.placeProblem('rock4', {it['base'][0] + dc}, {it['base'][1] + dr})") is not None:
+                continue
+            b = page.evaluate(f"window.__game.cellToScreen({it['base'][0] + dc}, {it['base'][1] + dr})")
+            page.mouse.move(a["x"], a["y"])
+            page.mouse.down()
+            for k in range(1, 11):
+                page.mouse.move(a["x"] + (b["x"] - a["x"]) * k / 10, a["y"] + (b["y"] - a["y"]) * k / 10)
+                page.wait_for_timeout(16)
+            page.mouse.up()
+            page.wait_for_timeout(300)
+            now = page.evaluate(f"(() => {{ const i = window.__game.state.world.items.find(i => i.id === {it['id']}); return [i.col, i.row]; }})()")
+            moved = now != [it["col"], it["row"]]
+            break
+        ok(f"tutorial 4: dragging a {label} moves it ({it['col']},{it['row']} to {now if moved else 'nowhere'}), with nothing left in hand",
+           moved and page.evaluate("window.__game.state.tool") is None and page.evaluate(TIP_NOW) is None)
+    # each panel only once
+    page.evaluate("window.__game.city().calm = true")
+    tree = page.evaluate(FIRST_OF, TREES)
+    page.evaluate(f"window.__game.centreOnCell({tree['base'][0]}, {tree['base'][1]})")
+    refuse_place(page, tree["base"])
+    ok(f"tutorial: a second full spot gives only the short line ({page.evaluate(TIP_NOW)}, {page.inner_text('#toast')!r})", page.evaluate(TIP_NOW) is None and page.inner_text("#toast") == "Something is there.")
+    page.keyboard.press("Escape")
+    page.click("#btn-shovel")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {tree['base'][0]}, {tree['base'][1]})")
+    page.wait_for_timeout(900)
+    ok(f"tutorial: a second tree collected shows no panel ({page.evaluate(TIP_NOW)})", page.evaluate(TIP_NOW) is None and page.inner_text("#toast").startswith("+"))
+    page.keyboard.press("Escape")
+    rock = page.evaluate(FIRST_OF, ROCKS)
+    pt = item_point(page, rock["base"])
+    page.mouse.click(pt["x"], pt["y"])
+    page.wait_for_timeout(300)
+    ok(f"tutorial: a second tap on a rock picks it up, no panel ({page.evaluate('window.__game.state.tool')})", page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool && window.__game.state.tool.type") == "move")
+    page.keyboard.press("Escape")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    page.evaluate("window.__noHints = false")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).tips")
+    ok(f"tutorial: the panels seen are kept in the save, none shows after a reload ({saved}, {page.evaluate(TIP_NOW)})", saved == {"full": True, "cleared": True, "move": True} and page.evaluate(TIP_NOW) is None)
+    ok(f"tutorial: no page errors {errors}", not errors)
+    ctx.close()
+
+    # a panel waits while another is up, and shows when it closes; an old save still loads and still gets the panels
+    ctx, page, errors = tut_page(browser)
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    load_world(page, big_land([["tree1", 14, 10], ["rock1", 20, 12], ["tent", 24, 14]]))
+    page.evaluate("window.__noHints = false; window.__game.city().calm = true")
+    w = page.evaluate("(() => { const w = window.__game.state.world; return { v: w.version, n: w.items.length, tips: w.tips || null, welcome: !document.getElementById('tutorial').hidden }; })()")
+    ok(f"tutorial: an old save (version 4, no tips) still loads with its town and no welcome ({w})", w["n"] == 3 and w["tips"] is None and not w["welcome"])
+    page.click("[data-testid=help]")
+    page.wait_for_timeout(200)
+    refuse_place(page, [14, 11], js=True)
+    ok(f"tutorial: with How to play open, the shovel panel waits ({page.inner_text('#tut-title')!r})", page.evaluate("document.getElementById('tutorial').dataset.tip") is None)
+    for _ in range(5):
+        page.click("[data-testid=tutorial-next]")
+    page.wait_for_timeout(900)
+    panel = page.evaluate(TIP_NOW)
+    ok(f"tutorial: once How to play closes, the shovel panel shows ({panel})", panel and panel[0] == "full")
+    # a capture closes it, and it comes back after
+    # (as CityScene.startCapture does: the mode first, then the event)
+    page.evaluate("window.__game.state.mode = 'capture'; window.__game.bus.emit('capture-begun')")
+    page.wait_for_timeout(900)
+    gone = page.evaluate(TIP_NOW)
+    page.evaluate("window.__game.state.mode = 'city'")
+    page.wait_for_timeout(900)
+    back = page.evaluate(TIP_NOW)
+    ok(f"tutorial: a capture beginning closes the panel unread, and it shows again back in the town ({gone}, {back})", gone is None and back and back[0] == "full")
+    ok(f"tutorial (old save): no page errors {errors}", not errors)
+    ctx.close()
+
+    # the judge link: the welcome only
+    ctx, page, errors = tut_page(browser)
+    page.goto(URL + "?worlds=open")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__noHints = false")
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    tree = page.evaluate(FIRST_OF, TREES)
+    page.evaluate(f"window.__game.centreOnCell({tree['base'][0]}, {tree['base'][1]})")
+    refuse_place(page, tree["base"])
+    ok(f"tutorial: the judge link shows no panels ({page.evaluate(TIP_NOW)})", page.evaluate(TIP_NOW) is None)
+    ok(f"tutorial (judge): no page errors {errors}", not errors)
+    ctx.close()
+
+    # a phone: the panel fits and the blinking shovel can be pressed with a finger
+    ctx, page, errors = tut_page(browser, phone=True)
+    page.tap("[data-testid=welcome-start]")
+    page.wait_for_timeout(300)
+    page.evaluate("window.__game.city().calm = true")
+    tree = page.evaluate(FIRST_OF, TREES)
+    page.evaluate(f"window.__game.centreOnCell({tree['base'][0]}, {tree['base'][1]})")
+    page.tap("[data-testid=tab-nature]")
+    page.tap("[data-testid=item-rock4]")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {tree['base'][0]}, {tree['base'][1]})")
+    page.wait_for_timeout(500)
+    fit = page.evaluate("""(() => { const c = document.querySelector('#tutorial .card').getBoundingClientRect(), s = document.getElementById('btn-shovel').getBoundingClientRect();
+      const e = document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2);
+      return { card: c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight, shovel: s.bottom <= innerHeight && Boolean(e && (e.id === 'btn-shovel' || e.parentElement.id === 'btn-shovel')),
+        clear: c.bottom <= s.top || c.top >= s.bottom || c.right <= s.left || c.left >= s.right }; })()""")
+    ok(f"tutorial phone: the shovel panel fits on the screen and the blinking shovel shows above it, clear of the card ({page.evaluate(TIP_NOW)}, {fit})",
+       page.evaluate(TIP_NOW) and page.evaluate(TIP_NOW)[0] == "full" and fit["card"] and fit["shovel"] and fit["clear"])
+    tut_shot(page, "phone_panel.png")
+    page.tap("#btn-shovel")
+    page.wait_for_timeout(300)
+    ok("tutorial phone: a finger on the shovel closes the panel and picks it up", page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool && window.__game.state.tool.type") == "shovel")
+    ok(f"tutorial (phone): no page errors {errors}", not errors)
     ctx.close()
 
 
@@ -4449,8 +4685,8 @@ def main() -> int:
             ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
-        if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge"):
-            {"judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
+        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge"):
+            {"tutorial": tutorial_run, "judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
              "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]

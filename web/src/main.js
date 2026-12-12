@@ -28,6 +28,8 @@ import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
 import { HANDOVER, Relay } from "./logic/handover.js";
 import { WELCOME, STARS_HINT, FIRST_BATTLE, TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
+import { HOW_TO_PLAY } from "./copy.js";
+import { newQueue, askTip, nextTip, putBack, markTip, tipSeen, treeOrRock } from "./logic/tips.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
@@ -108,11 +110,14 @@ function stopReading() {
   window.speechSynthesis?.cancel();
   sound.speak(false);
 }
-const tutorialWords = () => {
-  const title = $("tut-title").textContent.trim();
-  return `${title}${/[.!?]$/.test(title) ? "" : "."} ${$("tut-text").textContent}`;
+const titled = (titleId, textId) => () => {
+  const title = $(titleId).textContent.trim();
+  // a panel with no title reads its text alone
+  return title ? `${title}${/[.!?]$/.test(title) ? "" : "."} ${$(textId).textContent}` : $(textId).textContent;
 };
-for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["battle-intro-text"], ["toast"]]) {
+const tutorialWords = titled("tut-title", "tut-text");
+const introWords = titled("battle-intro-title", "battle-intro-text");
+for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["battle-intro-title", introWords], ["battle-intro-text", introWords], ["toast"]]) {
   const el = $(id);
   el.classList.add("read-aloud");
   el.addEventListener("click", () => {
@@ -238,22 +243,98 @@ function playStep(type, undone = false) {
 }
 
 // The first time she presses something she cannot afford, or her stars fall
-// below STARS_LOW, a line says how to earn more and the shovel and Start battle
-// pulse softly until her next tap (Bayan, 11 December). Once a game, kept in the
-// save; never on the judge link. Returns whether it showed.
+// below STARS_LOW, the tutorial's panel says to collect a tree or a rock with
+// the shovel, and the shovel blinks (Bayan, 12 December 09:14; it replaced the
+// line of 11 December). Once a game, kept in the save; never on the judge
+// link. Returns whether it showed or waits to show.
 const STARS_LOW = 20;
 let lastStars = state.world.stars;
 function starsHint() {
-  if (DEMO || window.__noHints || state.world.starsHintSeen || state.mode !== "city") return false;
-  state.world.starsHintSeen = true;
-  persist();
-  toast(STARS_HINT, 9000);
-  const glow = [$("btn-shovel"), $("btn-battle")];
-  for (const b of glow) b.classList.add("hint-pulse");
-  // from the next tap on: this tap is still going on now
-  setTimeout(() => document.addEventListener("pointerdown", () => glow.forEach((b) => b.classList.remove("hint-pulse")), { once: true, capture: true }), 0);
+  if (state.mode !== "city") return false;
+  return tip("full");
+}
+
+// ---------- the tutorial's panels (Bayan, 12 December 09:14) ----------
+// After the welcome, a panel the first time a spot is full or the stars run
+// low (the shovel blinks), after the first tree or rock is collected (Start a
+// Quran challenge blinks for a while, but nothing makes her start one), and
+// the first time she taps a tree or a rock with nothing in hand. Each has the
+// welcome's look and its speaker, shows once a game (logic/tips.js), and
+// waits in a queue while she recites, while the Nureens pray or while another
+// panel is up. The blinking button stands above the panel's shade and works:
+// pressing it closes the panel and does what it always does.
+const tips = newQueue();
+let tipOpen = null;
+const TIP_IMG = { full: "/cursors/shovel.svg", cleared: "/assets/ui/star.png", move: "/assets/props/tree1.png" };
+const TIP_BUTTON = { full: "btn-shovel", cleared: "btn-battle" };
+// the shovel blinks until she picks it up, at most this long; the challenge button this long after OK
+const SHOVEL_BLINK_MS = 30000;
+const BATTLE_BLINK_MS = 6000;
+const PANELS = ["tutorial", "battle-intro", "win", "manage", "prayer-panel", "prayer-ask", "place-panel"];
+const tipsOn = () => !DEMO && !window.__noHints;
+const townFree = () => state.mode === "city" && !state.captive && !prayingNow();
+const canShowTip = () => state.world.tutorialDone && townFree() && PANELS.every((id) => !$(id) || $(id).hidden);
+let blinkTimers = {};
+function blink(id, ms) {
+  const b = $(id);
+  clearTimeout(blinkTimers[id]);
+  b.classList.add("hint-pulse");
+  if (ms) blinkTimers[id] = setTimeout(() => b.classList.remove("hint-pulse"), ms);
+}
+function unblink(id) {
+  clearTimeout(blinkTimers[id]);
+  $(id).classList.remove("hint-pulse");
+}
+/** Ask for a panel; returns whether it shows now or waits its turn (false once it has been seen). */
+function tip(key, data = null) {
+  if (!tipsOn() || !askTip(tips, state.world, key, data)) return false;
+  showNextTip();
   return true;
 }
+function showNextTip() {
+  if (tipOpen || !tipsOn()) return;
+  const t = nextTip(tips, state.world, canShowTip());
+  if (!t) return;
+  tipOpen = t;
+  const words = TUTORIAL[t.key];
+  const text = typeof words.text === "function" ? words.text(t.data) : words.text;
+  openPages([{ img: TIP_IMG[t.key], title: words.title, text, next: words.button }], `tip-${t.key}`);
+  $("tutorial").dataset.tip = t.key;
+  const lift = TIP_BUTTON[t.key];
+  if (lift) $(lift).classList.add("hint-lift");
+  document.body.classList.toggle("tip-bar", Boolean(lift));
+  if (t.key === "full") blink("btn-shovel", SHOVEL_BLINK_MS);
+  if (t.key === "cleared") blink("btn-battle");
+}
+/** Close the panel: read (OK, or its blinking button), or put back to show later (a capture or prayer came). */
+function closeTip(read) {
+  const t = tipOpen;
+  if (!t) return;
+  tipOpen = null;
+  delete $("tutorial").dataset.tip;
+  for (const id of Object.values(TIP_BUTTON)) $(id).classList.remove("hint-lift");
+  document.body.classList.remove("tip-bar");
+  closePages();
+  if (!read) {
+    putBack(tips, t);
+    unblink("btn-battle");
+    return;
+  }
+  markTip(state.world, t.key);
+  persist();
+  if (t.key === "cleared") blink("btn-battle", BATTLE_BLINK_MS);
+  setTimeout(showNextTip, 400);
+}
+// the blinking button, pressed through the panel, closes it first
+for (const id of Object.values(TIP_BUTTON)) $(id).addEventListener("click", () => tipOpen && TIP_BUTTON[tipOpen.key] === id && closeTip(true), { capture: true });
+// a capture or the call to prayer closes a panel; it shows again later
+for (const ev of ["capture-begun", "resume-battle", "prayer-start"]) bus.on(ev, () => closeTip(false));
+setInterval(() => {
+  if (tipOpen && !townFree()) closeTip(false);
+  showNextTip();
+}, 400);
+// the shovel picked up: it has done its job
+bus.on("tool-changed", () => state.tool?.type === "shovel" && unblink("btn-shovel"));
 
 function setTool(tool, { quiet = false } = {}) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
@@ -345,6 +426,8 @@ bus.on("cell-clicked", (c, r) => {
   if (tool.type === "place") {
     const res = place(state.world, tool.kind, c, r);
     if (!res.ok) {
+      // the first time a spot is full: the panel about the shovel
+      if (res.problem === "taken" && tip("full")) return;
       toast(res.problem === "world" ? MSG.wrongWorld(WORLD_TABS[worldOf(tool.kind)]) : ({ stars: "noStars", dark: "dark", taken: "taken" }[res.problem] ?? "taken"));
       return;
     }
@@ -377,6 +460,8 @@ bus.on("cell-clicked", (c, r) => {
     setTimeout(() => {
       if (res.refund > 0) sound.effect("cash", 0.6);
       toast(MSG.refund(res.refund));
+      // the first tree or rock collected: well done, with the stars it really gave
+      if (treeOrRock(ITEMS[res.item.kind]) && res.refund > 0) tip("cleared", res.refund);
     }, SHOVEL_TO_STARS_MS);
     remember(history, { type: "dig", item: { ...res.item }, refund: res.refund });
     persist();
@@ -448,6 +533,12 @@ window.addEventListener("keydown", (e) => {
 bus.on("item-picked", (id, dragged = false) => {
   if (prayingNow()) return;
   const it = state.world.items.find((x) => x.id === id);
+  // the first tap on a tree or a rock with nothing in hand: the panel that says they move (a drag just moves it)
+  if (it && !state.tool && !dragged && treeOrRock(ITEMS[it.kind]) && tipsOn() && !tipSeen(state.world, "move")) {
+    const now = canShowTip();
+    tip("move");
+    if (now) return;
+  }
   // carried by a drag it goes down where it is let go, so the "tap where it goes" line is not needed
   if (it && !state.tool) setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
 });
@@ -670,8 +761,9 @@ function startBattle() {
   // the first time the darkness attacks, a panel says what to do (Bayan, 11 December); once a game, not on the judge link
   if (!DEMO && !window.__noHints && !state.world.battleIntroSeen) {
     stopReading();
-    $("battle-intro-text").textContent = FIRST_BATTLE.text;
-    $("btn-battle-intro").textContent = FIRST_BATTLE.ok;
+    $("battle-intro-title").textContent = TUTORIAL.rescue.title;
+    $("battle-intro-text").textContent = TUTORIAL.rescue.text;
+    $("btn-battle-intro").textContent = TUTORIAL.rescue.button;
     $("battle-intro").hidden = false;
   }
 }
@@ -1378,21 +1470,34 @@ function endBattle(wonIt) {
 // A new game opens on one welcome panel with a Start! button (Bayan, 11
 // December); How to play, from its button, shows the five pages of the rules.
 let page = 0;
-let pages = TUTORIAL;
+let pages = HOW_TO_PLAY;
 function openTutorial(welcome = false) {
+  const w = TUTORIAL.welcome;
+  openPages(welcome ? [{ img: "/assets/ui/lantern_icon.png", title: w.title, text: w.text, next: w.button }] : HOW_TO_PLAY, welcome ? "welcome-start" : "tutorial-next");
+}
+// the welcome, How to play and the tutorial's panels share one card
+function openPages(list, testid) {
   sound.hold(true);
   page = 0;
-  pages = welcome ? [{ img: "/assets/ui/lantern_icon.png", title: WELCOME.title, text: WELCOME.text, next: WELCOME.start }] : TUTORIAL;
-  $("tut-next").dataset.testid = welcome ? "welcome-start" : "tutorial-next";
-  $("tut-dots").hidden = welcome;
+  pages = list;
+  $("tut-next").dataset.testid = testid;
+  $("tut-dots").hidden = list.length < 2;
   showPage();
   $("tutorial").hidden = false;
+}
+function closePages() {
+  $("tutorial").hidden = true;
+  stopReading();
+  // the music starts only now, after the welcome
+  if (state.mode === "city") sound.city(0);
+  sound.hold(false);
 }
 function showPage() {
   stopReading();
   const p = pages[page];
   $("tut-img").src = p.img;
   $("tut-title").textContent = p.title;
+  $("tut-title").hidden = !p.title;
   $("tut-text").textContent = p.text;
   $("tut-next").textContent = p.next ?? (page === pages.length - 1 ? "Let's build" : TUTORIAL_NEXT);
   $("tut-back").style.visibility = page ? "visible" : "hidden";
@@ -1405,15 +1510,12 @@ $("tut-next").onclick = () => {
     showPage();
     return;
   }
-  $("tutorial").hidden = true;
-  stopReading();
+  if (tipOpen) return closeTip(true);
+  closePages();
   if (!state.world.tutorialDone) {
     state.world.tutorialDone = true;
     persist();
   }
-  // the music starts only now, after the welcome
-  if (state.mode === "city") sound.city(0);
-  sound.hold(false);
 };
 $("tut-back").onclick = () => {
   page = Math.max(0, page - 1);

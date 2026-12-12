@@ -1,7 +1,7 @@
 // Every line of English the game shows, in one place.
 
 // How to play, in Bayan's words (Feedback doc, revised 9 December, 13:50).
-export const TUTORIAL = [
+export const HOW_TO_PLAY = [
   {
     img: "/assets/ui/lantern_icon.png",
     title: "Welcome to Nureen's world!",
@@ -170,4 +170,42 @@ export const PRAYER = {
     later: "Later",
   },
   clock: (name) => `Next prayer: ${name}`,
+};
+
+// The tutorial, every panel's words in one place (Bayan's text of 12 December,
+// second version, a draft for her review): the welcome, then the panels the
+// game shows the first time something happens, each once for each game, all
+// with the welcome's look and the speaker to read them aloud. An empty title
+// shows no title.
+export const TUTORIAL = {
+  // when the game opens for the first time
+  welcome: {
+    title: "Welcome to Nureen's world!",
+    text: "Nureen Lanterns live in the desert. Help them build a town! Fog lies at the edge of the land. A lantern that wanders too close gets lost in it. Bring her home by reciting surahs. Each time she comes home, you earn stars and the fog lifts from more land.",
+    button: "Start!",
+  },
+  // the first time a spot is full, or the stars run low (the shovel blinks)
+  full: {
+    title: "",
+    text: "Something is in the way! Tap the shovel, then tap a tree or a rock to collect it.",
+    button: "OK",
+  },
+  // after the first tree or rock is collected, with the stars it really gave (the challenge button blinks)
+  cleared: {
+    title: "Well done!",
+    text: (n) => `You just earned ${n} ${n === 1 ? "star" : "stars"} and cleared space to build! You can also earn stars with a Quran challenge.`,
+    button: "OK",
+  },
+  // the first time a tree or a rock is tapped without the shovel
+  move: {
+    title: "",
+    text: "Trees and rocks can move! Hold one and drag it to a new spot.",
+    button: "OK",
+  },
+  // the first time a lantern is lost in the fog
+  rescue: {
+    title: "Bring Nureen home!",
+    text: "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! If you get stuck, ask for a hint. Every Quran challenge takes one to three surahs.",
+    button: "Start!",
+  },
 };
