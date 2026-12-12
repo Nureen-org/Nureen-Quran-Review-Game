@@ -98,7 +98,8 @@ export class Prayer {
       l.praying = true;
       const here = scene.cellOf(l);
       const path = findPath(state.world, here, m.slot, blocked, paths, avoid) ?? [here, m.slot];
-      const pts = routePoints(path, [l.x / cell, l.y / cell], [m.slot[0] + 0.5, m.slot[1] + 0.8]);
+      // a spot in a back row centred between two cells stands half a cell over (slot.dx, prayerSpots)
+      const pts = routePoints(path, [l.x / cell, l.y / cell], [m.slot[0] + 0.5 + (m.slot.dx ?? 0), m.slot[1] + 0.8]);
       scene.walkRoute(l, pts, {
         speed: this.walkSpeed * scene.walkSpeed * WALK_FACTOR,
         done: () => {
@@ -110,7 +111,7 @@ export class Prayer {
     }
     act.timers.push(scene.time.delayedCall(ARRIVE_MAX_MS / scene.walkSpeed, () => this.rowsReady()));
     // the camera goes to the rows if they are not in view
-    const xs = slots.map((s) => s[0] + 0.5), ys = slots.map((s) => s[1] + 0.8);
+    const xs = slots.map((s) => s[0] + 0.5 + (s.dx ?? 0)), ys = slots.map((s) => s[1] + 0.8);
     this.centre = [((Math.min(...xs) + Math.max(...xs)) / 2) * cell, ((Math.min(...ys) + Math.max(...ys)) / 2) * cell];
     this.showRows();
     bus.emit("prayer-start", name);

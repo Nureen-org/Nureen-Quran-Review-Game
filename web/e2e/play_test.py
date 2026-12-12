@@ -3306,7 +3306,16 @@ def dec11_run(browser, ok):
 CLOCK_RE = re.compile(r"^(Fajr|Dhuhr|Asr|Maghrib|Isha) \d+:\d\d(:\d\d)?$")
 ROW_STATE = """(() => { const pr = window.__game.prayerScene(), a = pr.active; if (!a) return null;
   return { neat: a.neat, praying: a.praying, arrivedAll: a.arrivedAll, name: a.name, pose: pr.pose,
-    cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length }; })()"""
+    cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length,
+    stood: a.mine.filter(m => m.arrived).map(m => [m.l.x / 64, m.slot[1]]) }; })()"""
+
+
+def rows_front_first(stood):
+    """The rows as stood, front (lowest on the screen) first: [[x, ...], ...] in cell units."""
+    by = {}
+    for x, r in stood:
+        by.setdefault(r, []).append(x)
+    return [sorted(by[r]) for r in sorted(by, reverse=True)]
 
 
 def prayer_out():
@@ -3361,6 +3370,11 @@ def prayer_demo(browser, ok, size, phone, tag):
         by_row.setdefault(r, []).append(c)
     neat = all(sorted(cs) == list(range(min(cs), min(cs) + len(cs))) for cs in by_row.values())
     ok(f"prayer {tag}: the lanterns stand in neat rows, one to a cell ({by_row})", rows["neat"] and neat and len(set(map(tuple, cells))) == len(cells) == rows["all"] and len(by_row) >= 2)
+    # Bayan, 12 December 09:28: the rows fill front first; only the back row may be short, and it stands centred behind the front
+    fr = rows_front_first(rows["stood"])
+    mid = lambda xs: (min(xs) + max(xs)) / 2
+    ok(f"prayer {tag}: the rows fill from the front, every row full but the back one, centred behind the front ({[len(x) for x in fr]}, front middle {mid(fr[0]):.2f}, back middle {mid(fr[-1]):.2f})",
+       all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05)
     # the pose loop: standing, bowing and prostrating on the shared tween
     seen = []
     shot = False
