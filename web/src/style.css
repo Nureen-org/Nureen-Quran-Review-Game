@@ -36,6 +36,8 @@
   --bar-shadow: rgba(0, 0, 0, 0.25);
   /* the ticks in Manage surahs, and the Arabic names there */
   --tick: #3a2550;
+  --hint-ring: rgba(232, 176, 60, 0.95); /* the pulsing ring on the shovel and Start battle (stars line) */
+  --hint-ring-soft: rgba(232, 176, 60, 0.55);
   /* the worlds' tabs when chosen: the mushroom world's teal ground, the shipwreck's brown earth */
   --world-mushroom: #b9e0dc;
   --world-mushroom-edge: #3f8a85;
@@ -231,15 +233,16 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #prayer-name { color: #7a5a35; }
 #prayer-find { background: var(--button-bg); font-size: 0.85rem; }
 /* the town search (card 5) */
-#place-input { width: 100%; box-sizing: border-box; min-height: 44px; margin: 0 0 6px; padding: 6px 12px; font: inherit; font-size: 1rem; color: var(--ink); background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; }
+#place-input { width: 100%; box-sizing: border-box; min-height: 44px; margin: 0 0 8px; padding: 8px 12px; font: inherit; font-size: 1rem; color: var(--ink); background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 12px; }
 #place-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: min(330px, 46vh); overflow-y: auto; text-align: left; }
-#place-list button { width: 100%; min-height: 40px; padding: 4px 10px; text-align: left; background: transparent; border: 0; border-radius: 10px; font: inherit; color: var(--ink); }
+#place-list button { width: 100%; min-height: 40px; padding: 4px 12px; text-align: left; background: transparent; border: 0; border-radius: 10px; font: inherit; color: var(--ink); }
 #place-list button:hover, #place-list button:focus-visible { background: var(--sand); }
-#place-list .none { padding: 6px 10px; color: #7a5a35; }
+#place-list button:focus-visible, #prayer-pray:focus-visible, #prayer-clock:focus-visible { outline: 3px solid var(--tick); outline-offset: 2px; }
+#place-list .none { padding: 8px 12px; color: var(--tag-old); }
 #prayer-clock[role="button"] { cursor: pointer; }
 /* Pray now on the judge link, and Finished praying on every link while the Nureens pray (Bayan, 11 December) */
-#prayer-pray { min-height: 40px; margin-left: 6px; padding: 2px 10px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; font-size: 0.85rem; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
-#prayer-pray.on { background: #3a2550; border-color: #3a2550; color: #fff; }
+#prayer-pray { min-height: 40px; margin-left: 6px; padding: 2px 10px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; font-size: 0.85rem; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 3px 0 var(--bar-shadow); }
+#prayer-pray.on { background: var(--tick); border-color: var(--tick); color: var(--button-bg); }
 /* while the Nureens pray: building, the shovel, Undo and Start battle greyed out (Bayan, 11 December evening) */
 body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
 /* on a middle-sized screen (up to 1100 pixels: with 50 stars to start, the shop row had no room at 1024) the countdown tops the column of buttons at the right of the bar */
@@ -357,6 +360,6 @@ body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 #battle-intro .intro-img { height: 72px; }
 /* the stars line: the shovel and Start battle get a soft pulsing ring until the next tap (Bayan, 11 December) */
 .hint-pulse { animation: hint-pulse 1.4s ease-in-out infinite; }
-@keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(232, 176, 60, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(232, 176, 60, 0.95); } }
-@media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px rgba(232, 176, 60, 0.9); } }
+@keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--hint-ring-soft); } 50% { box-shadow: 0 0 0 7px var(--hint-ring); } }
+@media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px var(--hint-ring); } }
 #toast.long { max-width: min(560px, 90vw); }

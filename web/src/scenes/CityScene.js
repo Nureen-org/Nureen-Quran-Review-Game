@@ -126,6 +126,11 @@ const VEIL_RES = 8; // veil pixels per cell
 const ASH = [92, 86, 92]; // ash grey just past the edge of the land
 const DARK = [16, 10, 24]; // the deep dark further out
 
+// the hop over a pebble: how high at the top (a share of her height), and the squash on landing
+const HOP_LIFT = 0.2;
+const LAND_MS = 180;
+const LAND_SQUASH = 0.14;
+
 export class CityScene extends Phaser.Scene {
   constructor() {
     super("city");
@@ -229,6 +234,20 @@ export class CityScene extends Phaser.Scene {
   /** The scale a lantern is drawn at: full size, or smaller while she is young (Bayan, game doc 10 December: she grows over a week). */
   fullScale(l, now = Date.now()) {
     return (LANTERN_H * lanternSize(l.born, now)) / l.bodyH;
+  }
+
+  /** Landing after a hop: for LAND_MS she is a little lower and wider, from the feet, then her own shape again. */
+  landSquash(l) {
+    if (l.landAt == null) return;
+    const u = (this.time.now - l.landAt) / LAND_MS;
+    const full = this.fullScale(l);
+    if (u >= 1 || u < 0 || l.popping) {
+      l.landAt = null;
+      l.setScale(full);
+      return;
+    }
+    const s = Math.sin(Math.PI * u) * LAND_SQUASH;
+    l.setScale(full * (1 + s * 0.6), full * (1 - s));
   }
 
   /** A young lantern grows a little: her size follows the clock. */
@@ -1127,6 +1146,17 @@ export class CityScene extends Phaser.Scene {
       at.push(at[i - 1] + (Math.hypot(bx - ax, by - ay) * CELL) / pace);
     }
     const total = at.at(-1);
+    // where she crosses a pebble she gives a small hop over it (Bayan, 11 December): the stretches of the
+    // route over pebble cells, in the same units as `at`; she rises and comes down across each one
+    const hops = [];
+    for (let k = 1; k < route.length; k++) {
+      const [ax, ay] = route[k - 1], [bx, by] = route[k];
+      if (!pebbles.has(`${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`)) continue;
+      const last = hops.at(-1);
+      if (last && last[1] === at[k - 1]) last[1] = at[k];
+      else hops.push([at[k - 1], at[k]]);
+    }
+    l.hopLift = 0;
     const prog = { t: 0 };
     let i = 1;
     const duration = Math.max(1, (total / speed) * 1000);
@@ -1165,9 +1195,15 @@ export class CityScene extends Phaser.Scene {
         if (l.face && (bx !== ax || by !== ay)) l.face(Math.abs(bx - ax) > Math.abs(by - ay) ? (bx > ax ? "right" : "left") : by > ay ? "down" : "up");
         l.setPosition((ax + (bx - ax) * k) * CELL, (ay + (by - ay) * k) * CELL);
         l.setDepth(l.depthOver ?? Y_DEPTH + l.y);
+        const hop = hops.find(([a, b]) => prog.t >= a && prog.t <= b);
+        const lift = hop ? Math.sin((Math.PI * (prog.t - hop[0])) / Math.max(1e-6, hop[1] - hop[0])) : 0;
+        if (l.hopLift > 0 && !hop) l.landAt = this.time.now; // down again: a small squash as she lands
+        l.hopLift = lift;
       },
       onComplete: () => {
         if (!l.active) return;
+        if (l.hopLift > 0) l.landAt = this.time.now;
+        l.hopLift = 0;
         const [ex, ey] = route.at(-1);
         l.setPosition(ex * CELL, ey * CELL).setDepth(l.depthOver ?? Y_DEPTH + ey * CELL);
         done();
@@ -1535,7 +1571,11 @@ export class CityScene extends Phaser.Scene {
       this.forceIfDue();
     }
     for (const l of this.lanterns) {
-      if (!l.captured && !l.praying) l.bob(Math.sin(time / 300 + l.phase) * 18); // bob, in body texture pixels
+      if (!l.captured && !l.praying) {
+        // bob, in body texture pixels; over a pebble she hops (the lift is up, so it takes from y)
+        l.bob(Math.sin(time / 300 + l.phase) * 18 - (l.hopLift ?? 0) * HOP_LIFT * l.bodyH);
+        this.landSquash(l);
+      }
     }
     this.prayer.update();
     this.moveMotes(time);

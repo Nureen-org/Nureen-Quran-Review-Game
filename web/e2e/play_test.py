@@ -2939,11 +2939,37 @@ def worlds_cross_path(browser, ok):
     ctx.close()
 
 
+def worlds_hop(browser, ok):
+    # card 6 (Bayan, 11 December): over a pebble she walks across she gives a small hop, rises and comes down, a slight squash on landing
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("""(() => { const g = window.__game, s = g.city(), w = g.state.world, l = s.lanterns[0];
+      const c = Math.floor(l.x / 64), r = Math.floor(l.y / 64);
+      w.items.push({ id: w.nextId++, kind: 'rock4', col: c + 2, row: r });
+      window.__hop = { lift: 0, landed: false, squash: 1, x0: l.x, lifts: [] };
+      s.events.on('postupdate', () => { const h = window.__hop; h.lift = Math.max(h.lift, l.hopLift || 0);
+        if (l.landAt != null) h.landed = true; h.squash = Math.min(h.squash, l.scaleY / s.fullScale(l)); if (l.hopLift > 0) h.lifts.push(l.list[0].y - l.list[0].baseY); });
+      s.stopWalk(l);
+      s.walkRoute(l, [[l.x / 64, l.y / 64], [c + 4.5, r + 0.5]], { speed: 80, done: () => (window.__hop.done = true) }); })()""")
+    page.wait_for_function("window.__hop.done", timeout=30000)
+    page.wait_for_timeout(400)
+    h = page.evaluate("window.__hop")
+    full = page.evaluate("(() => { const s = window.__game.city(), l = s.lanterns[0]; return [l.scaleX, l.scaleY, s.fullScale(l)]; })()")
+    ok(f"worlds hop: crossing a pebble she rises (lift {h['lift']:.2f}, body up to {min(h['lifts'] or [0]):.0f} texture pixels) and lands with a squash (lowest {h['squash']:.2f} of her height)",
+       h["lift"] > 0.9 and h["landed"] and 0.8 < h["squash"] < 0.97 and min(h["lifts"] or [0]) < -60)
+    ok(f"worlds hop: after landing she is her own shape again ({full})", abs(full[0] - full[2]) < 1e-6 and abs(full[1] - full[2]) < 1e-6)
+    ok(f"worlds hop: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "cross":
         return worlds_cross_path(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "hop":
+        return worlds_hop(browser, ok)
+    worlds_hop(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
     worlds_cross_path(browser, ok)
