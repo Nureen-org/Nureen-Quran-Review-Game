@@ -5357,6 +5357,10 @@ def main() -> int:
         page.wait_for_timeout(300)
         moved = any(i["kind"] == "path" and [i["col"], i["row"]] == free for i in page.evaluate("window.__game.state.world.items"))
         ok(f"put down somewhere else, the piece moves and the stripes go ({free})", moved and page.evaluate("window.__game.city().movedRect") is None)
+        # Undo takes the move back, so the Undo checks below find the steps they expect
+        page.click("[data-testid=undo]")
+        page.wait_for_timeout(300)
+        ok("Undo puts the moved piece back where it was", any(i["kind"] == "path" and [i["col"], i["row"]] == end for i in page.evaluate("window.__game.state.world.items")))
 
         # dig up a rock with the shovel
         rock = page.evaluate("window.__game.state.world.items.find(i => i.kind.startsWith('rock'))")
