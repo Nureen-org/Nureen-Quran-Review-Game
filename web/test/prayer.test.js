@@ -146,6 +146,30 @@ test("a part row at the back stands centred behind the front row", () => {
   }
 });
 
+// Bayan, 12 December 13:18: every Nureen in the rows, the front row full, the shortest row at the back, every row centred
+function checkRows(spots, n, label) {
+  assert.equal(spots.length, n, `${label}: a place for every lantern`);
+  assert.equal(new Set(spots.map((s) => `${s[0] + (s.dx ?? 0)},${s[1]}`)).size, n, `${label}: no two on one spot`);
+  const rows = rowsFrontFirst(spots).map(([, xs]) => xs);
+  const len = rows[0].length;
+  assert.ok(rows.slice(0, -1).every((xs) => xs.length === len), `${label}: every row full but the back one`);
+  assert.ok(rows.at(-1).length <= len, `${label}: the shortest row at the back`);
+  for (const xs of rows) assert.equal(mid(xs), mid(rows[0]), `${label}: every row centred on the front`);
+}
+
+test("every lantern has a place, for 1 to 30 lanterns: full rows in front, the shortest centred at the back", () => {
+  for (let n = 1; n <= 30; n++) checkRows(prayerSpots([10, 10], n, () => true), n, `n = ${n}`);
+});
+
+test("on a strip of ground four cells wide the rows are four long, still full in front and centred", () => {
+  const strip = (c) => c >= 8 && c <= 11;
+  for (const n of [5, 9, 11, 14]) {
+    const spots = prayerSpots([10, 10], n, strip);
+    checkRows(spots, n, `strip, n = ${n}`);
+    assert.equal(rowsFrontFirst(spots)[0][1].length, 4);
+  }
+});
+
 test("rows keep to free cells and go round what is in the way", () => {
   // a wall of blocked cells down column 10: the rows go to one side
   const free = (c) => c !== 10;

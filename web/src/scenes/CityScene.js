@@ -1275,6 +1275,8 @@ export class CityScene extends Phaser.Scene {
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
   wander(l, pause = true) {
+    // while they pray every lantern goes to the rows: one out of a house or just born is sent there (prayer.js claim)
+    if (this.praying && this.prayer?.claim(l)) return;
     if (!l.active || l.captured || l.inside || l.praying) return;
     this.stopWalk(l);
     l.toDark = false;

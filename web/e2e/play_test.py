@@ -3778,12 +3778,78 @@ def https_redirect(browser, ok):
        and html.index("location.replace") < html.index('type="module"'))
 
 
+ALL_PRAYING = """(() => { const c = window.__game.city(), a = window.__game.prayerScene().active;
+  const free = c.lanterns.filter(l => l.active && !l.captured);
+  return { n: free.length, mine: a ? a.mine.length : 0, praying: free.filter(l => l.praying).length,
+    arrived: a ? a.mine.filter(m => m.arrived).length : 0, seen: free.filter(l => l.visible && l.alpha > 0.99 && !l.inside).length,
+    walking: free.filter(l => !l.praying).length }; })()"""
+
+
+def prayer_all(browser, ok):
+    # Bayan, 12 December 13:18: "Not all Nureens are praying, there are still 3 walking around": one inside a house
+    # when the call came walked about the whole prayer. Now every lantern the darkness does not hold joins the rows,
+    # the front rows full and the shortest row centred at the back, with 11 and with 14 lanterns, and one born during it
+    for n in (11, 14):
+        ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+        page.evaluate("""(() => { const w = window.__game.state.world; w.tutorialDone = true; w.items = w.items.filter(i => i.kind.startsWith('water'));
+          w.land = { rects: [[12, 8, 28, 20], [6, 5, 34, 23]] };
+          for (const [k, c, r] of [['tent', 14, 9], ['house2', 22, 8], ['house1', 8, 14], ['castle_round', 28, 14], ['tent', 18, 18]]) w.items.push({ id: w.nextId++, kind: k, col: c, row: r });
+          localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()""")
+        page.goto(URL, wait_until="commit")
+        page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+        page.evaluate("""(n) => { const c = window.__game.city(); c.calm = true; c.walkSpeed = 6;
+          const r = window.__game.land.openRect(window.__game.state.world.land);
+          while (c.lanterns.length < n) { const l = c.addLantern(c.lanterns.length, r.c0 + 4 + c.lanterns.length % 9, r.r0 + 6); c.lanterns.push(l); c.wander(l); } }""", n)
+        inside = 0
+        for _ in range(80):
+            inside = page.evaluate("window.__game.city().lanterns.filter(l => l.inside).length")
+            if inside >= 1:
+                break
+            page.wait_for_timeout(250)
+        page.evaluate("window.__game.prayer.trigger('asr')")
+        page.wait_for_function("window.__game.prayerScene().on", timeout=15000)
+        page.wait_for_function("window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=60000)
+        st = page.evaluate(ALL_PRAYING)
+        ok(f"prayer all {n}: {inside} inside a house when the call came; every lantern joins and stands in the rows ({st})",
+           inside >= 1 and st["n"] == n and st["mine"] == n and st["praying"] == n and st["arrived"] == n and st["seen"] == n)
+        rows = page.evaluate(ROW_STATE)
+        fr = rows_front_first(rows["stood"])
+        mid = lambda xs: (min(xs) + max(xs)) / 2
+        ok(f"prayer all {n}: full rows at the front, the shortest row at the back, every row centred ({[len(x) for x in fr]}, middles {[round(mid(x), 2) for x in fr]})",
+           rows["neat"] and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+        # the longest stay indoors has passed: still nobody walking about
+        page.wait_for_timeout(int(9000 / 6) + 1500)
+        st = page.evaluate(ALL_PRAYING)
+        ok(f"prayer all {n}: after the longest stay indoors nobody walks about ({st})", st["walking"] == 0 and st["praying"] == n)
+        page.evaluate("window.__game.city().walkSpeed = 1")
+        page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=60000)
+        if page.is_visible("[data-testid=prayer-later]"):
+            page.click("[data-testid=prayer-later]")
+        page.wait_for_timeout(1500)
+        page.screenshot(path=prayer_out() / f"prayer_all_{n}.png")
+        if n == 14:
+            # one born while they pray joins too, and the rows are laid out again for her
+            page.evaluate("""(() => { const c = window.__game.city(), r = window.__game.land.openRect(window.__game.state.world.land); c.walkSpeed = 6;
+              const l = c.addLantern(c.lanterns.length, r.c0 + 3, r.r0 + 3); c.lanterns.push(l); c.celebrate(l, 0); })()""")
+            page.wait_for_function("window.__game.prayerScene().active.mine.length === 15 && window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=30000)
+            st = page.evaluate(ALL_PRAYING)
+            fr = rows_front_first(page.evaluate(ROW_STATE)["stood"])
+            ok(f"prayer all {n}: a lantern born during the prayer joins and the rows are laid out again ({st}, {[len(x) for x in fr]})",
+               st["praying"] == 15 and st["arrived"] == 15 and [len(x) for x in fr] == [6, 6, 3] and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+        page.click("[data-testid=prayer-pray]")
+        page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+        ok(f"prayer all {n}: after Finished praying they are all free again and none is lost",
+           page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.visible)"))
+        ok(f"prayer all {n}: no page errors {errors}", not errors)
+        ctx.close()
+
+
 PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
           "7": lambda b, ok: prayer_now(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "8": lambda b, ok: prayer_now(b, ok, {"width": 390, "height": 844}, True, "phone"),
-          "9": prayer_quiet, "10": battle_quiet, "11": prayer_search, "12": https_redirect}
+          "9": prayer_quiet, "10": battle_quiet, "11": prayer_search, "12": https_redirect, "13": prayer_all}
 
 
 def prayer_run(browser, ok):
