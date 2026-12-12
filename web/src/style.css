@@ -364,3 +364,8 @@ body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--hint-ring-soft); } 50% { box-shadow: 0 0 0 7px var(--hint-ring); } }
 @media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px var(--hint-ring); } }
 #toast.long { max-width: min(560px, 90vw); }
+/* While they pray on a narrow phone the countdown and Finished praying fill the row, and the
+   longer Start a Quran challenge (greyed out then anyway) waits off it until they finish. */
+@media (max-width: 420px) {
+  body.praying .bar-buttons #btn-battle { display: none; }
+}
