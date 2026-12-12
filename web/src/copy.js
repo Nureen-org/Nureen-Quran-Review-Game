@@ -167,6 +167,8 @@ export const PRAYER = {
   // when it is time to pray. Just put the notification it is time to pray, pray along with Nureen. When they finish
   // they can turn it off." So the notice has no choices; 19:30: Finished praying only in the bar.
   now: "Pray now",
+  // 12 December 20:38: the button names the prayer, so the child knows which one it is
+  nowNamed: (name) => (name ? `Pray ${name} now` : "Pray now"),
   finished: "Finished praying",
   panel: {
     title: (name) => `Time for ${name}`,

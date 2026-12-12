@@ -11,6 +11,8 @@ const MUSIC_VOL = { nasheed: 0.45, mushroom: 0.45, shipwreck: 0.45 };
 // if its file is in public/assets/sounds; vite.config.js lists the ones there
 // when the game is built or served, so a missing one is never fetched.
 export const CALM_SOUNDS = ["fog_wind", "stone", "flowers", "walk_home"];
+// the town's own sounds: the shovel digging, the coin when stars are spent, the cash when they are earned
+const TOWN_SOUNDS = ["shovel", "coin", "cash"];
 const CALM_PRESENT = new Set(typeof __CALM_SOUNDS__ !== "undefined" ? __CALM_SOUNDS__ : []);
 // Each world's song in the town (Bayan, 10 December 22:53: each world has its
 // own anasheed): the desert keeps its nasheed. The song of the world that fills
@@ -30,6 +32,10 @@ function make(name, loop) {
 export class Sound {
   constructor() {
     this.enabled = true;
+    // the digging, spending and earning sounds stay quiet so nothing plays over
+    // the music (Bayan, 12 December 20:36, after Salim: no two sounds at once;
+    // "Nada loves the music so that is important to keep"); true brings them back
+    this.townSounds = false;
     this.unlocked = false;
     this.music = { nasheed: make("nasheed", true) };
     this.target = { nasheed: 0 };
@@ -284,6 +290,7 @@ export class Sound {
 
   effect(name, volume = 0.8) {
     if (!this.enabled || !this.unlocked || this.suspended) return;
+    if (!this.townSounds && TOWN_SOUNDS.includes(name)) return null;
     // a calm sound whose file is not there yet plays nothing, and is not fetched
     if (CALM_SOUNDS.includes(name) && !CALM_PRESENT.has(name)) return null;
     const kept = this.ready[name];

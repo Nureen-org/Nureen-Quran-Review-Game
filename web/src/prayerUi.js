@@ -62,14 +62,19 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
   function renderButton() {
     const on = praying();
     prayBtn.hidden = !(on || judge || (state.world.tutorialDone && $("tutorial").hidden));
-    prayBtn.textContent = on ? PRAYER.finished : PRAYER.now;
+    // the button names the prayer it starts, "Pray Isha now", so the child
+    // knows which prayer it is (Bayan, 12 December 20:38)
+    prayBtn.textContent = on ? PRAYER.finished : PRAYER.nowNamed(PRAYER_NAMES[thisPrayer()?.name] ?? "");
     prayBtn.classList.toggle("on", on);
+  }
+  // the prayer of this time of day: the last one whose time has come
+  function thisPrayer() {
+    return lastPrayer(loc ?? placeFromZone(new Date().getTimezoneOffset()), new Date());
   }
   prayBtn.onclick = () => {
     sound.unlock();
     if (praying()) return finish();
-    // the prayer of this time of day: the last one whose time has come
-    const p = lastPrayer(loc ?? placeFromZone(new Date().getTimezoneOffset()), new Date());
+    const p = thisPrayer();
     // prayed now, so one waiting for the town to be quiet does not start again after
     if (quiet() && begin(p?.name ?? "dhuhr", p?.at ?? new Date(), true)) pending = null;
     renderButton();
