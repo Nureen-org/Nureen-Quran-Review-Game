@@ -5,7 +5,7 @@
 // Karim's idea, Bayan 11 December: "can we get an automatic location and do the
 // prayer times? ... at the prayer there is an athan and the lanterns go into
 // rows to pray. We can have a count-down timer to the next prayer on the
-// dashboard", "then the nureens would pray for about 5 minutes".
+// dashboard". They pray until the child presses Finished praying (Bayan, 11 December evening).
 
 import { Coordinates, CalculationMethod, Madhab, HighLatitudeRule, PrayerTimes } from "adhan";
 
@@ -17,10 +17,14 @@ export const PRAYER_ARABIC = { fajr: "الفجر", dhuhr: "الظهر", asr: "ا
 /** Makkah, for the demo link ?prayer=now when there is no location. */
 export const MAKKAH = { lat: 21.42, lon: 39.83 };
 
-/** The Nureens pray for about five minutes. */
-export const PRAY_MS = 5 * 60 * 1000;
 /** A prayer is only started if its time passed this long ago at most (a tab asleep for an hour does not pray at once on waking). */
 export const GRACE_MS = 2 * 60 * 1000;
+/**
+ * The Nureens pray until the child presses Finished praying (Bayan, 11
+ * December evening). A prayer time that passed while the game was closed starts
+ * the prayer when it opens only if it passed at most this long ago.
+ */
+export const RECENT_MS = 30 * 60 * 1000;
 
 export const LOCATION_KEY = "lantern-game-location";
 
@@ -62,6 +66,40 @@ export function prayerDue(loc, last, now, grace = GRACE_MS) {
     }
   }
   return null;
+}
+
+/** The prayer whose time came last, at or before `now`: { name, at }; null in the far north. */
+export function lastPrayer(loc, now) {
+  const nowMs = now.getTime();
+  let best = null;
+  for (let day = -1; day <= 0; day++) {
+    const times = prayerTimes(loc, new Date(nowMs + day * 86400000));
+    for (const name of PRAYERS) {
+      const at = times[name];
+      if (at && at.getTime() <= nowMs && (!best || at.getTime() > best.at.getTime())) best = { name, at };
+    }
+  }
+  return best;
+}
+
+/**
+ * On opening the game: the prayer whose time passed at most `within` ago, so
+ * the Nureens pray for it now; null when it is longer ago (or none is known).
+ * `done` is the time (ms) of a prayer already prayed or put off, never started twice.
+ */
+export function recentPrayer(loc, now, within = RECENT_MS, done = null) {
+  const p = lastPrayer(loc, now);
+  if (!p || now.getTime() - p.at.getTime() > within || p.at.getTime() === done) return null;
+  return p;
+}
+
+/**
+ * A rough place from the clock's time zone, only to name the prayer for Pray
+ * now on the judge link when no place is known: a time zone's middle is about
+ * 15 degrees of longitude for each hour from Greenwich.
+ */
+export function placeFromZone(offsetMin) {
+  return { lat: 30, lon: Math.max(-180, Math.min(180, -offsetMin / 4)) + 0 };
 }
 
 /** "1:23:05" for the time left (hours, then two-digit minutes and seconds); under an hour "23:05". */

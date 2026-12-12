@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Coordinates, CalculationMethod, Madhab, PrayerTimes } from "adhan";
-import { PRAYERS, MAKKAH, GRACE_MS, PRAYER_STEPS, TURN_MS, PRAY_MS, prayerTimes, nextPrayer, prayerDue, countdown, cleanLocation, loadLocation, saveLocation, prayerSpots } from "../src/logic/prayer.js";
+import { PRAYERS, MAKKAH, GRACE_MS, RECENT_MS, PRAYER_STEPS, TURN_MS, prayerTimes, lastPrayer, recentPrayer, placeFromZone, nextPrayer, prayerDue, countdown, cleanLocation, loadLocation, saveLocation, prayerSpots } from "../src/logic/prayer.js";
 
 const LONDON = { lat: 51.51, lon: -0.13 };
 const DAY = new Date(2026, 11, 11, 12, 0, 0); // 11 December 2026, noon by the clock of the machine
@@ -136,10 +136,32 @@ test("rows keep to free cells and go round what is in the way", () => {
   assert.equal(prayerSpots([0, 0], 3, () => false).length, 0);
 });
 
-test("one turn of the prayer stands, bows, prostrates twice with a sit between, and ends sitting; the five minutes fit many turns", () => {
+test("one turn of the prayer stands, bows, prostrates twice with a sit between, and ends sitting", () => {
   assert.deepEqual(PRAYER_STEPS.map((s) => s.name), ["stand", "ruku", "stand", "sujud", "sit", "sujud", "sit"]);
   assert.ok(PRAYER_STEPS.every((s) => s.squash > 0.5 && s.squash <= 1 && s.angle >= 0 && s.angle < 90));
   assert.ok(TURN_MS > 20000 && TURN_MS < 40000, `${TURN_MS}`);
-  assert.equal(PRAY_MS, 300000);
-  assert.ok(Math.floor(PRAY_MS / TURN_MS) >= 8);
+});
+
+test("opening the game: the last prayer counts if its time passed at most 30 minutes ago, never twice", () => {
+  const t = prayerTimes(LONDON, DAY);
+  const at = t.asr.getTime();
+  assert.equal(RECENT_MS, 30 * 60000);
+  assert.equal(lastPrayer(LONDON, new Date(at + 1000)).name, "asr");
+  assert.equal(lastPrayer(LONDON, new Date(at - 1000)).name, "dhuhr");
+  // opened 2 minutes after Asr: they pray now
+  assert.equal(recentPrayer(LONDON, new Date(at + 2 * 60000)).name, "asr");
+  // just inside and just past half an hour
+  assert.equal(recentPrayer(LONDON, new Date(at + RECENT_MS - 1000)).name, "asr");
+  assert.equal(recentPrayer(LONDON, new Date(at + RECENT_MS + 1000)), null);
+  // a prayer already prayed (or put off) does not start again on a reload
+  assert.equal(recentPrayer(LONDON, new Date(at + 60000), RECENT_MS, at), null);
+  // after midnight the last prayer is yesterday's Isha
+  const night = new Date(Date.UTC(2026, 11, 12, 0, 30));
+  assert.equal(lastPrayer(LONDON, night).name, "isha");
+});
+
+test("a rough place from the time zone names the prayer when no place is known", () => {
+  assert.deepEqual(placeFromZone(0), { lat: 30, lon: 0 });
+  assert.deepEqual(placeFromZone(-60), { lat: 30, lon: 15 }); // Amsterdam in winter: UTC+1
+  assert.deepEqual(placeFromZone(-180), { lat: 30, lon: 45 });
 });

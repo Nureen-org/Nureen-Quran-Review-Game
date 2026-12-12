@@ -11,14 +11,16 @@
 // browser tests of other parts.
 
 import { PRAYER } from "./copy.js";
-import { GRACE_MS, MAKKAH, PRAYER_ARABIC, PRAYER_NAMES, countdown, loadLocation, nextPrayer, prayerDue, saveLocation } from "./logic/prayer.js";
+import { GRACE_MS, MAKKAH, PRAYER_ARABIC, PRAYER_NAMES, countdown, lastPrayer, loadLocation, nextPrayer, placeFromZone, prayerDue, recentPrayer, saveLocation } from "./logic/prayer.js";
 
 const ASKED_KEY = "lantern-game-location-asked";
+// the time (ms) of the last prayer the Nureens prayed or put off, so a reload does not start it again
+const DONE_KEY = "lantern-game-prayer-done";
 const DEMO_ADHAN_MS = 20000;
 const DEMO_DELAY_MS = 5000;
 const PENDING_MS = 15 * 60 * 1000; // a prayer that had to wait for a battle still begins within this long
 
-export function initPrayer({ bus, state, sound, city, toast }) {
+export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
   const $ = (id) => document.getElementById(id);
   const demo = new URLSearchParams(window.location.search).get("prayer") === "now";
   if (window.__noPrayer && !demo) return null;
@@ -46,9 +48,38 @@ export function initPrayer({ bus, state, sound, city, toast }) {
   MIDDLE.addEventListener?.("change", placeSlot);
   placeSlot();
 
+  // Pray now on the judge link (Bayan, 11 December): it starts the prayer at
+  // once; while they pray the same button reads Finished praying, on every link.
+  const prayBtn = $("prayer-pray");
+  function praying() {
+    return Boolean(city()?.prayer?.on);
+  }
+  function renderButton() {
+    const on = praying();
+    prayBtn.hidden = !(on || judge);
+    prayBtn.textContent = on ? PRAYER.finished : PRAYER.now;
+    prayBtn.classList.toggle("on", on);
+  }
+  prayBtn.onclick = () => {
+    sound.unlock();
+    if (praying()) return finish();
+    if (!judge) return;
+    // the prayer of this time of day: the last one whose time has come
+    const p = lastPrayer(loc ?? placeFromZone(new Date().getTimezoneOffset()), new Date());
+    if (quiet()) begin(p?.name ?? "dhuhr", new Date(), true);
+    renderButton();
+  };
+  /** Finished praying: the panel goes, the call to prayer stops, and the Nureens stand up and walk off. */
+  function finish() {
+    const scene = city();
+    if (scene?.prayer?.on) scene.prayer.end();
+    renderButton();
+  }
+
   function render() {
     const next = loc ? nextPrayer(loc, new Date()) : null;
-    slot.hidden = !(next || (!loc && canLocate));
+    renderButton();
+    slot.hidden = !(next || (!loc && canLocate) || !prayBtn.hidden);
     $("prayer-clock").hidden = !next;
     $("prayer-find").hidden = Boolean(loc) || !canLocate;
     $("prayer-find").textContent = PRAYER.find;
@@ -120,16 +151,22 @@ export function initPrayer({ bus, state, sound, city, toast }) {
   }
   $("prayer-along").onclick = () => (panel.hidden = true);
   $("prayer-later").onclick = () => (panel.hidden = true);
-  bus.on("prayer-start", showPanel);
+  bus.on("prayer-start", (name) => {
+    showPanel(name);
+    render();
+  });
   bus.on("prayer-end", () => {
     panel.hidden = true;
     sound.stopAdhan();
+    render();
   });
 
-  function begin(name) {
+  function begin(name, at = new Date(), short = false) {
     const scene = city();
     if (!scene?.prayer || !scene.prayer.start(name, { adhanMs: 1 })) return false;
-    const played = sound.adhan({ maxMs: demo ? DEMO_ADHAN_MS : 0, onEnd: () => scene.prayer.adhanEnded() });
+    store.setItem(DONE_KEY, String(at.getTime()));
+    // Pray now on the judge link plays the short call, as ?prayer=now does, so the rows begin soon
+    const played = sound.adhan({ maxMs: demo || short ? DEMO_ADHAN_MS : 0, onEnd: () => scene.prayer.adhanEnded() });
     if (!played) scene.prayer.adhanEnded();
     return true;
   }
@@ -147,9 +184,14 @@ export function initPrayer({ bus, state, sound, city, toast }) {
     }
     last = now;
     if (pending && now.getTime() - pending.at.getTime() > PENDING_MS) pending = null;
-    if (pending && quiet() && begin(pending.name)) pending = null;
+    if (pending && quiet() && begin(pending.name, pending.at)) pending = null;
     render();
     maybeAsk();
+  }
+  // a prayer time that passed at most half an hour before the game opened: they pray for it now
+  if (loc && !demo) {
+    const recent = recentPrayer(loc, new Date(), undefined, Number(store.getItem(DONE_KEY)) || null);
+    if (recent) pending = recent;
   }
   setInterval(tick, 1000);
   render();
@@ -168,6 +210,8 @@ export function initPrayer({ bus, state, sound, city, toast }) {
     clock: () => ($("prayer-clock").hidden ? "" : `${$("prayer-name").textContent} ${$("prayer-left").textContent}`),
     /** Make a prayer begin as soon as the town is quiet. */
     trigger: (name = "asr") => (pending = { name, at: new Date() }),
+    finish,
+    button: () => (prayBtn.hidden ? "" : prayBtn.textContent),
     GRACE_MS,
   };
 }

@@ -150,9 +150,12 @@ export const PRAYER = {
   },
   find: "Prayer times",
   noPlace: "Could not find your place.",
+  // Bayan, 11 December evening: the child is asked to pray like Nureen; the Nureens pray until Finished praying
+  now: "Pray now",
+  finished: "Finished praying",
   panel: {
     title: (name) => `Time for ${name}`,
-    text: "The Nureens are praying. Pray along?",
+    text: "Pray like Nureen!",
     along: "Pray along",
     later: "Later",
   },

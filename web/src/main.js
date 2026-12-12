@@ -1386,7 +1386,7 @@ showStars();
 if (!state.world.tutorialDone) openTutorial(true);
 
 // Prayer times: the countdown in the bar, the call to prayer and the Nureens' rows (prayerUi.js)
-const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast });
+const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast, judge: DEMO });
 
 // For the browser test: read the state and speed up a capture.
 window.__game = {

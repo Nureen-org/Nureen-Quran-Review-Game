@@ -1,6 +1,6 @@
 // The Nureens at prayer time (Bayan, 11 December): the call to prayer plays,
 // the lanterns walk into neat rows on open ground near the middle of the town,
-// all facing the same way, and pray for about five minutes: standing, bowing
+// all facing the same way, and pray until the child presses Finished praying: standing, bowing
 // (ruku), prostrating (sujud) and sitting, slow and calm, made from the
 // lantern's own picture by tweening its lean, its height and how far it sinks.
 // Then they walk off again. One shared tween drives every lantern's pose, so the
@@ -8,7 +8,7 @@
 
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { openRect } from "../logic/land.js";
-import { PRAY_MS, PRAYER_STEPS, prayerSpots } from "../logic/prayer.js";
+import { PRAYER_STEPS, prayerSpots } from "../logic/prayer.js";
 import { blockedCells, findPath, nearestWalkable, reachable, routePoints, unsafeCells } from "../logic/wander.js";
 import { itemAt } from "../logic/grid.js";
 import { pathCells } from "../logic/paths.js";
@@ -28,7 +28,6 @@ export class Prayer {
     this.walkSpeed = walkSpeed;
     this.lanternH = lanternH;
     this.active = null; // { name, lanterns, started, timers }
-    this.prayMs = PRAY_MS; // the browser test shortens this
     this.pose = { angle: 0, squash: 1, drop: 0 };
     this.chain = null;
   }
@@ -165,7 +164,7 @@ export class Prayer {
       })),
     });
     act.began = this.scene.time.now;
-    act.timers.push(this.scene.time.delayedCall(this.prayMs, () => this.end()));
+    // they go on until the child presses Finished praying (Bayan, 11 December evening)
     bus.emit("prayer-praying", act.name);
   }
 
