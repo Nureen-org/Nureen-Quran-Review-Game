@@ -5138,6 +5138,11 @@ def main() -> int:
         page.wait_for_timeout(500)
         page.screenshot(path=SHOTS / "05_win.png")
         ok("a new surah recited whole in one go wins: darkness gone", darkness_bar(page) == 0)
+        # the walk home now goes on along the path to the house door (card G-7)
+        try:
+            page.wait_for_function("window.__game.game.scene.getScene('battle').walked === true", timeout=6000)
+        except Exception:
+            pass
         home = page.evaluate(BRIDGE)
         ok(f"home: the bridge is finished, the last mist has cleared and she has walked across to the shore ({home})",
            home["stones"][-1][1] == 1 and home["walked"] and home["mist"] == 0 and home["lanternX"] < home["shoreX"] and not home["scared"])

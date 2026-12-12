@@ -434,7 +434,7 @@ export class BattleScene extends Phaser.Scene {
           },
           // and home along the path, to the door of the house
           {
-            targets: home, t: 1, duration: 700 + 260 * way.length, ease: "Sine.easeInOut",
+            targets: home, t: 1, duration: 250 + 160 * way.length, ease: "Sine.easeInOut",
             onUpdate: () => {
               const [x, y] = this.alongWay(way, home.t);
               this.lantern.setPosition(x, y + 4 - Math.abs(Math.sin(home.t * Math.PI * way.length)) * 4);
