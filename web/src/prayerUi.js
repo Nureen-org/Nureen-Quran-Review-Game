@@ -35,7 +35,7 @@ export function initPrayer({ bus, state, sound, city, toast }) {
   // with the stars and the sound button in the shop's top row on a wide screen; in the column of buttons
   // at the right on a middle one, where that row is full; beside Start battle on an upright phone
   const PHONE = window.matchMedia("(max-width: 700px)");
-  const MIDDLE = window.matchMedia("(min-width: 701px) and (max-width: 960px)");
+  const MIDDLE = window.matchMedia("(min-width: 701px) and (max-width: 1100px)");
   function placeSlot() {
     const home = $("hud-town");
     if (PHONE.matches) $("btn-battle").before(slot);

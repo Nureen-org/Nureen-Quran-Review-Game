@@ -12,9 +12,9 @@ function memory() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
 }
 
-test("a new world is the hand-placed oasis: every item on open land, none overlapping, no stars", () => {
+test("a new world is the hand-placed oasis: every item on open land, none overlapping, 50 stars to start", () => {
   const w = newWorld();
-  assert.equal(w.stars, 0);
+  assert.equal(w.stars, 50);
   assert.equal(w.items.length, START_TOWN.length);
   const standing = new Map();
   for (const it of w.items) {

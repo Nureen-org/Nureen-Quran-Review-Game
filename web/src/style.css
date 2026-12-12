@@ -73,7 +73,9 @@ button { font: inherit; cursor: pointer; }
 
 /* One bar along the bottom holds every control: minimap, build tabs (with the stars and sound at their right) and items, shovel, Undo, Start battle and How to play. */
 #bar { position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 16px; padding: 8px 10px; display: flex; gap: 10px; align-items: stretch; box-shadow: 0 4px 0 rgba(0,0,0,0.25); }
-#inventory { flex: 1 1 auto; min-width: 0; display: grid; grid-template-rows: auto auto; gap: 6px; }
+#inventory { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 6px; }
+/* a narrow shop row: the tabs get closer together before they would scroll */
+@media (min-width: 701px) and (max-width: 1100px) { #inventory .tabs { gap: 2px; } #inventory .tabs button { padding: 4px 4px; font-size: 0.92rem; } #hud-town { gap: 4px; } #inventory .tab-row { gap: 4px; } }
 #inventory .tab-row { display: flex; align-items: center; gap: 8px; }
 #inventory .tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* the stars and the sound symbol at the top right of the shop (Bayan's drawing, game doc 10 December) */
@@ -216,7 +218,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #manage-note { min-height: 1.4em; margin: 4px 0; text-align: center; font-weight: 700; color: var(--bad); }
 #btn-manage-done { align-self: center; min-height: 44px; }
 
-#win, #tutorial, #manage { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
+#win, #tutorial, #manage, #battle-intro { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(15, 10, 22, 0.55); }
 .card { width: min(480px, 92vw); background: var(--panel); border: 3px solid var(--sand-deep); border-radius: 20px; padding: 22px 26px; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
 .card h2 { margin: 6px 0 8px; }
 .card p { line-height: 1.5; }
@@ -228,8 +230,8 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #prayer-clock span { font-variant-numeric: tabular-nums; }
 #prayer-name { color: #7a5a35; }
 #prayer-find { background: var(--button-bg); font-size: 0.85rem; }
-/* on a middle-sized screen the countdown tops the column of buttons at the right of the bar */
-@media (min-width: 701px) and (max-width: 960px) {
+/* on a middle-sized screen (up to 1100 pixels: with 50 stars to start, the shop row had no room at 1024) the countdown tops the column of buttons at the right of the bar */
+@media (min-width: 701px) and (max-width: 1100px) {
   .bar-buttons #prayer-slot { display: flex; }
   .bar-buttons #prayer-clock, .bar-buttons #prayer-find { flex: 1 1 auto; min-height: 40px; padding: 2px 6px; font-size: 0.85rem; }
 }
@@ -330,3 +332,12 @@ body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .read-aloud:empty::after, #tut-title::after { display: none; }
 /* a tip can be tapped to hear it */
 #toast.show { pointer-events: auto; }
+
+/* the first battle's panel (Bayan, 11 December) */
+#battle-intro { z-index: 12; }
+#battle-intro .intro-img { height: 72px; }
+/* the stars line: the shovel and Start battle get a soft pulsing ring until the next tap (Bayan, 11 December) */
+.hint-pulse { animation: hint-pulse 1.4s ease-in-out infinite; }
+@keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(232, 176, 60, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(232, 176, 60, 0.95); } }
+@media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px rgba(232, 176, 60, 0.9); } }
+#toast.long { max-width: min(560px, 90vw); }

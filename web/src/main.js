@@ -4,7 +4,7 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist, layout, RES } from "./state.js";
+import { bus, state, persist, layout, RES, DEMO } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
@@ -27,7 +27,7 @@ import { initPrayer } from "./prayerUi.js";
 import { Sound } from "./audio.js";
 import { Recorder, follow, checkSurah } from "./checker.js";
 import { HANDOVER, Relay } from "./logic/handover.js";
-import { TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
+import { WELCOME, STARS_HINT, FIRST_BATTLE, TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
@@ -72,12 +72,13 @@ window.addEventListener("resize", fitBattlePanel);
 
 // ---------- toast ----------
 let toastTimer = null;
-function toast(text) {
+function toast(text, ms = 2600) {
   const el = $("toast");
   el.textContent = MSG[text] ?? text;
   el.classList.add("show");
+  el.classList.toggle("long", ms > 2600);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
 bus.on("toast", toast);
 
@@ -107,7 +108,7 @@ const tutorialWords = () => {
   const title = $("tut-title").textContent.trim();
   return `${title}${/[.!?]$/.test(title) ? "" : "."} ${$("tut-text").textContent}`;
 };
-for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["toast"]]) {
+for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["battle-intro-text"], ["toast"]]) {
   const el = $(id);
   el.classList.add("read-aloud");
   el.addEventListener("click", () => {
@@ -232,6 +233,24 @@ function playStep(type, undone = false) {
   sound.effect(name, STEP_VOLUME[name]);
 }
 
+// The first time she presses something she cannot afford, or her stars fall
+// below STARS_LOW, a line says how to earn more and the shovel and Start battle
+// pulse softly until her next tap (Bayan, 11 December). Once a game, kept in the
+// save; never on the judge link. Returns whether it showed.
+const STARS_LOW = 20;
+let lastStars = state.world.stars;
+function starsHint() {
+  if (DEMO || window.__noHints || state.world.starsHintSeen || state.mode !== "city") return false;
+  state.world.starsHintSeen = true;
+  persist();
+  toast(STARS_HINT, 9000);
+  const glow = [$("btn-shovel"), $("btn-battle")];
+  for (const b of glow) b.classList.add("hint-pulse");
+  // from the next tap on: this tap is still going on now
+  setTimeout(() => document.addEventListener("pointerdown", () => glow.forEach((b) => b.classList.remove("hint-pulse")), { once: true, capture: true }), 0);
+  return true;
+}
+
 function setTool(tool, { quiet = false } = {}) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
@@ -284,7 +303,7 @@ function renderInventory() {
     b.onclick = () => {
       if (selected) return setTool(null);
       if (!worldsSeen.unlocked.includes(worldOf(it.kind))) return toast(MSG.worldLocked(WORLD_TABS[worldOf(it.kind)]));
-      if (state.world.stars < it.price) toast("noStars");
+      if (state.world.stars < it.price && !starsHint()) toast("noStars");
       setTool({ type: "place", kind: it.kind });
     };
     items.append(b);
@@ -425,6 +444,8 @@ bus.on("item-picked", (id, dragged = false) => {
 });
 
 bus.on("world-changed", () => {
+  if (state.world.stars < STARS_LOW && lastStars >= STARS_LOW) starsHint();
+  lastStars = state.world.stars;
   showStars();
   showUndo();
   renderInventory();
@@ -605,7 +626,21 @@ function startBattle() {
   showDarkness();
   if (back?.current && battle.run && !battle.run.done && battle.run.surah === back.current.surah) resumeSurah(back.current);
   else showSurahList();
+  // the first time the darkness attacks, a panel says what to do (Bayan, 11 December); once a game, not on the judge link
+  if (!DEMO && !window.__noHints && !state.world.battleIntroSeen) {
+    stopReading();
+    $("battle-intro-text").textContent = FIRST_BATTLE.text;
+    $("btn-battle-intro").textContent = FIRST_BATTLE.ok;
+    $("battle-intro").hidden = false;
+  }
 }
+$("btn-battle-intro").onclick = () => {
+  sound.unlock();
+  stopReading();
+  $("battle-intro").hidden = true;
+  state.world.battleIntroSeen = true;
+  persist();
+};
 
 // Back to the surah she was reciting, from the ayah she got to.
 function resumeSurah(c) {
@@ -1296,27 +1331,33 @@ function endBattle(wonIt) {
   sound.city(0);
 }
 
-// ---------- tutorial ----------
+// ---------- welcome and How to play ----------
+// A new game opens on one welcome panel with a Start! button (Bayan, 11
+// December); How to play, from its button, shows the five pages of the rules.
 let page = 0;
-function openTutorial() {
+let pages = TUTORIAL;
+function openTutorial(welcome = false) {
   sound.hold(true);
   page = 0;
+  pages = welcome ? [{ img: "/assets/ui/lantern_icon.png", title: WELCOME.title, text: WELCOME.text, next: WELCOME.start }] : TUTORIAL;
+  $("tut-next").dataset.testid = welcome ? "welcome-start" : "tutorial-next";
+  $("tut-dots").hidden = welcome;
   showPage();
   $("tutorial").hidden = false;
 }
 function showPage() {
   stopReading();
-  const p = TUTORIAL[page];
+  const p = pages[page];
   $("tut-img").src = p.img;
   $("tut-title").textContent = p.title;
   $("tut-text").textContent = p.text;
-  $("tut-next").textContent = p.next ?? TUTORIAL_NEXT;
+  $("tut-next").textContent = p.next ?? (page === pages.length - 1 ? "Let's build" : TUTORIAL_NEXT);
   $("tut-back").style.visibility = page ? "visible" : "hidden";
-  $("tut-dots").textContent = TUTORIAL.map((_, i) => (i === page ? "●" : "○")).join(" ");
+  $("tut-dots").textContent = pages.map((_, i) => (i === page ? "●" : "○")).join(" ");
 }
 $("tut-next").onclick = () => {
   sound.unlock();
-  if (page < TUTORIAL.length - 1) {
+  if (page < pages.length - 1) {
     page += 1;
     showPage();
     return;
@@ -1327,7 +1368,7 @@ $("tut-next").onclick = () => {
     state.world.tutorialDone = true;
     persist();
   }
-  // the music starts only now, after the tutorial
+  // the music starts only now, after the welcome
   if (state.mode === "city") sound.city(0);
   sound.hold(false);
 };
@@ -1342,7 +1383,7 @@ showSoundButton();
 placeHud();
 renderInventory();
 showStars();
-if (!state.world.tutorialDone) openTutorial();
+if (!state.world.tutorialDone) openTutorial(true);
 
 // Prayer times: the countdown in the bar, the call to prayer and the Nureens' rows (prayerUi.js)
 const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast });

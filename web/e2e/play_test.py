@@ -95,9 +95,9 @@ def fake_check(route):
                   headers={"access-control-allow-origin": "*"})
 
 
-# Bayan's How to play, from her Feedback doc as revised on 9 December at 13:50 ("surahs" for "surah's").
+# Bayan's How to play, from her Feedback doc as revised on 9 December at 13:50 ("surahs" for "surah's"); its first page her welcome of 11 December.
 HOW_TO_PLAY = [
-    ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!"),
+    ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
     ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
     ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day."),
@@ -289,10 +289,14 @@ def recite_surah(page, ms=1000, expect="Well done"):
     page.wait_for_function(f"document.getElementById('recite-status').textContent.startsWith({json.dumps(expect)})", timeout=10000)
 
 
-def start_battle(page):
+def start_battle(page, intro=True):
     page.click("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
     page.wait_for_timeout(600)
+    # the first battle's panel, where the hints are on (intro=False leaves it for the check)
+    if intro and page.is_visible("[data-testid=battle-intro]"):
+        page.click("[data-testid=battle-intro-ok]")
+        page.wait_for_timeout(200)
 
 
 FX_SPY = """(() => { window.__fxLog = []; const s = window.__game.sound, e = s.effect.bind(s);
@@ -301,7 +305,7 @@ FX_SPY = """(() => { window.__fxLog = []; const s = window.__game.sound, e = s.e
 
 
 def fresh_page(browser, size, phone=False, tutorial=True):
-    """A new world in a new browser context, the tutorial clicked through."""
+    """A new world in a new browser context, the welcome closed with Start!."""
     if phone:
         ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
     else:
@@ -317,8 +321,7 @@ def fresh_page(browser, size, phone=False, tutorial=True):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(1200)
     if tutorial:
-        for _ in range(5):
-            page.click("[data-testid=tutorial-next]")
+        page.click("[data-testid=welcome-start]")
         page.wait_for_timeout(300)
     return ctx, page, errors
 
@@ -728,7 +731,9 @@ def dec9_8_9_10_11(browser, ok):
 
 def dec9_12(browser, ok):
     # 12: How to play is Bayan's revised text, word for word
-    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800}, tutorial=False)
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.click("[data-testid=help]")
+    page.wait_for_timeout(200)
     seen = []
     for _ in range(len(HOW_TO_PLAY)):
         seen.append((page.inner_text("#tut-title"), page.inner_text("#tut-text")))
@@ -2437,10 +2442,8 @@ def doc10_8(browser, ok):
            len(said) == 1 and said[0]["text"] == (title if title[-1] in ".!?" else title + ".") + " " + text and said[0]["lang"].startswith("en"))
         ok(f"8 ({tag}): a small speaker mark shows the text can be tapped ({mark})", mark != "none")
         before = page.evaluate("window.__cancels")
-        tap("[data-testid=tutorial-next]")
-        ok(f"8 ({tag}): turning the page stops the reading", page.evaluate("window.__cancels") > before)
-        for _ in range(4):
-            tap("[data-testid=tutorial-next]")
+        tap("[data-testid=welcome-start]")
+        ok(f"8 ({tag}): closing the welcome stops the reading", page.evaluate("window.__cancels") > before)
         page.evaluate("window.__game.city().calm = true")
         # a first-time tip can be tapped and heard
         tap("[data-testid=shovel]")
@@ -2709,8 +2712,7 @@ def worlds_demo(browser, ok, size, phone, tag):
     page.goto(URL + "?worlds=open")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(2500)
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
+    page.click("[data-testid=welcome-start]")
     page.evaluate("window.__game.city().calm = true")
     page.wait_for_timeout(600)
     real = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world'))")
@@ -3094,8 +3096,7 @@ def dec11_3(browser, ok):
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(1500)
         if page.is_visible("#tutorial"):
-            for _ in range(5):
-                page.click("[data-testid=tutorial-next]")
+            page.click("[data-testid=welcome-start]")
         cols = page.evaluate(MINIMAP_COLOURS)
         # (where the map is shown small a cell is under 2 pixels, so a few cells on a world's edge show the next world's colour)
         ok(f"3 {tag}: with ?worlds=open the desert in the middle is yellow, and each world in its colour ({cols})",
@@ -3148,8 +3149,7 @@ def dec11_4(browser, ok):
     page.wait_for_timeout(2000)
     st = page.evaluate(START_STATE)
     ok(f"4: ?worlds=open starts with How to play and 2000 stars, no question ({st})", not st["choice"] and st["tutorial"] and st["stars"] == 2000 and st["mode"] is None)
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
+    page.click("[data-testid=welcome-start]")
     page.evaluate("window.__game.city().calm = true")
     start_battle(page)
     win_new_surah(page, "112")
@@ -3421,8 +3421,7 @@ def prayer_place(browser, ok):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(1000)
     ok("prayer place: no countdown and no question before the tutorial is done", not page.is_visible("[data-testid=prayer-ask]"))
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
+    page.click("[data-testid=welcome-start]")
     page.wait_for_selector("[data-testid=prayer-ask]", state="visible", timeout=10000)
     ok("prayer place: after the tutorial a short question about the place shows once", page.is_visible("[data-testid=prayer-ask-yes]") and page.is_visible("[data-testid=prayer-ask-no]"))
     page.click("[data-testid=prayer-ask-yes]")
@@ -3447,8 +3446,7 @@ def prayer_place(browser, ok):
     page.reload()
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(1000)
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
+    page.click("[data-testid=welcome-start]")
     page.wait_for_selector("[data-testid=prayer-ask]", state="visible", timeout=10000)
     page.click("[data-testid=prayer-ask-yes]")
     page.wait_for_timeout(1500)
@@ -3599,9 +3597,10 @@ def real_press(page, phone, sel):
 def close_intro(page, phone):
     """The welcome at the start, closed with real presses; the prayer times question, answered No thanks."""
     for _ in range(6):
-        if page.is_visible("[data-testid=tutorial-next]"):
-            real_press(page, phone, "[data-testid=tutorial-next]")
-            page.wait_for_timeout(250)
+        for sel in ("[data-testid=welcome-start]", "[data-testid=tutorial-next]"):
+            if page.is_visible(sel):
+                real_press(page, phone, sel)
+                page.wait_for_timeout(250)
     page.wait_for_timeout(1300)
     if page.is_visible("#prayer-ask-no"):
         real_press(page, phone, "#prayer-ask-no")
@@ -4004,6 +4003,126 @@ def judge_run(browser, ok):
         gpu_browser.close()
 
 
+# ---------- Bayan's new start, 11 December: the welcome, the stars line, the first battle's panel (in the main part) ----------
+INTRO_OUT = Path(os.environ.get("INTRO_OUT", "")) if os.environ.get("INTRO_OUT") else None
+WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!", "Start!")
+STARS_LINE = "You can earn more stars by battling Darkness or collecting and selling resources by the shovel."
+FIRST_BATTLE_TEXT = "It's time to rescue Nureen! Nureen frees herself from Darkness as you recite surahs! Surahs you have not yet recited have extra power, surahs you have recited too often need time to recharge. If you get stuck while reciting feel free to ask a hint! Every battle takes one to three surahs!"
+PULSE = "['btn-shovel', 'btn-battle'].map(id => document.getElementById(id).classList.contains('hint-pulse'))"
+
+
+def intro_shot(page, name):
+    page.screenshot(path=(INTRO_OUT or SHOTS) / name)
+
+
+def intro_page(browser, url=""):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.goto(URL + url)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__noHints = false")
+    return ctx, page, errors
+
+
+def intro_run(browser, ok):
+    ctx, page, errors = intro_page(browser)
+    got = page.evaluate("[document.getElementById('tut-title').textContent, document.getElementById('tut-text').textContent, document.getElementById('tut-next').textContent, document.getElementById('tut-dots').hidden, getComputedStyle(document.getElementById('tut-back')).visibility]")
+    ok(f"intro: a new game opens on the welcome, in Bayan's words, with one Start! button ({got})", tuple(got[:3]) == WELCOME_TEXT and got[3] and got[4] == "hidden")
+    intro_shot(page, "welcome.png")
+    page.click("[data-testid=welcome-start]")
+    page.wait_for_timeout(400)
+    ok(f"intro: Start! closes it and the game starts with 50 stars ({stars(page)})", not page.is_visible("#tutorial") and stars(page) == 50)
+    page.evaluate("window.__game.city().calm = true")
+    # something dearer than her stars: the line about earning stars, and the shovel and Start battle pulse
+    page.click("[data-testid=item-house1]")
+    page.wait_for_timeout(300)
+    toast_now, pulse = page.inner_text("#toast"), page.evaluate(PULSE)
+    ok(f"intro: pressing something she cannot afford shows the stars line ({toast_now!r}) and the shovel and Start battle pulse ({pulse})", toast_now == STARS_LINE and pulse == [True, True])
+    intro_shot(page, "lowstars.png")
+    page.mouse.click(640, 300)
+    page.wait_for_timeout(200)
+    ok(f"intro: the next tap stops the pulse ({page.evaluate(PULSE)})", page.evaluate(PULSE) == [False, False])
+    page.keyboard.press("Escape")
+    page.click("[data-testid=item-house1]")
+    page.wait_for_timeout(300)
+    ok(f"intro: the second time only the short line shows ({page.inner_text('#toast')!r}, {page.evaluate(PULSE)})", page.inner_text("#toast") == "Not enough stars." and page.evaluate(PULSE) == [False, False])
+    page.keyboard.press("Escape")
+    # the first battle: Bayan's panel with OK
+    start_battle(page, intro=False)
+    shown = page.is_visible("[data-testid=battle-intro]")
+    text = page.inner_text("#battle-intro-text")
+    ok(f"intro: the first battle opens with Bayan's panel ({text!r})", shown and text == FIRST_BATTLE_TEXT and page.inner_text("#btn-battle-intro") == "OK")
+    intro_shot(page, "firstbattle.png")
+    page.click("[data-testid=battle-intro-ok]")
+    page.wait_for_timeout(300)
+    ok("intro: OK closes it and the surah list is there", not page.is_visible("[data-testid=battle-intro]") and page.is_visible("[data-testid=surah-112]"))
+    win_new_surah(page, "112")
+    start_battle(page, intro=False)
+    ok("intro: the second battle has no panel", not page.is_visible("[data-testid=battle-intro]"))
+    page.click("#btn-other-surah") if page.is_visible("#btn-other-surah") else None
+    page.click("#surah-list .leave")
+    page.wait_for_timeout(900)
+    # after a reload: no welcome, no panel, no stars line
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    page.evaluate("window.__noHints = false")
+    saved = page.evaluate("(() => { const w = JSON.parse(localStorage.getItem('lantern-game-world')); return [w.tutorialDone, w.starsHintSeen, w.battleIntroSeen]; })()")
+    ok(f"intro: each is kept in the save, so none shows again after a reload ({saved}, welcome {page.is_visible('#tutorial')})", saved == [True, True, True] and not page.is_visible("#tutorial"))
+    # How to play still opens its five pages
+    page.click("[data-testid=help]")
+    page.wait_for_timeout(200)
+    titles = []
+    for _ in range(5):
+        titles.append(page.inner_text("#tut-title"))
+        page.click("[data-testid=tutorial-next]")
+    ok(f"intro: How to play shows its five pages, the first Bayan's welcome ({titles})", titles == [t for t, _ in HOW_TO_PLAY] and not page.is_visible("#tutorial"))
+    # a reset save starts it all again
+    page.evaluate("localStorage.removeItem('lantern-game-world')")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    ok("intro: a reset game shows the welcome again", page.is_visible("[data-testid=welcome-start]"))
+    ok(f"intro: no page errors {errors}", not errors)
+    ctx.close()
+    # stars falling below 20 bring the line too
+    ctx, page, errors = intro_page(browser)
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("window.__game.centreOnCell(22, 16)")
+    page.wait_for_timeout(300)
+    page.click("[data-testid=item-tent]")
+    spot = page.evaluate("window.__freeSpotJ = (kind) => { for (let c = 14; c < 30; c++) for (let r = 10; r < 20; r++) if (window.__game.placeProblem(kind, c, r) === null) return [c, r]; return null; }; window.__freeSpotJ('tent')")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(300)
+    at20 = (stars(page), page.inner_text("#toast"))
+    page.click("[data-testid=tab-props]")
+    page.click("[data-testid=item-path]")
+    spot = page.evaluate("window.__freeSpotJ('path')")
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(300)
+    ok(f"intro: at 20 stars nothing yet ({at20}); below 20 the stars line shows with the pulse ({stars(page)}, {page.inner_text('#toast')!r})",
+       at20[0] == 20 and at20[1] != STARS_LINE and stars(page) < 20 and page.inner_text("#toast") == STARS_LINE and page.evaluate(PULSE) == [True, True])
+    ok(f"intro (below 20): no page errors {errors}", not errors)
+    ctx.close()
+    # the judge link: the welcome only
+    ctx, page, errors = intro_page(browser, "?worlds=open")
+    ok("intro: the judge link shows the welcome", page.is_visible("[data-testid=welcome-start]"))
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    start_battle(page, intro=False)
+    ok("intro: the judge link's first battle has no panel", not page.is_visible("[data-testid=battle-intro]"))
+    ok(f"intro (judge): no page errors {errors}", not errors)
+    ctx.close()
+
+
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -4026,6 +4145,8 @@ def main() -> int:
             # no countdown, question or prayer in the other parts (the prayer part turns it on)
             if only != "prayer":
                 ctx.add_init_script("window.__noPrayer = true")
+            # no stars line or first battle panel in the older parts (the main part turns them on for its own checks)
+            ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
         if only in ("touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge"):
@@ -4046,20 +4167,19 @@ def main() -> int:
         page.reload()
         page.wait_for_load_state("networkidle")
         page.wait_for_timeout(1500)
-        ok("tutorial shows on a new world", page.is_visible("#tutorial"))
-        page.click("[data-testid=tutorial-next]")
+        ok("the welcome shows on a new world", page.is_visible("#tutorial") and page.is_visible("[data-testid=welcome-start]"))
+        page.click("#tut-title")  # a tap, as a child's first, which also reads it aloud
         quiet = []
         for _ in range(4):
             page.wait_for_timeout(300)
             quiet.append(all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
-        ok(f"no music while the tutorial runs ({music(page)})", page.evaluate("window.__game.sound.unlocked") and all(quiet))
-        for _ in range(4):
-            page.click("[data-testid=tutorial-next]")
-        ok("tutorial closes", not page.is_visible("#tutorial"))
+        ok(f"no music while the welcome is open ({music(page)})", page.evaluate("window.__game.sound.unlocked") and all(quiet))
+        page.click("[data-testid=welcome-start]")
+        ok("the welcome closes with Start!", not page.is_visible("#tutorial"))
         page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
         page.wait_for_timeout(1200)
         page.screenshot(path=SHOTS / "01_town_start.png")
-        ok("new world starts with no stars", stars(page) == 0)
+        ok(f"a new world starts with 50 stars ({stars(page)})", stars(page) == 50)
         kinds = page.evaluate("window.__game.state.world.items.map(i => i.kind)")
         ok("the start is natural: pools and palms, no tents, paths or props",
            all(k in kinds for k in ["water3", "water2", "water1", "tree1"])
@@ -4359,7 +4479,7 @@ def main() -> int:
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
         ok("the last ayah wins, mistakes and all: darkness gone", darkness_bar(page) == 0)
         perfect = 2 * max(5, js_round(15 * 0.6))
-        got = page.evaluate("window.__game.state.world.stars")
+        got = page.evaluate("window.__game.state.world.stars") - 50  # a new game starts with 50
         ok(f"A: an imperfect recitation earns fewer stars: 13 of 15 words right pays {got} of {perfect}",
            got == js_round(perfect * (0.5 + 0.5 * 13 / 15)) and got < perfect)
         page.click("[data-testid=win-close]")
@@ -4542,6 +4662,7 @@ def main() -> int:
         ok("no page errors", not errors)
         if errors:
             print("\n".join(errors))
+        intro_run(browser, ok)
         if only != "main":
             touch_run(browser, ok)
             phone_run(browser, ok)
@@ -4610,8 +4731,7 @@ def phone_run(browser, ok):
        and page.evaluate("getComputedStyle(document.body).touchAction") == "pan-x pan-y")
     tut = page.evaluate("(() => { const b = document.querySelector('#tutorial .card').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })()")
     ok("phone: the tutorial card fits the screen", tut)
-    for _ in range(5):
-        page.tap("[data-testid=tutorial-next]")
+    page.tap("[data-testid=welcome-start]")
     page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
     page.wait_for_timeout(800)
     r = phone_bar_ok(page, "390x844", ok)
@@ -4736,8 +4856,7 @@ def touch_run(browser, ok):
     page.route(CHECKER_ROUTE, fake_check)
     page.goto(URL)
     page.wait_for_load_state("networkidle")
-    for _ in range(5):
-        page.click("[data-testid=tutorial-next]")
+    page.click("[data-testid=welcome-start]")
     page.evaluate("window.__game.city().calm = true")  # no stray or pull to the fire in the middle of other checks
     page.wait_for_timeout(800)
     # room to build: only the pools and palms of the starting land are kept

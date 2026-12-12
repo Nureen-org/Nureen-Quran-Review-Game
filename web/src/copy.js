@@ -5,8 +5,7 @@ export const TUTORIAL = [
   {
     img: "/assets/ui/lantern_icon.png",
     title: "Welcome to Nureen's world!",
-    text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close!",
-    next: "Start",
+    text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!",
   },
   {
     img: "/assets/props/house2.png",
@@ -32,6 +31,20 @@ export const TUTORIAL = [
 ];
 
 export const TUTORIAL_HELP = "How to play";
+
+// Bayan's new start (11 December): one welcome panel when a game begins, a line
+// about earning stars the first time they run short, and a panel the first time
+// the darkness attacks. Each shows once for each game (kept in the save).
+export const WELCOME = {
+  title: "Welcome to Nureen's world!",
+  text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!",
+  start: "Start!",
+};
+export const STARS_HINT = "You can earn more stars by battling Darkness or collecting and selling resources by the shovel.";
+export const FIRST_BATTLE = {
+  text: "It's time to rescue Nureen! Nureen frees herself from Darkness as you recite surahs! Surahs you have not yet recited have extra power, surahs you have recited too often need time to recharge. If you get stuck while reciting feel free to ask a hint! Every battle takes one to three surahs!",
+  ok: "OK",
+};
 export const TUTORIAL_NEXT = "Next";
 
 export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };

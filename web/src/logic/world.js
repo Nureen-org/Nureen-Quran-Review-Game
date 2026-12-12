@@ -13,6 +13,8 @@ export const SAVE_KEY = "lantern-game-world";
 // The town shown with ?worlds=open, kept apart from the real one (see openWorlds).
 export const DEMO_KEY = "lantern-game-world-demo";
 export const DEMO_STARS = 2000;
+// a new game starts with stars to build with (Bayan, 11 December)
+export const START_STARS = 50;
 export const SAVE_VERSION = 10;
 
 // The buildings' footprints before 9 December evening, when they grew (save
@@ -52,7 +54,7 @@ export const START_TOWN = [
 export const TOWN_CENTRE = [7, 6];
 
 export function newWorld() {
-  const world = { version: SAVE_VERSION, stars: 0, land: newLand(), items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN], today: null, stats: {}, leave: newLeave(), lanterns: Array.from({ length: START_LANTERNS }, () => ({ born: null })) };
+  const world = { version: SAVE_VERSION, stars: START_STARS, land: newLand(), items: [], recited: {}, nextId: 1, tutorialDone: false, power: newPower(), surahs: [...DEFAULT_CHOSEN], today: null, stats: {}, leave: newLeave(), lanterns: Array.from({ length: START_LANTERNS }, () => ({ born: null })) };
   const r = openRect(world.land);
   for (const [kind, x, y] of START_TOWN) {
     world.items.push({ id: world.nextId++, kind, col: r.c0 + x, row: r.r0 + y });
