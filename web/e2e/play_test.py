@@ -3369,7 +3369,9 @@ def prayer_demo(browser, ok, size, phone, tag):
     ok(f"prayer {tag}: the countdown overlaps no other control", not overlap)
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
     page.screenshot(path=prayer_out() / f"prayer_panel_{tag}.png")
-    ok(f"prayer {tag}: five seconds after load the pray-along panel shows its two buttons", page.is_visible("[data-testid=prayer-along]") and page.is_visible("[data-testid=prayer-later]"))
+    # Bayan, 12 December 14:50: no choices at prayer time, only the notice and Finished praying
+    ok(f"prayer {tag}: five seconds after load the notice shows, with Finished praying as its one button",
+       page.is_visible("[data-testid=prayer-done]") and page.locator("#prayer-panel button").count() == 1 and page.inner_text("[data-testid=prayer-done]") == "Finished praying")
     page.wait_for_timeout(1500)
     music_quiet = all(m["paused"] or m["volume"] == 0 for m in music(page).values())
     snd = page.evaluate("(() => { const s = window.__game.sound; return { on: s.adhanOn, src: s.adhanAudio ? s.adhanAudio.src : null, unlocked: s.unlocked, suspended: s.suspended, enabled: s.enabled, focus: document.hasFocus() }; })()")
@@ -3402,14 +3404,12 @@ def prayer_demo(browser, ok, size, phone, tag):
                 page.screenshot(path=prayer_out() / "prayer_rows.png")
             else:
                 page.screenshot(path=prayer_out() / "prayer_phone.png")
-            # a button closes the panel (a tap on a phone) and the Nureens go on
-            press(page, phone, "[data-testid=prayer-later]")
-            page.wait_for_timeout(300)
-            closed = not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on")
+            # the notice stays while they pray
+            closed = page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on")
         if not page.evaluate("window.__game.prayerScene().on"):
             break
         page.wait_for_timeout(250)
-    ok(f"prayer {tag}: the Later button closes the panel and they go on praying", closed)
+    ok(f"prayer {tag}: the notice stays up while they pray", closed)
     bowed = any(a >= 25 for a, s in seen)
     down = any(a >= 45 and s <= 0.8 for a, s in seen)
     sat = any(a <= 2 and s <= 0.85 for a, s in seen)
@@ -3439,24 +3439,21 @@ def prayer_demo(browser, ok, size, phone, tag):
 
 
 def prayer_buttons(browser, ok):
-    # each button closes the panel and the Nureens keep praying; a prayer that comes during a battle waits for it
+    # the notice has no choices (Bayan, 12 December 14:50); its Finished praying ends the prayer; a prayer that comes during a battle waits for it
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
     prayer_town(page)
     prayer_open(page, 20000)
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
-    text = [page.inner_text("#prayer-text"), page.inner_text("[data-testid=prayer-along]"), page.inner_text("[data-testid=prayer-later]")]
-    ok(f"prayer buttons: the panel asks her to pray like Nureen ({page.inner_text('#prayer-title')!r}, {text})",
-       re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", page.inner_text("#prayer-title").strip()) and text == ["Pray like Nureen!", "Pray along", "Later"])
-    page.click("[data-testid=prayer-later]")
-    ok("prayer buttons: Later closes the panel and the Nureens go on", not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on"))
-    page.click("[data-testid=prayer-pray]")
+    text = [page.inner_text("#prayer-text"), [b.inner_text() for b in page.locator("#prayer-panel button").all()]]
+    ok(f"prayer buttons: the notice says it is time to pray, with no choices, only Finished praying ({page.inner_text('#prayer-title')!r}, {text})",
+       re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", page.inner_text("#prayer-title").strip()) and text == ["It is time to pray. Pray along with Nureen.", ["Finished praying"]])
+    page.click("[data-testid=prayer-done]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
-    # a second prayer: Pray along closes it too; with the sound off no athan plays
+    ok("prayer buttons: the notice's Finished praying ends the prayer and the notice goes", not page.is_visible("[data-testid=prayer-panel]"))
+    # a second prayer: with the sound off no athan plays
     page.evaluate("window.__game.sound.setEnabled(false); window.__game.prayer.trigger('asr')")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=15000)
     ok("prayer buttons: with the sound off no athan plays", not page.evaluate("window.__game.sound.adhanOn"))
-    page.click("[data-testid=prayer-along]")
-    ok("prayer buttons: Pray along closes the panel and they go on", not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayerScene().on"))
     page.wait_for_timeout(8000)
     ok("prayer buttons: they do not stop by themselves", page.evaluate("window.__game.prayerScene().on") and page.is_visible("[data-testid=prayer-pray]"))
     page.click("[data-testid=prayer-pray]")
@@ -3617,7 +3614,7 @@ def prayer_now(browser, ok, size, phone, tag):
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
     title, text = page.inner_text("#prayer-title").strip(), page.inner_text("#prayer-text")
     ok(f"prayer now {tag}: pressing it starts the prayer at once: the panel ({title!r}, {text!r}) and the button reads Finished praying",
-       page.evaluate("window.__game.prayerScene().on") and re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", title) and text == "Pray like Nureen!"
+       page.evaluate("window.__game.prayerScene().on") and re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", title) and text == "It is time to pray. Pray along with Nureen."
        and page.evaluate("window.__game.prayer.button()") == "Finished praying")
     page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=90000)
     page.wait_for_timeout(1500)
@@ -3717,19 +3714,18 @@ def prayer_clock_holds(browser, ok):
 
 
 def prayer_quiet(browser, ok):
-    # card 4 (Bayan's phone, 11 December evening): no music from the call to prayer until Finished praying, even after Pray along;
+    # card 4 (Bayan's phone, 11 December evening): no music from the call to prayer until Finished praying;
     # building, moving, the shovel, Undo and Start battle greyed and doing nothing; faces upright and to the front in every pose
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
     prayer_town(page)
     prayer_open(page)
     page.evaluate("window.__game.state.world.stars = 500")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
-    page.click("[data-testid=prayer-along]")
     quiet = []
     for _ in range(12):
         page.wait_for_timeout(500)
         quiet.append(all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
-    ok(f"prayer quiet: after Pray along no music plays ({quiet.count(True)} of {len(quiet)} looks quiet)", all(quiet))
+    ok(f"prayer quiet: while the notice shows no music plays ({quiet.count(True)} of {len(quiet)} looks quiet)", all(quiet))
     page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=120000)
     page.evaluate("window.__tilt = 0; window.__game.city().events.on('postupdate', () => { for (const l of window.__game.city().lanterns) if (l.praying) window.__tilt = Math.max(window.__tilt, Math.abs(l.angle)); })")
     grey = page.evaluate("""['btn-shovel', 'btn-undo', 'btn-battle'].map(id => { const e = document.getElementById(id); return [e.getAttribute('aria-disabled'), +getComputedStyle(e).opacity]; })
@@ -3911,8 +3907,6 @@ def prayer_all(browser, ok):
         ok(f"prayer all {n}: after the longest stay indoors nobody walks about ({st})", st["walking"] == 0 and st["praying"] == n)
         page.evaluate("window.__game.city().walkSpeed = 1")
         page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=60000)
-        if page.is_visible("[data-testid=prayer-later]"):
-            page.click("[data-testid=prayer-later]")
         page.wait_for_timeout(1500)
         page.screenshot(path=prayer_out() / f"prayer_all_{n}.png")
         if n == 14:
@@ -4257,8 +4251,6 @@ def judge_town(browser, ok, phone, old_save, tag):
     hit = real_press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
     now = page.evaluate("window.__game.prayer.button()")
-    real_press(page, phone, "[data-testid=prayer-later]")
-    page.wait_for_timeout(300)
     real_press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
     ok(f"judge ({tag}): Pray now starts the prayer ({hit}, {now!r}) and Finished praying ends it ({page.evaluate('window.__game.prayer.button()')!r})",

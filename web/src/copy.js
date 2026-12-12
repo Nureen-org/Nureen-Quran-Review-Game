@@ -163,14 +163,14 @@ export const PRAYER = {
     loading: "Loading towns...",
     saved: (label) => `Prayer times for ${label}`,
   },
-  // Bayan, 11 December evening: the child is asked to pray like Nureen; the Nureens pray until Finished praying
+  // Bayan, 11 December evening: the Nureens pray until Finished praying. 12 December 14:50: "Don't give options
+  // when it is time to pray. Just put the notification it is time to pray, pray along with Nureen. When they finish
+  // they can turn it off." So the notice has no choices, only Finished praying.
   now: "Pray now",
   finished: "Finished praying",
   panel: {
     title: (name) => `Time for ${name}`,
-    text: "Pray like Nureen!",
-    along: "Pray along",
-    later: "Later",
+    text: "It is time to pray. Pray along with Nureen.",
   },
   clock: (name) => `Next prayer: ${name}`,
 };
