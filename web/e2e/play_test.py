@@ -2632,11 +2632,11 @@ def worlds_tabs(browser, ok, size, phone, tag):
     real = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).land")
     st = page.evaluate(WORLDS_STATE)
     tabs = {t["id"]: t for t in st["tabs"]}
-    ok(f"worlds ({tag}): once the mushroom world has land the world tabs show above the shop's tabs: Desert, Mushroom, Shipwreck ({[t['text'] for t in st['tabs']]})",
-       not st["rowHidden"] and [t["text"] for t in st["tabs"]] == ["Desert", "Mushroom", "Shipwreck"] and st["shopTabs"] == ["Buildings", "Nature", "Props"])
+    ok(f"worlds ({tag}): once the mushroom world has land the world tabs show above the shop's tabs: Desert, Mushroom, Autumn ({[t['text'] for t in st['tabs']]})",
+       not st["rowHidden"] and [t["text"] for t in st["tabs"]] == ["Desert", "Mushroom", "Autumn"] and st["shopTabs"] == ["Buildings", "Nature", "Props"])
     above = page.evaluate("document.getElementById('world-tabs').getBoundingClientRect().bottom <= document.querySelector('#inventory .tabs').getBoundingClientRect().top + 0.5")
     ok(f"worlds ({tag}): the world tabs sit above Buildings, Nature and Props", above)
-    ok(f"worlds ({tag}): looking at the middle of the desert, Mushroom and Shipwreck are locked, greyed with a lock ({tabs})",
+    ok(f"worlds ({tag}): looking at the middle of the desert, Mushroom and Autumn are locked, greyed with a lock ({tabs})",
        not tabs["world-desert"]["locked"] and tabs["world-mushroom"]["locked"] and tabs["world-mushroom"]["lock"] and tabs["world-mushroom"]["disabled"] == "true"
        and tabs["world-shipwreck"]["locked"] and tabs["world-desert"]["selected"] == "true")
     page.screenshot(path=SHOTS / f"w_{tag}_shop_locked.png")
@@ -2760,20 +2760,20 @@ def worlds_demo(browser, ok, size, phone, tag):
     off = page.evaluate("Object.fromEntries(Object.entries(window.__game.sound.music).map(([k, a]) => [k, a.volume]))")
     ok(f"worlds demo ({tag}): the sound button silences the world songs too ({music_now} then {off})", all(v == 0 for v in off.values()))
     press(page, phone, "[data-testid=sound]")
-    # a shipwreck building on shipwreck land
-    spot = page.evaluate(FIND_SPOT, ["s_lighthouse", "shipwreck", 20, 36])
+    # an autumn building on autumn land (the third world, "shipwreck" inside the game)
+    spot = page.evaluate(FIND_SPOT, ["s_cabin", "shipwreck", 20, 36])
     look_at(page, spot[0] + 1, spot[1] + 1, zoom=1.8 if not phone else 1.0)
     page.wait_for_timeout(400)
     press(page, phone, "[data-testid=world-shipwreck]")
     page.wait_for_timeout(200)
     press(page, phone, "[data-testid=tab-buildings]")
     page.wait_for_timeout(150)
-    press(page, phone, "[data-testid=item-s_lighthouse]")
+    press(page, phone, "[data-testid=item-s_cabin]")
     page.wait_for_timeout(150)
     page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
     page.wait_for_timeout(600)
-    placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 's_lighthouse' && i.col === {spot[0]} && i.row === {spot[1]})")
-    ok(f"worlds demo ({tag}): a lighthouse goes on shipwreck land ({spot})", placed)
+    placed = page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 's_cabin' && i.col === {spot[0]} && i.row === {spot[1]})")
+    ok(f"worlds demo ({tag}): a cottage goes on autumn land ({spot})", placed)
     page.screenshot(path=SHOTS / f"w_{tag}_shipwreck_item.png")
     # and a mushroom house in the mushroom world, for the picture
     spot = page.evaluate(FIND_SPOT, ["m_house_big", "mushroom", 50, 10])
@@ -2852,7 +2852,7 @@ def worlds_border(browser, ok):
     look_at(page, c + 2, r + 1, zoom=0.8)
     page.evaluate(f"(() => {{ const g = window.__game; g.state.tool = {{ type: 'place', kind: '{kind}' }}; const s = g.city(); s.pointerCell = [{c}, {r}]; s.updateGhost(); }})()")
     tint = page.evaluate("window.__game.city().ghost.tintTopLeft")
-    ok(f"worlds border: the placing square of a tall boat house with its top over the desert is not red ({tint:#x})", tint == 0xffffff)
+    ok(f"worlds border: the placing square of a big cottage with its top over the desert is not red ({tint:#x})", tint == 0xffffff)
     page.screenshot(path=SHOTS / "w_border_tower_ok.png")
     c2, r2 = spots[kind + ">desert"]["base"]
     page.evaluate(f"(() => {{ const s = window.__game.city(); s.pointerCell = [{c2}, {r2}]; s.updateGhost(); }})()")
@@ -3105,7 +3105,7 @@ def dec11_1(browser, ok):
 
 # How the minimap's base picture colours the map: for cells of each world (cell centres where no item stands), the share drawn in that world's colour.
 MINIMAP_COLOURS = """(() => { const g = window.__game, m = g.minimap, f = m.frame(), ctx = m.base.getContext('2d');
-  const want = { desert: [240, 194, 114], mushroom: [111, 179, 173], shipwreck: [154, 100, 64] }, out = {};
+  const want = { desert: [240, 194, 114], mushroom: [111, 179, 173], shipwreck: [152, 168, 58] }, out = {};
   for (let c = f.c0; c < f.c1; c += 2) for (let r = f.r0; r < f.r1; r += 2) {
     if (!g.land.isOpen(g.state.world.land, c, r) || g.itemAt(c, r)) continue;
     const w = g.worldAt(c, r), p = ctx.getImageData(Math.floor(f.ox + (c - f.c0 + 0.5) * f.px), Math.floor(f.oy + (r - f.r0 + 0.5) * f.px), 1, 1).data;
