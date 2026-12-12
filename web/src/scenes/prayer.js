@@ -18,6 +18,11 @@ const WALK_FACTOR = 3; // they walk to the rows briskly: the town is big and the
 const KEEP_OFF_DARK = [4, 3, 2]; // cells from the darkness the rows keep, the most that fits first
 const LEAVE_MS = 1200; // standing back up at the end
 const PANEL_PX = 130; // the pray-along panel at the top of the screen, in CSS pixels
+// One glow behind the whole group while they pray (Bayan, 12 December 09:34: "Turn off the
+// individual glow effect, make the whole group glow as one. Make the glow synced with the
+// movement"): fullest as they stand, softer as they bow and go down, back up as they rise.
+// It follows the same shared pose that moves them, so it keeps time with the prayer.
+const GROUP_GLOW = { lo: 0.35, hi: 0.9, small: 0.86 };
 
 export class Prayer {
   /** `scene` is the town; `cell` its cell size, `yDepth` the depth lanterns sort from, `walkSpeed` a walking lantern's pace. */
@@ -165,8 +170,40 @@ export class Prayer {
       })),
     });
     act.began = this.scene.time.now;
+    this.glowAsOne(act);
     // they go on until the child presses Finished praying (Bayan, 11 December evening)
     bus.emit("prayer-praying", act.name);
+  }
+
+  /** Each praying lantern's own glow goes out, and one glow, sized to the rows, lights the group from behind. */
+  glowAsOne(act) {
+    const scene = this.scene, cell = this.cell;
+    const here = act.mine.filter((m) => m.arrived && m.l.active && m.l.glow);
+    if (!here.length || !scene.textures.exists("lantern_glow")) return;
+    for (const { l } of here) {
+      l.glowTween.pause();
+      l.glow.setVisible(false);
+    }
+    const xs = here.map((m) => m.l.x), ys = here.map((m) => m.l.y);
+    const w = Math.max(...xs) - Math.min(...xs) + cell * 3.2;
+    const h = Math.max(...ys) - Math.min(...ys) + this.lanternH * 2.4;
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2 - this.lanternH * 0.5;
+    const depth = Math.min(...here.map((m) => m.l.depth)) - 1;
+    this.groupGlow = scene.add.image(x, y, "lantern_glow").setDisplaySize(w, h).setDepth(depth).setAlpha(GROUP_GLOW.hi);
+    this.groupGlow.full = [w, h];
+    act.glowing = here.map((m) => m.l);
+  }
+
+  /** Back to each lantern's own glow. */
+  glowEach(act) {
+    for (const l of act.glowing ?? []) {
+      if (!l.active) continue;
+      l.glow.setVisible(true);
+      if (!l.captured) l.glowTween.resume();
+    }
+    this.groupGlow?.destroy();
+    this.groupGlow = null;
   }
 
   /** Every frame: the shared pose goes onto each lantern that has reached her place. */
@@ -174,6 +211,13 @@ export class Prayer {
     const act = this.active;
     if (!act || !act.praying) return;
     const p = this.pose;
+    if (this.groupGlow) {
+      // 1 standing, lower in a bow, lowest in prostration, a little up when sitting
+      const up = Math.min(1, Math.max(0, (p.squash - 0.74) / 0.26)) * (1 - 0.4 * (p.angle / 58));
+      const [w, h] = this.groupGlow.full;
+      const size = GROUP_GLOW.small + (1 - GROUP_GLOW.small) * up;
+      this.groupGlow.setAlpha(GROUP_GLOW.lo + (GROUP_GLOW.hi - GROUP_GLOW.lo) * up).setDisplaySize(w * size, h * size);
+    }
     for (const m of act.mine) {
       const l = m.l;
       if (!m.arrived || !l.active) continue;
@@ -201,6 +245,7 @@ export class Prayer {
     }
     const scene = this.scene;
     scene.praying = false;
+    this.glowEach(act);
     for (const m of act.mine) {
       const l = m.l;
       l.praying = false;

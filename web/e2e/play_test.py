@@ -3310,6 +3310,11 @@ ROW_STATE = """(() => { const pr = window.__game.prayerScene(), a = pr.active; i
     stood: a.mine.filter(m => m.arrived).map(m => [m.l.x / 64, m.slot[1]]) }; })()"""
 
 
+GLOW_STATE = """(() => { const pr = window.__game.prayerScene(), g = pr.groupGlow, ls = window.__game.city().lanterns.filter(l => l.active && l.visible);
+  return { group: g && g.active ? { a: g.alpha, w: g.displayWidth, one: ls[0].glow.displayWidth * Math.abs(ls[0].scaleX) } : null,
+    own: ls.filter(l => l.glow.visible).length, all: ls.length }; })()"""
+
+
 def rows_front_first(stood):
     """The rows as stood, front (lowest on the screen) first: [[x, ...], ...] in cell units."""
     by = {}
@@ -3377,11 +3382,13 @@ def prayer_demo(browser, ok, size, phone, tag):
        all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05)
     # the pose loop: standing, bowing and prostrating on the shared tween
     seen = []
+    glows = []
     shot = False
     closed = False
     for _ in range(220):
         pose = page.evaluate("window.__game.prayerScene().pose")
         seen.append((round(pose["angle"]), round(pose["squash"], 2)))
+        glows.append(page.evaluate(GLOW_STATE))
         if not shot and pose["angle"] > 30:
             shot = True
             if tag == "desktop":
@@ -3401,11 +3408,22 @@ def prayer_demo(browser, ok, size, phone, tag):
     sat = any(a <= 2 and s <= 0.85 for a, s in seen)
     stood = any(a <= 1 and s >= 0.99 for a, s in seen)
     ok(f"prayer {tag}: they stand, bow, prostrate and sit ({bowed} {down} {sat} {stood})", bowed and down and sat and stood)
+    # Bayan, 12 December 09:34: one glow for the whole group, in time with the movement, no glow of their own
+    praying = [(seen[i], g) for i, g in enumerate(glows) if g and g["group"]]
+    one = bool(praying) and all(g["own"] == 0 and g["group"]["w"] > g["group"]["one"] * 2 for _, g in praying)
+    stand_a = [g["group"]["a"] for (a, sq), g in praying if a <= 1 and sq >= 0.99]
+    down_a = [g["group"]["a"] for (a, sq), g in praying if a >= 45 and sq <= 0.8]
+    ok(f"prayer {tag}: while they pray their own glows are off and one glow covers the group ({praying[:1]})", one)
+    ok(f"prayer {tag}: the group glow is fullest standing and softer in prostration ({max(stand_a, default=None)}, {min(down_a, default=None)})",
+       stand_a and down_a and min(stand_a) > max(down_a) + 0.2)
     # they go on praying until Finished praying is pressed (Bayan, 11 December evening)
     ok(f"prayer {tag}: after a whole minute they are still praying, and the button says Finished praying ({page.evaluate('window.__game.prayer.button()')!r})",
        page.evaluate("window.__game.prayerScene().on") and page.evaluate("window.__game.prayer.button()") == "Finished praying")
     press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    after = page.evaluate(GLOW_STATE)
+    ok(f"prayer {tag}: after Finished praying each lantern has her own glow again and the group glow is gone ({after})",
+       after["group"] is None and after["own"] == after["all"] > 0)
     ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button goes ({page.evaluate('window.__game.prayer.button()')!r})", page.evaluate("window.__game.prayer.button()") == "")
     ok(f"prayer {tag}: after the prayer the panel is gone and the lanterns are free to walk",
        not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.angle === 0 && Math.abs(l.scaleY - l.scaleX) < 1e-6)"))
