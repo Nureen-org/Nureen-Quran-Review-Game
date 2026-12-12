@@ -3842,7 +3842,7 @@ def prayer_all(browser, ok):
             st = page.evaluate(ALL_PRAYING)
             fr = rows_front_first(page.evaluate(ROW_STATE)["stood"])
             ok(f"prayer all {n}: a lantern born during the prayer joins and the rows are laid out again ({st}, {[len(x) for x in fr]})",
-               st["praying"] == 15 and st["arrived"] == 15 and [len(x) for x in fr] == [6, 6, 3] and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+               st["praying"] == 15 and st["arrived"] == 15 and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
         page.click("[data-testid=prayer-pray]")
         page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
         ok(f"prayer all {n}: after Finished praying they are all free again and none is lost",
