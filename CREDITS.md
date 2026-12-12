@@ -34,7 +34,7 @@ The file names follow Pixabay's pattern (uploader, title, number), so they are t
 
 - Building music: "Path to Jannah" by abdul2025 (Pixabay 425563), an AI-made nasheed.
 - Mushroom world music: "My heart belongs to Allah" by abdul2025 (Pixabay 522291; file name mushroom_abdul2025-my-heart-belongs-to-allah-522291.mp3, given by Bayan), re-encoded at 128 kbit/s as `song_mushroom.mp3`.
-- Autumn world music: "The greatness of Allah alone" by abdul2025 (Pixabay 515177; file name abdul2025-the-greatness-of-allah-alone-515177.mp3, given by Bayan), with 1.11 to 1.37 cut out at her request (12 December), re-encoded at 128 kbit/s as `autumn_song.mp3`. Another cut can replace that one file under the same name.
+- Autumn world music: "The greatness of Allah alone" by abdul2025 (Pixabay 515177; file name abdul2025-the-greatness-of-allah-alone-515177.mp3, given by Bayan), in the shorter version Bayan cut herself on the beat (12 December, 2 min 12), re-encoded at 128 kbit/s as `autumn_song.mp3`. Another cut can replace that one file under the same name.
 - Capture siren: "Air raid siren sound effect" (Pixabay 241383), uploader id 11325622.
 - Battle music: "Football (soccer) game music, 8 seconds" by bombinsound (Pixabay 490554).
 - Darkness growl: "Demonic growl roar beast snarl sound effect" by alesiadavina (Pixabay 542615).
