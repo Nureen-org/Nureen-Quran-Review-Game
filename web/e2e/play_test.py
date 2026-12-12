@@ -3431,7 +3431,7 @@ def prayer_demo(browser, ok, size, phone, tag):
     after = page.evaluate(GLOW_STATE)
     ok(f"prayer {tag}: after Finished praying each lantern has her own glow again and the group glow is gone ({after})",
        after["group"] is None and after["own"] == after["all"] > 0)
-    ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button goes ({page.evaluate('window.__game.prayer.button()')!r})", page.evaluate("window.__game.prayer.button()") == "")
+    ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})", page.evaluate("window.__game.prayer.button()") == "Pray now")
     ok(f"prayer {tag}: after the prayer the panel is gone and the lanterns are free to walk",
        not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.angle === 0 && Math.abs(l.scaleY - l.scaleX) < 1e-6)"))
     ok(f"prayer {tag}: no page errors {errors}", not errors)
@@ -3461,7 +3461,7 @@ def prayer_buttons(browser, ok):
     ok("prayer buttons: they do not stop by themselves", page.evaluate("window.__game.prayerScene().on") and page.is_visible("[data-testid=prayer-pray]"))
     page.click("[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
-    ok("prayer buttons: Finished praying ends it", not page.is_visible("[data-testid=prayer-panel]") and not page.is_visible("[data-testid=prayer-pray]"))
+    ok("prayer buttons: Finished praying ends it and the button reads Pray now again", not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayer.button()") == "Pray now")
     # during a battle the prayer waits for it
     page.evaluate("window.__game.state.mode = 'battle'; window.__game.prayer.trigger('maghrib')")
     page.wait_for_timeout(2500)
@@ -3632,6 +3632,42 @@ def prayer_now(browser, ok, size, phone, tag):
        not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayer.button()") == "Pray now"
        and page.evaluate("window.__game.city().lanterns.every(l => !l.praying)"))
     ok(f"prayer now {tag}: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def prayer_now_main(browser, ok, size, phone, tag):
+    # Bayan, 12 December 13:18: "Keep the Pray now button also on the main game link. I really like it if the kid decides
+    # to pray later." On the normal link, with no place known, it shows once the tutorial is over and starts the prayer
+    ctx, page, errors = fresh_page(browser, size, phone=phone)
+    ok(f"prayer main {tag}: no Pray now while the tutorial runs ({page.evaluate('window.__game.prayer.button()')!r})",
+       page.evaluate("window.__game.prayer.button()") == "" and not page.is_visible("[data-testid=prayer-pray]"))
+    prayer_town(page)
+    page.goto(URL, wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+    page.wait_for_timeout(1500)
+    if page.is_visible("[data-testid=prayer-ask-no]"):
+        press(page, phone, "[data-testid=prayer-ask-no]")
+    page.evaluate("window.__game.city().calm = true")
+    ok(f"prayer main {tag}: on the main link with no place known there is a Pray now button ({page.evaluate('window.__game.prayer.button()')!r}, place {page.evaluate('window.__game.prayer.loc()')})",
+       page.evaluate("window.__game.prayer.button()") == "Pray now" and page.is_visible("[data-testid=prayer-pray]") and page.evaluate("window.__game.prayer.loc()") is None)
+    box = page.evaluate("""(() => { const b = document.getElementById('bar').getBoundingClientRect(), r = document.getElementById('prayer-pray').getBoundingClientRect();
+      const hit = [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent && e.id !== 'prayer-pray' && !e.contains(document.getElementById('prayer-pray'))).some(e => { const q = e.getBoundingClientRect();
+        return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
+      return { inside: r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom && r.right <= innerWidth, hit, h: r.height }; })()""")
+    ok(f"prayer main {tag}: the button sits inside the bar and overlaps nothing ({box})", box["inside"] and not box["hit"] and box["h"] >= 36)
+    page.screenshot(path=prayer_out() / f"praynow_main_{tag}.png")
+    press(page, phone, "[data-testid=prayer-pray]")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
+    ok(f"prayer main {tag}: pressing it starts the prayer at once and it reads Finished praying ({page.evaluate('window.__game.prayer.button()')!r})",
+       page.evaluate("window.__game.prayerScene().on") and page.evaluate("window.__game.prayer.button()") == "Finished praying")
+    page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=90000)
+    press(page, phone, "[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    page.wait_for_timeout(500)
+    ok(f"prayer main {tag}: Finished praying ends it and the button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})",
+       not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.prayer.button()") == "Pray now"
+       and page.evaluate("window.__game.city().lanterns.every(l => !l.praying)"))
+    ok(f"prayer main {tag}: no page errors {errors}", not errors)
     ctx.close()
 
 
@@ -3856,7 +3892,11 @@ PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, 
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
           "7": lambda b, ok: prayer_now(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "8": lambda b, ok: prayer_now(b, ok, {"width": 390, "height": 844}, True, "phone"),
-          "9": prayer_quiet, "10": battle_quiet, "11": prayer_search, "12": https_redirect, "13": prayer_all}
+          "9": prayer_quiet, "10": battle_quiet, "11": prayer_search, "12": https_redirect, "13": prayer_all,
+          "14": lambda b, ok: prayer_now_main(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
+          "15": lambda b, ok: prayer_now_main(b, ok, {"width": 390, "height": 844}, True, "phone"),
+          "16": lambda b, ok: prayer_now_main(b, ok, {"width": 844, "height": 390}, True, "side"),
+          "17": lambda b, ok: prayer_now_main(b, ok, {"width": 1024, "height": 768}, False, "1024")}
 
 
 def prayer_run(browser, ok):
