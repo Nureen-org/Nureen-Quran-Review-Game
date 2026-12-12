@@ -3958,9 +3958,16 @@ def judge_battles(page, phone, ok, tag):
     ok(f"judge ({tag}): Resume battle takes her back to al-Falaq where she left it", page.is_visible("#recite") and "113" in page.evaluate("document.getElementById('recite-surah').textContent"))
     real_press(page, phone, "#btn-other-surah")
     page.wait_for_timeout(300)
+    again = page.evaluate("(() => { const b = document.querySelector('#surah-list .leave'); return b && { disabled: b.disabled, text: b.textContent }; })()")
     real_press(page, phone, "#surah-list .leave")
     page.wait_for_timeout(1200)
-    ok(f"judge ({tag}): and leaving again is fine too", page.evaluate("window.__game.state.mode") == "city")
+    mode = page.evaluate("window.__game.state.mode")
+    if page.evaluate("window.__game.state.world.freeLeave === true"):
+        ok(f"judge ({tag}): and leaving again is fine too, no limit on this link ({again}, {mode})", mode == "city" and not again["disabled"])
+    else:
+        # Bayan, 12 December 09:14: on the normal link a challenge may be left once; the next must be finished
+        ok(f"judge ({tag}): the second time Leave is locked and she stays to finish the bridge ({again}, {mode})",
+           mode == "battle" and again == {"disabled": True, "text": "Finish this bridge to bring her home"})
 
 
 def judge_grab(page, phone, ok, tag):
