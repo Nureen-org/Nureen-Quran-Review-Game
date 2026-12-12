@@ -98,11 +98,15 @@ function readAloud(text) {
   if (voice) u.voice = voice;
   u.lang = voice?.lang ?? "en-GB";
   u.rate = 0.95;
+  // the music waits while the voice reads, and comes back after
+  u.onstart = () => sound.speak(true);
+  u.onend = u.onerror = () => sound.speak(false);
   synth.speak(u);
   return true;
 }
 function stopReading() {
   window.speechSynthesis?.cancel();
+  sound.speak(false);
 }
 const tutorialWords = () => {
   const title = $("tut-title").textContent.trim();
@@ -301,6 +305,7 @@ function renderInventory() {
     // the campfire in the bar has its flame too
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {
+      if (prayingNow()) return;
       if (selected) return setTool(null);
       if (!worldsSeen.unlocked.includes(worldOf(it.kind))) return toast(MSG.worldLocked(WORLD_TABS[worldOf(it.kind)]));
       if (state.world.stars < it.price && !starsHint()) toast("noStars");
@@ -320,7 +325,7 @@ function showShovelCursor() {
 bus.on("tool-changed", showShovelCursor);
 bus.on("tool-changed", renderInventory);
 
-$("btn-shovel").onclick = () => setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
+$("btn-shovel").onclick = () => !prayingNow() && setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state.tool) setTool(null);
 });
@@ -333,7 +338,7 @@ window.addEventListener("contextmenu", (e) => {
 
 bus.on("cell-clicked", (c, r) => {
   const tool = state.tool;
-  if (!tool) return;
+  if (!tool || prayingNow()) return;
   if (tool.type === "place") {
     const res = place(state.world, tool.kind, c, r);
     if (!res.ok) {
@@ -413,7 +418,7 @@ function showUndo() {
 }
 bus.on("tool-changed", () => showUndo());
 $("btn-undo").onclick = () => {
-  if (state.mode !== "city") return;
+  if (state.mode !== "city" || prayingNow()) return;
   // with something in hand, Undo only puts it away (a carried item stays where it stood)
   const tool = state.tool;
   if (tool && tool.type !== "shovel") return setTool(null);
@@ -438,6 +443,7 @@ window.addEventListener("keydown", (e) => {
 // A tap on something already placed picks it up; it follows the pointer and a
 // second tap puts it down. Esc, a right click or a capture leaves it where it was.
 bus.on("item-picked", (id, dragged = false) => {
+  if (prayingNow()) return;
   const it = state.world.items.find((x) => x.id === id);
   // carried by a drag it goes down where it is let go, so the "tap where it goes" line is not needed
   if (it && !state.tool) setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
@@ -455,6 +461,7 @@ bus.on("dark-mix", (mix) => sound.city(mix));
 // ---------- bar buttons ----------
 $("btn-battle").onclick = () => {
   sound.unlock();
+  if (prayingNow()) return;
   bus.emit("start-capture");
 };
 $("btn-help").onclick = () => openTutorial();
@@ -539,6 +546,24 @@ window.addEventListener("pageshow", keepAwake);
 // some browsers grant it only after a tap
 document.addEventListener("pointerdown", keepAwake);
 keepAwake();
+
+// While the Nureens pray (Bayan, 11 December evening) building, moving, the
+// shovel, Undo and Start battle are greyed and do nothing until Finished praying;
+// no music plays from the call to prayer until then.
+function prayingNow() {
+  return Boolean(game.scene.getScene("city")?.praying);
+}
+bus.on("prayer-start", () => {
+  if (state.tool) setTool(null);
+  document.body.classList.add("praying");
+  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
+  sound.pray(true);
+});
+bus.on("prayer-end", () => {
+  document.body.classList.remove("praying");
+  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).removeAttribute("aria-disabled");
+  sound.pray(false);
+});
 
 // ---------- capture and battle ----------
 let battle = null;

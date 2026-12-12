@@ -3578,11 +3578,99 @@ def prayer_now(browser, ok, size, phone, tag):
     ctx.close()
 
 
+def prayer_quiet(browser, ok):
+    # card 4 (Bayan's phone, 11 December evening): no music from the call to prayer until Finished praying, even after Pray along;
+    # building, moving, the shovel, Undo and Start battle greyed and doing nothing; faces upright and to the front in every pose
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    prayer_town(page)
+    prayer_open(page)
+    page.evaluate("window.__game.state.world.stars = 500")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
+    page.click("[data-testid=prayer-along]")
+    quiet = []
+    for _ in range(12):
+        page.wait_for_timeout(500)
+        quiet.append(all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+    ok(f"prayer quiet: after Pray along no music plays ({quiet.count(True)} of {len(quiet)} looks quiet)", all(quiet))
+    page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=120000)
+    page.evaluate("window.__tilt = 0; window.__game.city().events.on('postupdate', () => { for (const l of window.__game.city().lanterns) if (l.praying) window.__tilt = Math.max(window.__tilt, Math.abs(l.angle)); })")
+    grey = page.evaluate("""['btn-shovel', 'btn-undo', 'btn-battle'].map(id => { const e = document.getElementById(id); return [e.getAttribute('aria-disabled'), +getComputedStyle(e).opacity]; })
+      .concat([[null, +getComputedStyle(document.querySelector('#inventory .items .item')).opacity]])""")
+    ok(f"prayer quiet: the shovel, Undo, Start battle and the shop are greyed ({grey})", all(o < 0.6 for _, o in grey) and all(a == "true" for a, _ in grey[:3]))
+    n0, s0 = len(page.evaluate("window.__game.state.world.items")), stars(page)
+    # aria-disabled: Playwright would wait for them to be enabled, so the presses are forced (a real click at the button all the same)
+    page.click("[data-testid=item-tent]", force=True)
+    page.mouse.click(640, 300)
+    page.click("[data-testid=shovel]", force=True)
+    page.click("[data-testid=start-battle]", force=True)
+    page.wait_for_timeout(600)
+    # a tap on something placed does not pick it up
+    water = page.evaluate("(() => { const it = window.__game.state.world.items.find(i => i.kind.startsWith('water')); return window.__game.cellToScreen(it.col, it.row); })()")
+    page.mouse.click(water["x"], water["y"])
+    page.wait_for_timeout(300)
+    st = page.evaluate("({ tool: window.__game.state.tool, mode: window.__game.state.mode, on: window.__game.prayerScene().on })")
+    ok(f"prayer quiet: pressing them does nothing: no tool, no battle, nothing built ({st})",
+       st["tool"] is None and st["mode"] == "city" and st["on"] and len(page.evaluate("window.__game.state.world.items")) == n0 and stars(page) == s0)
+    page.wait_for_timeout(16000)
+    pose = page.evaluate("({ tilt: window.__tilt, front: window.__game.city().lanterns.filter(l => l.praying).map(l => l.facing) })")
+    ok(f"prayer quiet: in every pose her face stays upright and to the front (largest tilt {pose['tilt']} degrees, facing {set(pose['front'])})", pose["tilt"] == 0 and pose["front"] and set(pose["front"]) == {"down"})
+    page.screenshot(path=prayer_out() / "pray_finished.png")
+    ok("prayer quiet: still no music while they pray", all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    try:
+        page.wait_for_function("Object.values(window.__game.sound.music).some(a => !a.paused && a.volume > 0.05)", timeout=10000)
+        back = True
+    except Exception:
+        back = False
+    grey = page.evaluate("['btn-shovel', 'btn-undo', 'btn-battle'].map(id => document.getElementById(id).getAttribute('aria-disabled'))")
+    ok(f"prayer quiet: after Finished praying the music comes back and the buttons work again ({back}, {grey})", back and grey == [None, None, None])
+    page.click("[data-testid=item-tent]")
+    ok("prayer quiet: and the shop picks an item again", (page.evaluate("window.__game.state.tool") or {}).get("kind") == "tent")
+    page.keyboard.press("Escape")
+    # with the sound off before the prayer it stays off after
+    page.click("[data-testid=sound]")
+    page.evaluate("window.__game.prayer.trigger('isha')")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=15000)
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    page.wait_for_timeout(2000)
+    ok("prayer quiet: with the sound off before, no music after either", all(m["paused"] or m["volume"] == 0 for m in music(page).values()))
+    ok(f"prayer quiet: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def battle_quiet(browser, ok):
+    # card 4 (Bayan's mail): the music pauses while the child recites in the battle and comes back after
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.mouse.click(640, 120)
+    start_battle(page)
+    page.click("[data-testid=surah-112]")
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    page.wait_for_timeout(2500)
+    before = any(not m["paused"] and m["volume"] > 0.05 for m in music(page).values())
+    page.click("[data-testid=record]")
+    page.wait_for_timeout(800)
+    during = all(m["paused"] or m["volume"] == 0 for m in music(page).values())
+    page.click("[data-testid=record]")
+    page.wait_for_function("document.getElementById('recite-status').textContent.length > 0", timeout=10000)
+    try:
+        page.wait_for_function("Object.values(window.__game.sound.music).some(a => !a.paused && a.volume > 0.05)", timeout=10000)
+        after = True
+    except Exception:
+        after = False
+    ok(f"battle quiet: music before reciting ({before}), none while she recites ({during}), back after ({after})", before and during and after)
+    ok(f"battle quiet: no page errors {errors}", not errors)
+    ctx.close()
+
+
 PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
           "7": lambda b, ok: prayer_now(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
-          "8": lambda b, ok: prayer_now(b, ok, {"width": 390, "height": 844}, True, "phone")}
+          "8": lambda b, ok: prayer_now(b, ok, {"width": 390, "height": 844}, True, "phone"),
+          "9": prayer_quiet, "10": battle_quiet}
 
 
 def prayer_run(browser, ok):

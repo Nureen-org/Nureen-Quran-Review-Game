@@ -853,7 +853,7 @@ export class CityScene extends Phaser.Scene {
       }
       // with nothing in hand, a press on something already placed may become a
       // drag that carries it (Bayan, 11 December: moving items by dragging them)
-      if (!state.tool && state.mode === "city") {
+      if (!state.tool && state.mode === "city" && !this.praying) {
         const [c, r] = this.plainCell(p);
         const it = itemAt(state.world, c, r);
         if (it) down.grab = { id: it.id, off: [it.col - c, it.row - r] };
@@ -976,6 +976,7 @@ export class CityScene extends Phaser.Scene {
   // A tap or click on the world. With a finger, the first tap away from the
   // item brings it there, so the child sees where it will go; a tap on it puts it down.
   tap(p, down) {
+    if (this.praying) return; // nothing is built, moved or dug while the Nureens pray
     const tool = state.tool;
     if (!tool) {
       // a tap on something already placed picks it up to move it

@@ -176,9 +176,14 @@ export class Prayer {
     for (const m of act.mine) {
       const l = m.l;
       if (!m.arrived || !l.active) continue;
-      if (m.base === undefined) m.base = { sx: l.scaleX, sy: l.scaleY, y: l.y };
-      l.setAngle(p.angle);
-      l.setScale(m.base.sx, m.base.sy * p.squash);
+      if (m.base === undefined) m.base = { sx: l.scaleX, sy: l.scaleY, x: l.x, y: l.y };
+      // her face stays upright and to the front in every pose (Bayan, 11 December evening: "put their
+      // face facing forward"): no tilt; a bow is shown by squashing her lower, sinking a little and a
+      // small step forward, the more the deeper the pose
+      const lean = p.angle / 58;
+      l.setAngle(0);
+      l.setScale(m.base.sx * (1 + 0.06 * lean), m.base.sy * p.squash);
+      l.x = m.base.x + lean * 0.08 * this.lanternH;
       l.y = m.base.y + p.drop * this.lanternH;
     }
   }
@@ -202,6 +207,7 @@ export class Prayer {
       if (m.base) {
         l.setAngle(0);
         l.setScale(m.base.sx, m.base.sy);
+        l.x = m.base.x;
         l.y = m.base.y;
       }
       // a lantern still walking to her place, or still standing in it: off for a walk

@@ -33,6 +33,8 @@ export class Sound {
     this.held = false; // while the tutorial is open
     this.suspended = false; // while the child is away from the page
     this.adhanOn = false; // while the call to prayer plays: no music
+    this.praying = false; // while the Nureens pray, until Finished praying: no music (Bayan, 11 December)
+    this.speaking = false; // while a text is read aloud: no music under the voice
     this.adhanAudio = null;
     this.effects = new Set(); // effects still playing, so they can be stopped
     // the siren, the shovel and the stars are loaded at the start, so each
@@ -66,7 +68,7 @@ export class Sound {
     // started inside the click, which some browsers need before they allow
     // music later; paused again straight away if music is not wanted yet
     for (const a of Object.values(this.music)) {
-      a.play().then(() => (this.held || this.suspended) && a.pause()).catch(() => {});
+      a.play().then(() => (this.held || this.suspended || this.quietNow()) && a.pause()).catch(() => {});
     }
   }
 
@@ -215,6 +217,23 @@ export class Sound {
     this.step();
   }
 
+  /** The Nureens pray: no music from the call to prayer until Finished praying; it comes back after only if the sound is on. */
+  pray(on) {
+    this.praying = on;
+    this.step();
+  }
+
+  /** A text read aloud: the music waits under the voice. */
+  speak(on) {
+    this.speaking = on;
+    this.step();
+  }
+
+  /** Whether the music must be silent now: reciting, the call to prayer, the prayer, or a voice reading. */
+  quietNow() {
+    return this.silenced || this.adhanOn || this.praying || this.speaking;
+  }
+
   step() {
     // by the clock, so a slow page fades in the same time
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -228,7 +247,7 @@ export class Sound {
         if (!a.paused) a.pause();
         continue;
       }
-      if (this.silenced || this.adhanOn) {
+      if (this.quietNow()) {
         // at once, so no music lands in the recording; paused too, as an
         // iPhone does not let a page change a track's volume
         a.volume = 0;

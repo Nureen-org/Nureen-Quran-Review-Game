@@ -233,6 +233,8 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 /* Pray now on the judge link, and Finished praying on every link while the Nureens pray (Bayan, 11 December) */
 #prayer-pray { min-height: 40px; margin-left: 6px; padding: 2px 10px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; font-size: 0.85rem; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #prayer-pray.on { background: #3a2550; border-color: #3a2550; color: #fff; }
+/* while the Nureens pray: building, the shovel, Undo and Start battle greyed out (Bayan, 11 December evening) */
+body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
 /* on a middle-sized screen (up to 1100 pixels: with 50 stars to start, the shop row had no room at 1024) the countdown tops the column of buttons at the right of the bar */
 @media (min-width: 701px) and (max-width: 1100px) {
   .bar-buttons #prayer-slot { display: flex; }
