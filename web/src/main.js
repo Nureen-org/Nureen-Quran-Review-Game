@@ -9,6 +9,7 @@ import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
 import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
+import { battleWorld } from "./logic/bridge.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
@@ -708,8 +709,9 @@ bus.on("calm-sound", (name) => {
   if (!sound.silenced) sound.effect(name, 0.6);
 });
 
-bus.on("captured", (tint) => {
+bus.on("captured", (tint, world) => {
   state.captive = tint;
+  state.captiveWorld = world;
   toast("captured");
   // the fog's wind that warned her goes on; otherwise it starts now
   ringSiren();
@@ -745,10 +747,11 @@ function startBattle() {
   locked = leaveLocked(state.world);
   const back = paused;
   paused = null;
-  battle = back ? back.battle : newBattle();
+  battle = back ? back.battle : { ...newBattle(), world: battleWorld({ world: state.captiveWorld }) };
   lastSurah = null;
-  // the battle scene starts from where the darkness and the cracked ground were
-  state.battleStart = { darkness: battle.darkness, mistakes: battle.mistakes };
+  // the battle scene starts from where the darkness and the cracked ground were,
+  // in the world she was taken from (a battle kept from before has none: the desert)
+  state.battleStart = { darkness: battle.darkness, mistakes: battle.mistakes, world: battleWorld(battle) };
   // the panel shows first: the battle scene lays out its stage round it
   document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;

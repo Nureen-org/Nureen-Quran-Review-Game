@@ -12,6 +12,7 @@ import Phaser from "phaser";
 import { bus, state, RES } from "../state.js";
 import { makeLantern } from "../lantern.js";
 import { preloadAll, createAnims } from "./preload.js";
+import { shoreLook, homePath } from "../logic/bridge.js";
 
 const PANEL_H = 330; // the controls cover the bottom of the screen
 const CRACK_FRAMES = 8; // most mistakes shown, as a little mist drifting back
@@ -24,7 +25,8 @@ const COBBLE = 34; // about this many pixels of bridge to a cobble
 const STONE = { fill: 0xd9b57a, light: 0xf2d9a6, dark: 0x9c7a48, edge: 0x6f5634 };
 const FLOWERS = [0xffb8cf, 0xfff0a0, 0xcdb1ff, 0xffffff, 0xffc98a];
 const WATER_TOP = 0xcfe0e4, WATER_BOTTOM = 0x9fc0c8;
-const SAND = 0xecd3a0, WET_SAND = 0xc7aa76;
+const PATH_TILE = 130; // the town's path tiles are 130 pixels square, the ground tiles 128
+const GROUND_TILE = 128;
 
 export class BattleScene extends Phaser.Scene {
   constructor() {
@@ -63,6 +65,10 @@ export class BattleScene extends Phaser.Scene {
     this.puffs = []; // the mist over the water
     this.hitSeq = 0; // meter changes heard, and the newest one shown (onHit)
     this.appliedSeq = 0;
+    // the world she was taken from (Bayan, 12 December 16:06): its ground, house
+    // and plants on the shore and the island, and its path leading home
+    this.world = start.world || "desert";
+    this.look = shoreLook(this.world);
     this.makeTextures();
 
     // calm water under soft light
@@ -80,8 +86,10 @@ export class BattleScene extends Phaser.Scene {
     const unit = Math.min(W, H * 1.6);
     this.unit = unit;
     const deckY = H * 0.66;
-    this.shoreX = Math.max(46, W * 0.14);
+    this.shoreX = Math.max(64, W * 0.14);
     this.island = { x: W * 0.78, y: deckY + unit * 0.02, rx: Math.max(64, W * 0.16), ry: Math.max(22, unit * 0.06) };
+    // the shore's ground and path are drawn on a grid of cells this many pixels square
+    this.cell = Phaser.Math.Clamp(Math.round(this.shoreX * 0.3), 20, 40);
     this.drawShore(W, H, deckY, unit);
     this.drawIsland(unit);
     this.bridge = { x0: this.shoreX - 6, x1: this.island.x - this.island.rx * 0.72, y: deckY, arc: Math.min(26, H * 0.06), h: Math.max(16, Math.min(28, unit * 0.045)) };
@@ -157,37 +165,89 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  // The town's side: warm sand with a soft wet edge, a palm and a house.
-  drawShore(W, H, deckY, unit) {
-    const g = this.add.graphics().setDepth(2);
-    const pts = [{ x: -10, y: -10 }];
-    for (let i = 0; i <= 12; i++) {
-      const y = (i / 12) * (H + 20);
-      pts.push({ x: this.shoreX + Math.sin(i * 1.3) * 6, y });
-    }
-    pts.push({ x: -10, y: H + 40 });
-    g.fillStyle(WET_SAND, 1).fillPoints(pts.map((p) => ({ x: p.x + 7, y: p.y })), true);
-    g.fillStyle(SAND, 1).fillPoints(pts, true);
-    const prop = (key, x, y, h, depth) => {
-      if (!this.textures.exists(key)) return;
-      const img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(depth);
-      img.setScale(h / img.height);
-    };
-    prop("tree1", this.shoreX * 0.45, deckY - unit * 0.12, unit * 0.3, 2.5);
-    prop("house3", this.shoreX * 0.3, deckY + unit * 0.3, unit * 0.2, 2.6);
+  // A ground shape filled with the world's ground: its colour, and for the new
+  // worlds its own ground tile over it, cut to the shape.
+  fillGround(draw, depth) {
+    const look = this.look;
+    const g = this.add.graphics().setDepth(depth);
+    g.fillStyle(look.ground, 1);
+    draw(g);
+    if (!look.tile || !this.textures.exists(look.tile)) return;
+    const shape = this.make.graphics({}, false);
+    shape.fillStyle(0xffffff, 1);
+    draw(shape);
+    const tiles = this.add.tileSprite(0, 0, this.screenW + 40, this.stageH + 40, look.tile).setOrigin(0).setDepth(depth);
+    tiles.setTileScale(this.cell / GROUND_TILE);
+    tiles.setMask(shape.createGeometryMask());
   }
 
-  // Her island: a small round of sand with a wet rim and a little cactus.
+  // A picture standing on the ground at (x, y), `h` pixels tall; ox and oy are
+  // the share of its width and height that stands on that point.
+  prop(key, x, y, h, depth, ox = 0.5, oy = 1) {
+    if (!this.textures.exists(key)) return null;
+    const img = this.add.image(x, y, key).setOrigin(ox, oy).setDepth(depth);
+    img.setScale(h / img.height);
+    return img;
+  }
+
+  // The town's side, in the world she was taken from: its ground with a soft
+  // wet edge, a house with its path running down to the foot of the bridge,
+  // and a tree or two. The edge runs straight where the path meets the bridge.
+  drawShore(W, H, deckY, unit) {
+    const look = this.look, T = this.cell, sx = this.shoreX;
+    const pts = [{ x: -10, y: -10 }];
+    for (let i = 0; i <= 16; i++) {
+      const y = (i / 16) * (H + 20);
+      pts.push({ x: Math.abs(y - deckY) < T ? sx + 2 : sx + Math.sin(i * 1.3) * 6, y });
+    }
+    pts.push({ x: -10, y: H + 40 });
+    const rim = this.add.graphics().setDepth(2);
+    rim.fillStyle(look.rim, 1).fillPoints(pts.map((p) => ({ x: p.x + 7, y: p.y })), true);
+    this.fillGround((g) => g.fillPoints(pts, true), 2);
+
+    // the path home: from the bridge foot left along the deck's row, then up
+    // to the house door, in the world's own path tiles
+    const houseCol = Math.max(1, Math.min(3, Math.floor((sx * 0.55) / T)));
+    const rise = 1;
+    const cellX = (col) => sx - (col + 0.5) * T, cellY = (row) => deckY + row * T;
+    this.homeCells = homePath(houseCol, rise);
+    this.pathTiles = [];
+    for (const c of this.homeCells) {
+      const key = `${look.path}_${c.sides}`;
+      if (!this.textures.exists(key)) continue;
+      const img = this.add.image(cellX(c.col), cellY(c.row), key).setDepth(2.2);
+      // a pixel of overlap, as in the town, so no hairline shows between tiles
+      img.setScale((T + 1) / PATH_TILE);
+      this.pathTiles.push(img);
+    }
+    // the way she walks home, cell by cell from the bridge to the door
+    this.homeWay = this.homeCells.map((c) => [cellX(c.col), cellY(c.row)]);
+
+    // the house stands with its door at the top of the path
+    const door = this.homeWay.at(-1);
+    const hs = look.house;
+    const tex = this.textures.exists(hs.key) ? this.textures.get(hs.key).getSourceImage() : null;
+    // its right wall ends at the water's edge, and its roof stays on screen
+    const fitW = (sx + 8 - door[0]) / (1 - hs.door);
+    const houseH = tex ? Math.min(unit * hs.h, (fitW * tex.height) / tex.width, (door[1] - T * 0.45 - 4) / hs.base) : 0;
+    this.house = this.prop(hs.key, door[0], door[1] - T * 0.45, Math.max(24, houseH), 2.6, hs.door, hs.base);
+    // a tree behind the house, a little to its left
+    const tr = look.tree;
+    this.prop(tr.key, Math.max(T * 0.4, door[0] - T * 1.6), door[1] - T * 1.1, Math.min(unit * tr.h, sx * 1.3), 2.5);
+    // and something small by the path, below the deck
+    for (const ex of look.shoreExtra) this.prop(ex.key, Math.max(T * 0.6, sx - T * 2.4), deckY + T * 2.2, Math.max(16, unit * ex.h), 2.55);
+  }
+
+  // Her island: a small round of the world's ground with a wet rim and a plant or two.
   drawIsland(unit) {
     const { x, y, rx, ry } = this.island;
+    const look = this.look;
     const g = this.add.graphics().setDepth(2);
-    g.fillStyle(WET_SAND, 1).fillEllipse(x, y + ry * 0.25, rx * 2.08, ry * 2.1);
-    g.fillStyle(SAND, 1).fillEllipse(x, y, rx * 2, ry * 2);
-    g.fillStyle(0xf6e2b8, 1).fillEllipse(x - rx * 0.15, y - ry * 0.25, rx * 1.2, ry * 0.9);
-    if (this.textures.exists("cactus2")) {
-      const bush = this.add.image(x + rx * 0.66, y + ry * 0.2, "cactus2").setOrigin(0.5, 1).setDepth(2.4);
-      bush.setScale((unit * 0.1) / bush.height);
-    }
+    g.fillStyle(look.rim, 1).fillEllipse(x, y + ry * 0.25, rx * 2.08, ry * 2.1);
+    this.fillGround((s) => s.fillEllipse(x, y, rx * 2, ry * 2), 2);
+    const light = this.add.graphics().setDepth(2);
+    light.fillStyle(look.light, look.tile ? 0.45 : 1).fillEllipse(x - rx * 0.15, y - ry * 0.25, rx * 1.2, ry * 0.9);
+    for (const p of look.island) this.prop(p.key, x + rx * p.dx, y + ry * p.dy, unit * p.h, 2.4);
   }
 
   // The mist: soft puffs drifting slowly over the water and round the island.
@@ -355,8 +415,10 @@ export class BattleScene extends Phaser.Scene {
     this.idle.stop();
     this.lantern.y = this.lanternY;
     this.lantern.setScared(false);
-    const walk = { u: 1 };
+    const walk = { u: 1 }, home = { t: 0 };
     const [endX, endY] = this.deckPoint(1);
+    // from the foot of the bridge along the path home
+    const way = [this.deckPoint(0), ...this.homeWay];
     this.time.delayedCall(900, () => {
       bus.emit("calm-sound", "walk_home");
       // onto the bridge, across, and onto the shore
@@ -370,7 +432,14 @@ export class BattleScene extends Phaser.Scene {
               this.lantern.setPosition(x, y + 2 - Math.abs(Math.sin(walk.u * Math.PI * 7)) * 4);
             },
           },
-          { targets: this.lantern, x: this.shoreX * 0.55, y: this.bridge.y + 4, duration: 450, ease: "Sine.easeOut" },
+          // and home along the path, to the door of the house
+          {
+            targets: home, t: 1, duration: 700 + 260 * way.length, ease: "Sine.easeInOut",
+            onUpdate: () => {
+              const [x, y] = this.alongWay(way, home.t);
+              this.lantern.setPosition(x, y + 4 - Math.abs(Math.sin(home.t * Math.PI * way.length)) * 4);
+            },
+          },
         ],
         onComplete: () => {
           this.walked = true;
@@ -378,6 +447,26 @@ export class BattleScene extends Phaser.Scene {
         },
       });
     });
+  }
+
+  /** A point a share t (0 to 1) of the way along a line of points. */
+  alongWay(way, t) {
+    const lens = [];
+    let total = 0;
+    for (let i = 1; i < way.length; i++) {
+      const d = Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]);
+      lens.push(d);
+      total += d;
+    }
+    let left = Phaser.Math.Clamp(t, 0, 1) * total;
+    for (let i = 0; i < lens.length; i++) {
+      if (left <= lens[i] || i === lens.length - 1) {
+        const f = lens[i] ? Math.min(1, left / lens[i]) : 1;
+        return [way[i][0] + (way[i + 1][0] - way[i][0]) * f, way[i][1] + (way[i + 1][1] - way[i][1]) * f];
+      }
+      left -= lens[i];
+    }
+    return way.at(-1);
   }
 
   homeStars() {

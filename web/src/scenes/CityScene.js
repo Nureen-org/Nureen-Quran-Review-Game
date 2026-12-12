@@ -5,6 +5,7 @@ import Phaser from "phaser";
 import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, START_RECT, MAP, ARM, openRect, boundRect, hasOuter, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
 import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld } from "../logic/worlds.js";
+import { captureWorld } from "../logic/bridge.js";
 import { itemAt, placeProblem, moveProblem, pathKindAt } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
@@ -1851,6 +1852,8 @@ export class CityScene extends Phaser.Scene {
     const [tx, ty] = pts.at(-1).map((v) => v * CELL);
     // the land will grow on the side she is taken from (Bayan, 10 December 19:26)
     state.world.captureSide = sideOf(state.world.land, tx / CELL, ty / CELL);
+    // and the bridge scene shows the world of the ground she is taken from (Bayan, 12 December 16:06)
+    l.takenFrom = captureWorld(state.world.land, tx / CELL, ty / CELL);
     let length = 0;
     for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
@@ -1882,7 +1885,7 @@ export class CityScene extends Phaser.Scene {
               grab.destroy();
               this.tendril?.remove();
               l.setVisible(false);
-              bus.emit("captured", l.tint);
+              bus.emit("captured", l.tint, l.takenFrom);
             },
           });
         });

@@ -2955,6 +2955,72 @@ def worlds_hop(browser, ok):
     ctx.close()
 
 
+# Bayan, game doc 12 December 16:06: the bridge scene shows the world the lantern was taken from, with its path leading home
+BRIDGE_WORLD = """(() => { const b = window.__game.game.scene.getScene('battle');
+  return { world: b.world, battle: window.__game.battle().world, paths: (b.pathTiles || []).map(t => t.texture.key),
+           house: b.house && b.house.texture.key, walked: b.walked, way: b.homeWay, lantern: [b.lantern.x, b.lantern.y], shoreX: b.shoreX }; })()"""
+PATH_PREFIX = {"desert": "path_", "mushroom": "m_path_", "shipwreck": "s_path_"}
+
+
+def take_from(page, c, r):
+    """The darkness takes a lantern standing on cell (c, r), at once."""
+    page.evaluate(f"""(() => {{ const s = window.__game.city(), l = s.lanterns.find(x => !x.captured && !x.inside && x.visible);
+      s.stopWalk(l); l.setPosition(({c} + 0.5) * 64, ({r} + 0.7) * 64); s.startCapture(l, true); }})()""")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+    page.wait_for_timeout(1200)
+
+
+def worlds_bridge(browser, ok):
+    for world, (c, r) in (("mushroom", (20, -20)), ("shipwreck", (20, 47))):
+        ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+        seed_land(page, ALL_OPEN)
+        page.evaluate("(() => { const s = window.__game.city(); s.calm = false; if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {}; s.catchAfter = Infinity; })()")
+        here = page.evaluate(f"window.__game.worldAt({c}, {r})")
+        ok(f"bridge {world}: the test cell {c},{r} is {world} land ({here})", here == world)
+        take_from(page, c, r)
+        st = page.evaluate(BRIDGE_WORLD)
+        ok(f"bridge {world}: a lantern taken from {world} land opens the bridge in the {world} world, kept in the battle ({st['world']}, {st['battle']}, {st['house']})",
+           st["world"] == world and st["battle"] == world and st["house"] and st["house"].startswith("mushroom/" if world == "mushroom" else "autumn/"))
+        ok(f"bridge {world}: the shore shows that world's path, leading from the bridge foot to the house ({st['paths']})",
+           len(st["paths"]) >= 3 and all(k.startswith(PATH_PREFIX[world]) for k in st["paths"]) and st["way"][0][0] < st["shoreX"])
+        page.screenshot(path=SHOTS / f"bridge_world_{world}.png")
+        # left part way and taken up again: the same world
+        page.click("[data-testid=surah-113]")
+        FAKE["stop_after"] = 2
+        recite_surah(page, 1000, "Keep going")
+        page.wait_for_timeout(1500)
+        leave_part_way(page)
+        ok(f"bridge {world}: Leave goes back to the town ({page.evaluate('window.__game.state.mode')})", page.evaluate("window.__game.state.mode") == "city")
+        page.click("[data-testid=start-battle]")
+        page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+        page.wait_for_timeout(1200)
+        st = page.evaluate(BRIDGE_WORLD)
+        ok(f"bridge {world}: the challenge taken up again shows the same world ({st['world']}, {st['battle']})", st["world"] == world and st["battle"] == world)
+        # the win: she walks home along the path to the house door
+        page.click("#btn-other-surah")
+        page.click("[data-testid=surah-112]")
+        recite_surah(page, 1000, "Well done")
+        page.wait_for_function("window.__game.game.scene.getScene('battle').walked === true", timeout=15000)
+        st = page.evaluate(BRIDGE_WORLD)
+        door = st["way"][-1]
+        ok(f"bridge {world}: after the win she walks home along the path to the door ({st['lantern']} vs {door})",
+           abs(st["lantern"][0] - door[0]) < 2 and abs(st["lantern"][1] - door[1]) < 8 and st["lantern"][0] < st["shoreX"])
+        page.screenshot(path=SHOTS / f"bridge_world_{world}_home.png")
+        ok(f"bridge {world}: no page errors {errors}", not errors)
+        ctx.close()
+    # a town with no land past the desert: always the desert, as before
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("(() => { const s = window.__game.city(); s.startCapture(s.lanterns.find(x => !x.captured && !x.inside && x.visible), true); })()")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+    page.wait_for_timeout(1200)
+    st = page.evaluate(BRIDGE_WORLD)
+    ok(f"bridge desert: a town with only the desert shows the desert shore with the desert path ({st['world']}, {st['house']}, {st['paths'][:2]})",
+       st["world"] == "desert" and st["house"] == "house3" and all(k.startswith("path_") for k in st["paths"]))
+    ok(f"bridge desert: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
@@ -2962,7 +3028,10 @@ def worlds_run(browser, ok):
         return worlds_cross_path(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "hop":
         return worlds_hop(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "bridge":
+        return worlds_bridge(browser, ok)
     worlds_hop(browser, ok)
+    worlds_bridge(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
     worlds_cross_path(browser, ok)
