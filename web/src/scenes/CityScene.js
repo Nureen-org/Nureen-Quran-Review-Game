@@ -44,11 +44,11 @@ function makeMote(scene) {
 }
 
 // Each world's ground (worlds.js says where each one lies); the desert keeps its sand.
-const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom", "tile_mushroom2"], shipwreck: ["tile_shipwreck", "tile_shipwreck2"] };
+const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom", "tile_mushroom2"], shipwreck: ["tile_autumn", "tile_autumn2"] };
 // the plain colour of each world's ground tiles, for the small squares along an
 // edge, and how many such squares a cell is cut into each way
 const EDGE_SPLIT = 8;
-const GROUND_COLOUR = { desert: 0xefbd68, mushroom: 0x5c9394, shipwreck: 0xb1734c };
+const GROUND_COLOUR = { desert: 0xefbd68, mushroom: 0x5c9394, shipwreck: 0x98a83a };
 
 // The cells from one cell to the next, joined side to side (never corner to
 // corner, so a painted path always joins up), the first cell left out.

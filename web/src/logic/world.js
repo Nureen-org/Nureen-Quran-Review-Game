@@ -1,6 +1,6 @@
 // A new world, and saving it in the browser.
 
-import { ITEMS, doorX } from "./catalogue.js";
+import { ITEMS, RETIRED, RETIRED_SIZE, doorX } from "./catalogue.js";
 import { openRect, isOpen, newLand, landFromLevel, validLand, isFull, outerFull, FULL_RECT, OUTER_FULL } from "./land.js";
 import { scatterNewLand } from "./scatter.js";
 import { newPower, validPower } from "./power.js";
@@ -77,6 +77,7 @@ export function load(storage, key = SAVE_KEY) {
     const raw = storage.getItem(key);
     if (!raw) return newWorld();
     const w = JSON.parse(raw);
+    retire(w);
     if (!valid(w)) return newWorld();
     landEdges(w);
     if (w.version === 3) grownBuildings(w);
@@ -90,6 +91,26 @@ export function load(storage, key = SAVE_KEY) {
   } catch {
     return newWorld();
   }
+}
+
+/**
+ * The shipwreck's items that the autumn world has nothing like (Bayan, 12
+ * December) become autumn items (RETIRED in catalogue.js): each keeps its id
+ * and its bottom row and stands in the middle of its old footprint. Runs on
+ * every load, before the save is checked; a town with none of them is
+ * unchanged. A kind the game never knew still gives a new world, as before.
+ */
+export function retire(world) {
+  if (!world || !Array.isArray(world.items)) return world;
+  for (const it of world.items) {
+    const to = it && RETIRED[it.kind];
+    if (!to || !Number.isInteger(it.col) || !Number.isInteger(it.row)) continue;
+    const [ow, oh] = RETIRED_SIZE[it.kind];
+    it.col += Math.floor((ow - ITEMS[to].w) / 2);
+    it.row += oh - ITEMS[to].h;
+    it.kind = to;
+  }
+  return world;
 }
 
 /**

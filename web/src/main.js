@@ -167,8 +167,8 @@ function showGrowth() {
 // ---------- build bar ----------
 let tab = "buildings";
 // The worlds' tabs (Bayan, 10 December 22:53): a row of Desert, Mushroom and
-// Shipwreck above Buildings, Nature and Props, shown only once a new world has
-// open land; before that the shop is as it always was. A world's tab is open
+// Autumn (the third world, "shipwreck" inside the game) above Buildings,
+// Nature and Props, shown only once a new world has open land; before that the shop is as it always was. A world's tab is open
 // only while some of its open land is in view (CityScene tells which), else it
 // is greyed with a lock. shopWorld is the world whose items the shop shows.
 let shopWorld = "desert";
@@ -381,8 +381,10 @@ function renderInventory() {
     b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
     b.setAttribute("aria-label", `${it.name}, ${it.price} stars`);
     b.title = it.name;
-    // drawn smaller in the bar too, as in the town (the young palm)
-    if (it.scale) b.querySelector("img").style.transform = `scale(${it.scale})`;
+    // drawn smaller in the bar too, as in the town (the young palm); shopScale
+    // when a picture already fills its square and would cover its price
+    const shopScale = it.shopScale ?? it.scale;
+    if (shopScale && shopScale !== 1) b.querySelector("img").style.transform = `scale(${shopScale})`;
     // the campfire in the bar has its flame too
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {

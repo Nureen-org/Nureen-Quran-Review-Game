@@ -15,12 +15,12 @@ const COLOURS = {
   // 11 December: the desert in the middle was missing on the bigger map)
   desert: "#f0c272",
   mushroom: "#6fb3ad",
-  shipwreck: "#9a6440",
+  shipwreck: "#98a83a",
   dark: "#dfe6eb",
   edge: "#c3cfd8",
   path: "#cf9550",
   m_path: "#386568",
-  s_path: "#eeaa6c",
+  s_path: "#e9ad5f",
   water: "#62c1b4",
   tree: "#4f9a35",
   cactus: "#3f7f2c",
@@ -37,7 +37,7 @@ function colourFor(kind) {
   if (def.flat) return COLOURS[kind] ?? COLOURS.path;
   if (def.tab === "buildings") return COLOURS.building;
   if (def.tab === "props") return COLOURS.prop;
-  if (def.world) return /rock/.test(kind) ? COLOURS.rock : COLOURS.tree;
+  if (def.world) return /rock|boulder/.test(kind) ? COLOURS.rock : COLOURS.tree;
   if (kind.startsWith("water")) return COLOURS.water;
   if (kind.startsWith("tree")) return COLOURS.tree;
   if (kind.startsWith("cactus")) return COLOURS.cactus;

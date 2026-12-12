@@ -2,7 +2,8 @@
 // gives back exactly half (Bayan, 9 December); all palms cost the same. Footprints are in grid cells.
 // sprite is the texture key, loaded from assets/props/<sprite>.png (paths from assets/tiles).
 // Two items may share a sprite at different sizes. scale draws the picture
-// smaller than its footprint (the young palm, Bayan, 9 December).
+// smaller than its footprint (the young palm, Bayan, 9 December). shopScale, if
+// given, is used in the shop instead (a picture that already fills its square).
 // water marks pools: lanterns walk round them and they are drawn at ground level.
 // base is where the thing meets the ground in its picture, as shares of the
 // picture's width [left, right] (measured from the bottom fifth of each
@@ -98,29 +99,57 @@ export const ITEMS = {
   m_tower_short: { world: "mushroom", tab: "props", name: "Lookout", price: 20, w: 2, h: 3, sprite: "mushroom/tower_short", base: [0.1, 0.9] },
   m_tower_tall: { world: "mushroom", tab: "props", name: "Tall lookout", price: 26, w: 2, h: 3, sprite: "mushroom/tower_tall", base: [0.1, 0.9] },
 
-  s_hut: { world: "shipwreck", tab: "buildings", name: "Hut", price: 30, w: 2, h: 3, sprite: "ship/cabin1", door: 0.51, doorBox: [0.38, 0.7, 0.64, 0.92], base: [0.22, 0.83] },
-  s_cabin: { world: "shipwreck", tab: "buildings", name: "Cabin", price: 50, w: 3, h: 3, sprite: "ship/cabin2", door: 0.5, doorBox: [0.35, 0.65, 0.65, 0.92], base: [0.18, 0.83] },
-  s_lighthouse: { world: "shipwreck", tab: "buildings", name: "Lighthouse", price: 60, w: 3, h: 4, sprite: "ship/lighthouse", door: 0.51, doorStyle: "arch", doorBox: [0.45, 0.87, 0.57, 0.95], base: [0.16, 0.84] },
-  s_house_tall: { world: "shipwreck", tab: "buildings", name: "Tall boat house", price: 80, w: 4, h: 5, sprite: "ship/house3", door: 0.51, doorBox: [0.42, 0.82, 0.6, 0.95], base: [0.24, 0.8] },
-  s_house: { world: "shipwreck", tab: "buildings", name: "Boat house", price: 100, w: 5, h: 4, sprite: "ship/house2", door: 0.63, doorBox: [0.6, 0.73, 0.66, 0.89], base: [0.2, 0.96] },
-  s_rock5: { world: "shipwreck", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "ship/rock5", base: [0.15, 0.85] },
-  s_rock4: { world: "shipwreck", tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "ship/rock4", base: [0.12, 0.88] },
-  s_rock3: { world: "shipwreck", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "ship/rock3", base: [0.12, 0.88] },
-  s_rock2: { world: "shipwreck", tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "ship/rock2", base: [0.1, 0.92] },
-  s_bush3: { world: "shipwreck", tab: "nature", name: "Small bush", price: 4, w: 1, h: 1, sprite: "ship/bush3", base: [0.1, 0.9] },
-  s_rock1: { world: "shipwreck", tab: "nature", name: "Big rock", price: 6, w: 1, h: 1, sprite: "ship/rock1", scale: 1.2, base: [0.12, 0.85] },
-  s_bush2: { world: "shipwreck", tab: "nature", name: "Bush", price: 6, w: 1, h: 1, sprite: "ship/bush2", scale: 1.2, base: [0.1, 0.9] },
-  s_bush1: { world: "shipwreck", tab: "nature", name: "Bushes", price: 8, w: 2, h: 2, sprite: "ship/bush1", base: [0.08, 0.92] },
-  s_tree1: { world: "shipwreck", tab: "nature", name: "Tree", price: 12, w: 2, h: 2, sprite: "ship/tree1", base: [0.35, 0.62] },
-  s_tree2: { world: "shipwreck", tab: "nature", name: "Leaning tree", price: 12, w: 2, h: 2, sprite: "ship/tree2", base: [0.38, 0.62] },
-  s_tree3: { world: "shipwreck", tab: "nature", name: "Wide tree", price: 12, w: 2, h: 2, sprite: "ship/tree3", base: [0.3, 0.55] },
-  s_wreck: { world: "shipwreck", tab: "nature", name: "Old boat", price: 26, w: 4, h: 2, sprite: "ship/wreck", base: [0.12, 0.95] },
+  // The third world is the autumn world (Bayan, game doc 12 December 09:39:
+  // "Switch the shipwreck to simple autumn: remove the graves and the target
+  // practice, and the weapons and the lamp posts"). Inside the game it is still
+  // called "shipwreck" and its items keep the s_ names, so a saved town keeps
+  // its land and its things, which now wear the autumn pictures. The old items
+  // with nothing like them in the autumn pack are in RETIRED below.
+  s_hut: { world: "shipwreck", tab: "buildings", name: "Mushroom cottage", price: 30, w: 2, h: 3, sprite: "autumn/mush_house", scale: 1.3, shopScale: 1, door: 0.516, doorStyle: "arch", doorBox: [0.405, 0.82, 0.628, 0.976], base: [0.2, 0.85] },
+  s_cabin: { world: "shipwreck", tab: "buildings", name: "Cottage", price: 50, w: 3, h: 3, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
+  s_house_tall: { world: "shipwreck", tab: "buildings", name: "Big cottage", price: 80, w: 4, h: 5, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
+  s_house: { world: "shipwreck", tab: "buildings", name: "Barn", price: 100, w: 5, h: 4, sprite: "autumn/barn", door: 0.646, doorBox: [0.545, 0.831, 0.748, 0.996], base: [0.22, 0.97] },
+  s_rock5: { world: "shipwreck", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "autumn/rock5", base: [0.2, 0.9] },
+  s_rock4: { world: "shipwreck", tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "autumn/rock4", base: [0.25, 0.95] },
+  s_rock3: { world: "shipwreck", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "autumn/rock3", base: [0.2, 0.93] },
+  s_rock2: { world: "shipwreck", tab: "nature", name: "Two rocks", price: 4, w: 1, h: 1, sprite: "autumn/rock2", base: [0.08, 0.92] },
+  s_mush3: { world: "shipwreck", tab: "nature", name: "Tiny toadstool", price: 4, w: 1, h: 1, sprite: "autumn/mush3", scale: 0.7, base: [0.3, 0.6] },
+  s_bush3: { world: "shipwreck", tab: "nature", name: "Small bush", price: 4, w: 1, h: 1, sprite: "autumn/bush_small", base: [0.15, 0.9] },
+  s_mush2: { world: "shipwreck", tab: "nature", name: "Small toadstool", price: 4, w: 1, h: 1, sprite: "autumn/mush2", scale: 0.8, base: [0.3, 0.6] },
+  s_rock1: { world: "shipwreck", tab: "nature", name: "Big rock", price: 6, w: 1, h: 1, sprite: "autumn/rock1", scale: 1.2, base: [0.18, 0.9] },
+  s_bush2: { world: "shipwreck", tab: "nature", name: "Berry bush", price: 6, w: 1, h: 1, sprite: "autumn/bush", scale: 1.2, base: [0.2, 0.9] },
+  s_mush1: { world: "shipwreck", tab: "nature", name: "Toadstool", price: 6, w: 1, h: 1, sprite: "autumn/mush1", base: [0.35, 0.65] },
+  s_logs2: { world: "shipwreck", tab: "nature", name: "Log stack", price: 6, w: 1, h: 1, sprite: "autumn/logs2", scale: 1.2, base: [0.15, 0.98] },
+  s_bush1: { world: "shipwreck", tab: "nature", name: "Bushes", price: 8, w: 2, h: 2, sprite: "autumn/bush_big", base: [0.08, 0.85] },
+  s_logs: { world: "shipwreck", tab: "nature", name: "Log pile", price: 8, w: 2, h: 1, sprite: "autumn/logs", base: [0.08, 0.99] },
+  s_tree3: { world: "shipwreck", tab: "nature", name: "Round tree", price: 12, w: 2, h: 2, sprite: "autumn/tree_small", base: [0.4, 0.65] },
+  s_tree2: { world: "shipwreck", tab: "nature", name: "Autumn tree", price: 12, w: 2, h: 2, sprite: "autumn/tree", scale: 1.1, shopScale: 1, base: [0.42, 0.66] },
+  s_tree1: { world: "shipwreck", tab: "nature", name: "Big autumn tree", price: 14, w: 2, h: 2, sprite: "autumn/tree_big", scale: 1.4, shopScale: 1, base: [0.4, 0.62] },
+  s_boulder2: { world: "shipwreck", tab: "nature", name: "Boulders", price: 14, w: 2, h: 2, sprite: "autumn/boulder2", base: [0.12, 0.92] },
+  s_boulder1: { world: "shipwreck", tab: "nature", name: "Big boulder", price: 16, w: 2, h: 2, sprite: "autumn/boulder1", base: [0.3, 0.95] },
   s_path: { world: "shipwreck", tab: "props", name: "Path", price: 2, w: 1, h: 1, sprite: "s_path", flat: true, path: true },
-  s_planks: { world: "shipwreck", tab: "props", name: "Old planks", price: 6, w: 2, h: 1, sprite: "ship/planks", base: [0.05, 0.95] },
-  s_bow: { world: "shipwreck", tab: "props", name: "Boat bow", price: 10, w: 2, h: 2, sprite: "ship/bow", base: [0.15, 0.75] },
-  s_chest: { world: "shipwreck", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "ship/chest", base: [0.05, 0.95] },
-  s_tower: { world: "shipwreck", tab: "props", name: "Lookout", price: 26, w: 2, h: 3, sprite: "ship/tower", base: [0.15, 0.85] },
+  s_box: { world: "shipwreck", tab: "props", name: "Wooden box", price: 4, w: 1, h: 1, sprite: "autumn/box", scale: 0.8, base: [0.25, 0.97] },
+  s_bucket: { world: "shipwreck", tab: "props", name: "Bucket", price: 4, w: 1, h: 1, sprite: "autumn/bucket", scale: 0.7, base: [0.2, 0.85] },
+  s_hay: { world: "shipwreck", tab: "props", name: "Hay bales", price: 10, w: 2, h: 2, sprite: "autumn/hay", base: [0.2, 0.98] },
+  s_pot: { world: "shipwreck", tab: "props", name: "Cooking pot", price: 12, w: 2, h: 2, sprite: "autumn/pot", base: [0.05, 0.95] },
+  s_chest: { world: "shipwreck", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "autumn/chest", scale: 0.8, base: [0.12, 0.92] },
+  s_wagon: { world: "shipwreck", tab: "props", name: "Wagon", price: 20, w: 3, h: 2, sprite: "autumn/wagon", base: [0.1, 0.92] },
 };
+
+// Items a saved town may hold that are no longer sold: the shipwreck's things
+// with nothing like them in the autumn pack. Each becomes an autumn item no
+// wider or taller than it, standing on the same bottom row inside its old
+// footprint, so it never covers a cell another item stands on (only the
+// bottom row blocks). See retire() in world.js.
+export const RETIRED = {
+  s_lighthouse: "s_cabin",
+  s_wreck: "s_logs",
+  s_planks: "s_logs",
+  s_bow: "s_hay",
+  s_tower: "s_hay",
+};
+// Their old footprints [w, h], which the saves were laid out with.
+export const RETIRED_SIZE = { s_lighthouse: [3, 4], s_wreck: [4, 2], s_planks: [2, 1], s_bow: [2, 2], s_tower: [2, 3] };
 
 /** The world an item belongs to: its own, or the desert. */
 export function worldOf(kind) {

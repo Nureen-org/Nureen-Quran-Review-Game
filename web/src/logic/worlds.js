@@ -14,12 +14,16 @@
 // them, left of the left line is shipwreck and right of the right line is
 // mushroom; the rest is desert. Every point of the map is in exactly one world,
 // and the same point is always in the same world.
+//
+// Bayan, game doc 12 December 09:39: the shipwreck became the autumn world.
+// Players see "Autumn"; inside the game the world keeps the id "shipwreck"
+// and its CODE, which saved towns and the map's tables hold.
 
 import { COLS, ROWS, MAP, OUTER_FULL, FULL_RECT, hash2, isOpen, boundRect } from "./land.js";
 
 export const WORLDS = ["desert", "mushroom", "shipwreck"];
 // short names a child reads, on the shop's tabs
-export const WORLD_NAMES = { desert: "Desert", mushroom: "Mushroom", shipwreck: "Shipwreck" };
+export const WORLD_NAMES = { desert: "Desert", mushroom: "Mushroom", shipwreck: "Autumn" };
 
 // Smooth noise from -1 to 1 along a line, `period` cells from one bump to the next.
 function smooth(t, period, seed) {

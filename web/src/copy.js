@@ -49,7 +49,7 @@ export const TUTORIAL_NEXT = "Next";
 
 export const TABS = { buildings: "Buildings", nature: "Nature", props: "Props" };
 // the worlds' tabs above them, once a new world has land (Bayan, 10 December 22:53)
-export const WORLD_TABS = { desert: "Desert", mushroom: "Mushroom", shipwreck: "Shipwreck" };
+export const WORLD_TABS = { desert: "Desert", mushroom: "Mushroom", shipwreck: "Autumn" };
 
 // shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
