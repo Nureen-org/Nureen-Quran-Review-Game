@@ -1058,13 +1058,22 @@ def eve9_6(browser, ok):
           return {{ sill: sill / 64, top: top / 64 }}; }})()""")
         ok(f"6 ({kind}): the path runs up to the foot of the door or stairs, no sand between ({reach})", reach["top"] <= reach["sill"])
         if kind == "house2":
-            # 19:30 ("make the path reach to the far edge of the stairs"): a piece of path over the wall strip, above the
-            # house, from the ground line up to the bottom step
+            # 19:30 ("make the path reach to the far edge of the stairs") and 22:41 ("Don't cover the house, just the floor"):
+            # the path runs on up beside the bottom step to its top, drawn under the house, so it shows only on the sand to the
+            # right of the step and never over the wall strip under the stairs; the pieces of path in the column join with no gap
             up = page.evaluate(f"""(() => {{ const s = window.__game.city(), d = window.__game.items['house2'], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
-              const foot = spr.y - spr.displayHeight + d.stairs[0][1] * spr.displayHeight;
-              return (s.stairPaths || []).map(p => ({{ top: p.y, over: p.depth > spr.depth, foot }})); }})()""")
-            ok(f"6 (house2): the path is carried over the wall up to the bottom step, drawn above the house ({up})",
-               len(up) == 1 and up[0]["over"] and abs(up[0]["top"] - up[0]["foot"]) < 1)
+              const left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
+              const stepTop = top + d.stepTop * spr.displayHeight, stepRight = left + 0.791 * spr.displayWidth;
+              const col = s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => [i.y, i.y + i.displayHeight]).sort((a, b) => a[0] - b[0]);
+              const gaps = col.slice(1).filter((t, k) => t[0] > col[k][1] + 0.01).length;
+              return {{ pieces: (s.stairPaths || []).map(p => ({{ x0: p.x, x1: p.x + p.displayWidth, top: p.y, under: s.pathLayer.depth < spr.depth && !s.children.list.includes(p) }})),
+                        stepTop, stepRight, colTop: col[0][0], gaps, cellTop: {dr + 1} * 64 }}; }})()""")
+            pc = up["pieces"][0] if up["pieces"] else {}
+            ok(f"6 (house2): one piece of path runs up beside the bottom step, drawn under the house ({up})",
+               len(up["pieces"]) == 1 and pc["under"] and pc["x0"] < up["stepRight"] < pc["x1"] - 8)
+            ok(f"6 (house2): its top is level with the top of the bottom step, within 1 px ({pc.get('top')} vs {up['stepTop']:.1f})",
+               abs(pc["top"] - up["stepTop"]) <= 1 and abs(up["colTop"] - up["stepTop"]) <= 1)
+            ok(f"6 (house2): it joins the path below with no gap, down to the cell in front of the stairs ({up['gaps']} gaps)", up["gaps"] == 0)
         if kind != "house2":
             ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
@@ -1082,6 +1091,19 @@ def eve9_6(browser, ok):
             page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({dc}, {dr}); s.cameras.main.setZoom(s.cameras.main.zoom * 1.2); }})()")
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / f"eve9_06_path_to_door_{kind}.png")
+            if kind == "house2":
+                # on screen: right of the bottom step the ground shows path, the wall strip under the steps shows wall
+                pts = page.evaluate(f"""(() => {{ const s = window.__game.city(), cam = s.cameras.main, v = cam.worldView, k = cam.zoom / window.__game.res;
+                  const it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id), left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
+                  const at = (fx, fy) => [(left + fx * spr.displayWidth - v.x) * k, (top + fy * spr.displayHeight - v.y) * k];
+                  const wx = (x, y) => [(x - v.x) * k, (y - v.y) * k];
+                  return {{ beside: at(0.805, 0.80), wall: at(0.76, 0.893), path: wx(({dc} + 0.5) * 64, spr.y + 32), sand: wx(({dc} + 2.5) * 64, spr.y + 32) }}; }})()""")
+                with Image.open(SHOTS / f"eve9_06_path_to_door_{kind}.png") as im:
+                    rgb = im.convert("RGB")
+                    px = {n: rgb.getpixel((round(x), round(y))) for n, (x, y) in pts.items()}
+                dist = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
+                ok(f"6 (house2): on screen the sand right of the bottom step is path and the wall strip under the steps is wall ({px})",
+                   dist(px["beside"], px["path"]) < 40 and dist(px["beside"], px["sand"]) > 40 and dist(px["wall"], px["path"]) > 40)
         ok(f"6 ({kind}): no page errors {errors}", not errors)
         ctx.close()
 

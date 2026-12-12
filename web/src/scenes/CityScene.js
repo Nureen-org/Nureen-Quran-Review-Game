@@ -766,17 +766,14 @@ export class CityScene extends Phaser.Scene {
     // door, or the foot of the stairs (Bayan, 12 December 13:18: "for the stairs can you have a better
     // coverage for the path"); the picture is drawn over the part that runs on under it
     const fronts = new Map();
-    const stairFronts = new Map();
+    const stairFronts = new Set();
     for (const it of state.world.items) {
       const d = doorOf(it);
       if (!d) continue;
       fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
-      if (ITEMS[it.kind].stairs) stairFronts.set(`${d.front[0]},${d.front[1]}`, it);
+      if (ITEMS[it.kind].stairs) stairFronts.add(`${d.front[0]},${d.front[1]}`);
     }
-    // the stairs end a little above the ground, over a strip of the wall: a piece
-    // of path drawn over that strip carries the path up to the bottom step
-    // (Bayan, 12 December 19:30: "make the path reach to the far edge of the stairs")
-    for (const piece of this.stairPaths ?? []) piece.destroy();
+    // the top piece of each path that runs up beside a flight of stairs, for the browser test
     this.stairPaths = [];
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
@@ -793,10 +790,11 @@ export class CityScene extends Phaser.Scene {
       const corners = look.corners;
       // and up to the wall or the foot of the stairs, a cell's worth of straight path at a time
       if (lift !== undefined) {
-        for (let up = lift; up > 0; up -= 0.8) this.pathLayer.add(this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale));
-        const house = stairFronts.get(`${it.col},${it.row}`);
-        const spr = house && this.itemSprites.get(house.id);
-        if (spr) this.stairPaths.push(this.stairPath(house, spr, x, def.sprite, scale));
+        for (let up = lift; up > 0; up -= 0.8) {
+          const piece = this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale);
+          this.pathLayer.add(piece);
+          if (up === lift && stairFronts.has(`${it.col},${it.row}`)) this.stairPaths.push(piece);
+        }
       }
       this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
@@ -807,27 +805,21 @@ export class CityScene extends Phaser.Scene {
   }
 
   /**
-   * A straight piece of path over the strip of wall under a building's stairs,
-   * from where the building stands on the ground up to the bottom step, drawn
-   * just above the building so the wall does not hide it.
-   */
-  stairPath(item, spr, x, sprite, scale) {
-    const def = ITEMS[item.kind];
-    const foot = this.picturePoint(item, [def.door, def.stairs[0][1]])[1] * CELL;
-    const ground = this.picturePoint(item, [def.door, def.sill])[1] * CELL;
-    const px = 130;
-    const h = Math.max(1, (ground - foot) / scale);
-    return this.add.image(x, foot, `${sprite}_1010`).setOrigin(0).setScale(scale).setCrop(0, 0, px, Math.min(px, h + 2)).setDepth(spr.depth + 0.05);
-  }
-
-  /**
    * How far above the top of the cell in front of a door a path must run, in
    * cells, to meet the building where its door (or its stairs) stands on the
    * ground in the picture, a little under the wall's outline. At least 0.4 (the
    * wall stands a little above the bottom of its cell).
+   *
+   * Beside outside stairs it runs on up to the top of the bottom step (Bayan,
+   * 12 December 19:30: "make the path reach to the far edge of the stairs").
+   * The path is drawn under the house, so the house hides it wherever the
+   * picture is wall or step, and it shows only on the sand to the right of the
+   * bottom step (Bayan, 12 December 22:41: "Don't cover the house, just the
+   * floor").
    */
   doorLift(item, d) {
     const def = ITEMS[item.kind];
+    if (def.stepTop !== undefined && this.itemSprites.get(item.id)) return d.front[1] - this.picturePoint(item, [def.door, def.stepTop])[1];
     const sill = def.sill ?? def.doorBox?.[3];
     if (!this.itemSprites.get(item.id) || sill === undefined) return 0.4;
     const y = this.picturePoint(item, [def.door, sill])[1];
