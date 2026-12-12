@@ -32,13 +32,13 @@
     <button id="btn-undo" class="town-only" type="button" data-testid="undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
   </div>
   <div class="bar-buttons">
-    <button id="btn-battle" class="town-only" type="button" data-testid="start-battle">Start battle</button>
+    <button id="btn-battle" class="town-only" type="button" data-testid="start-battle">Start a Quran challenge</button>
     <button id="btn-help" type="button" data-testid="help">How to play</button>
   </div>
 </footer>
 
-<section id="battle-panel" hidden aria-label="Battle">
-  <div class="meter"><span>Darkness</span><div class="bar"><div id="dark-bar"></div></div></div>
+<section id="battle-panel" hidden aria-label="Quran challenge">
+  <div class="meter"><span>Fog</span><div class="bar"><div id="dark-bar"></div></div></div>
   <div id="surah-pick">
     <h2 id="pick-title">Pick a surah</h2>
     <div id="surah-list"></div>
@@ -61,7 +61,7 @@
 
 <div id="win" hidden data-testid="win">
   <div class="card">
-    <h2>You freed the lantern!</h2>
+    <h2>Nureen is home!</h2>
     <p id="win-text"></p>
     <button id="btn-win-close" type="button" data-testid="win-close">Back to the city</button>
   </div>
