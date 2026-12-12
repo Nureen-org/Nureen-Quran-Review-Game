@@ -1057,6 +1057,14 @@ def eve9_6(browser, ok):
           const top = Math.min(...s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => i.y));
           return {{ sill: sill / 64, top: top / 64 }}; }})()""")
         ok(f"6 ({kind}): the path runs up to the foot of the door or stairs, no sand between ({reach})", reach["top"] <= reach["sill"])
+        if kind == "house2":
+            # 19:30 ("make the path reach to the far edge of the stairs"): a piece of path over the wall strip, above the
+            # house, from the ground line up to the bottom step
+            up = page.evaluate(f"""(() => {{ const s = window.__game.city(), d = window.__game.items['house2'], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
+              const foot = spr.y - spr.displayHeight + d.stairs[0][1] * spr.displayHeight;
+              return (s.stairPaths || []).map(p => ({{ top: p.y, over: p.depth > spr.depth, foot }})); }})()""")
+            ok(f"6 (house2): the path is carried over the wall up to the bottom step, drawn above the house ({up})",
+               len(up) == 1 and up[0]["over"] and abs(up[0]["top"] - up[0]["foot"]) < 1)
         if kind != "house2":
             ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
@@ -3439,8 +3447,9 @@ def prayer_demo(browser, ok, size, phone, tag):
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
     page.screenshot(path=prayer_out() / f"prayer_panel_{tag}.png")
     # Bayan, 12 December 14:50: no choices at prayer time, only the notice and Finished praying
-    ok(f"prayer {tag}: five seconds after load the notice shows, with Finished praying as its one button",
-       page.is_visible("[data-testid=prayer-done]") and page.locator("#prayer-panel button").count() == 1 and page.inner_text("[data-testid=prayer-done]") == "Finished praying")
+    # 19:30: no button on the notice, Finished praying only in the bar
+    ok(f"prayer {tag}: five seconds after load the notice shows with no button, and Finished praying is in the bar",
+       page.locator("#prayer-panel button").count() == 0 and page.is_visible("[data-testid=prayer-pray]") and page.inner_text("[data-testid=prayer-pray]") == "Finished praying")
     page.wait_for_timeout(1500)
     music_quiet = all(m["paused"] or m["volume"] == 0 for m in music(page).values())
     snd = page.evaluate("(() => { const s = window.__game.sound; return { on: s.adhanOn, src: s.adhanAudio ? s.adhanAudio.src : null, unlocked: s.unlocked, suspended: s.suspended, enabled: s.enabled, focus: document.hasFocus() }; })()")
@@ -3514,11 +3523,11 @@ def prayer_buttons(browser, ok):
     prayer_open(page, 20000)
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=30000)
     text = [page.inner_text("#prayer-text"), [b.inner_text() for b in page.locator("#prayer-panel button").all()]]
-    ok(f"prayer buttons: the notice says it is time to pray, with no choices, only Finished praying ({page.inner_text('#prayer-title')!r}, {text})",
-       re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", page.inner_text("#prayer-title").strip()) and text == ["It is time to pray. Pray along with Nureen.", ["Finished praying"]])
-    page.click("[data-testid=prayer-done]")
+    ok(f"prayer buttons: the notice says it is time to pray, with no choices and no button ({page.inner_text('#prayer-title')!r}, {text})",
+       re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", page.inner_text("#prayer-title").strip()) and text == ["It is time to pray. Pray along with Nureen.", []])
+    page.click("[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
-    ok("prayer buttons: the notice's Finished praying ends the prayer and the notice goes", not page.is_visible("[data-testid=prayer-panel]"))
+    ok("prayer buttons: Finished praying in the bar ends the prayer and the notice goes", not page.is_visible("[data-testid=prayer-panel]"))
     # a second prayer: with the sound off no athan plays
     page.evaluate("window.__game.sound.setEnabled(false); window.__game.prayer.trigger('asr')")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=15000)

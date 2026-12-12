@@ -766,10 +766,18 @@ export class CityScene extends Phaser.Scene {
     // door, or the foot of the stairs (Bayan, 12 December 13:18: "for the stairs can you have a better
     // coverage for the path"); the picture is drawn over the part that runs on under it
     const fronts = new Map();
+    const stairFronts = new Map();
     for (const it of state.world.items) {
       const d = doorOf(it);
-      if (d) fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
+      if (!d) continue;
+      fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
+      if (ITEMS[it.kind].stairs) stairFronts.set(`${d.front[0]},${d.front[1]}`, it);
     }
+    // the stairs end a little above the ground, over a strip of the wall: a piece
+    // of path drawn over that strip carries the path up to the bottom step
+    // (Bayan, 12 December 19:30: "make the path reach to the far edge of the stairs")
+    for (const piece of this.stairPaths ?? []) piece.destroy();
+    this.stairPaths = [];
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -786,6 +794,9 @@ export class CityScene extends Phaser.Scene {
       // and up to the wall or the foot of the stairs, a cell's worth of straight path at a time
       if (lift !== undefined) {
         for (let up = lift; up > 0; up -= 0.8) this.pathLayer.add(this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale));
+        const house = stairFronts.get(`${it.col},${it.row}`);
+        const spr = house && this.itemSprites.get(house.id);
+        if (spr) this.stairPaths.push(this.stairPath(house, spr, x, def.sprite, scale));
       }
       this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
@@ -793,6 +804,20 @@ export class CityScene extends Phaser.Scene {
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
+  }
+
+  /**
+   * A straight piece of path over the strip of wall under a building's stairs,
+   * from where the building stands on the ground up to the bottom step, drawn
+   * just above the building so the wall does not hide it.
+   */
+  stairPath(item, spr, x, sprite, scale) {
+    const def = ITEMS[item.kind];
+    const foot = this.picturePoint(item, [def.door, def.stairs[0][1]])[1] * CELL;
+    const ground = this.picturePoint(item, [def.door, def.sill])[1] * CELL;
+    const px = 130;
+    const h = Math.max(1, (ground - foot) / scale);
+    return this.add.image(x, foot, `${sprite}_1010`).setOrigin(0).setScale(scale).setCrop(0, 0, px, Math.min(px, h + 2)).setDepth(spr.depth + 0.05);
   }
 
   /**
