@@ -49,25 +49,29 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
   MIDDLE.addEventListener?.("change", placeSlot);
   placeSlot();
 
-  // Pray now on the judge link (Bayan, 11 December): it starts the prayer at
-  // once; while they pray the same button reads Finished praying, on every link.
+  // Pray now (Bayan, 11 December on the judge link; 12 December 13:18 on the
+  // main link too: "I really like it if the kid decides to pray later"): it
+  // starts the prayer at once; while they pray the same button reads Finished
+  // praying. On the main link it shows once the tutorial is over, as the town
+  // is not quiet before that. With no place known the prayer of this time of
+  // day is named from the clock's time zone.
   const prayBtn = $("prayer-pray");
   function praying() {
     return Boolean(city()?.prayer?.on);
   }
   function renderButton() {
     const on = praying();
-    prayBtn.hidden = !(on || judge);
+    prayBtn.hidden = !(on || judge || (state.world.tutorialDone && $("tutorial").hidden));
     prayBtn.textContent = on ? PRAYER.finished : PRAYER.now;
     prayBtn.classList.toggle("on", on);
   }
   prayBtn.onclick = () => {
     sound.unlock();
     if (praying()) return finish();
-    if (!judge) return;
     // the prayer of this time of day: the last one whose time has come
     const p = lastPrayer(loc ?? placeFromZone(new Date().getTimezoneOffset()), new Date());
-    if (quiet()) begin(p?.name ?? "dhuhr", new Date(), true);
+    // prayed now, so one waiting for the town to be quiet does not start again after
+    if (quiet() && begin(p?.name ?? "dhuhr", p?.at ?? new Date(), true)) pending = null;
     renderButton();
   };
   /** Finished praying: the panel goes, the call to prayer stops, and the Nureens stand up and walk off. */
@@ -216,13 +220,15 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     ar.textContent = PRAYER_ARABIC[key] ?? "";
     $("prayer-title").append(ar);
     $("prayer-text").textContent = PRAYER.panel.text;
-    $("prayer-along").textContent = PRAYER.panel.along;
-    $("prayer-later").textContent = PRAYER.panel.later;
+    $("prayer-done").textContent = PRAYER.finished;
     $("prayer-ask").hidden = true;
     panel.hidden = false;
   }
-  $("prayer-along").onclick = () => (panel.hidden = true);
-  $("prayer-later").onclick = () => (panel.hidden = true);
+  // the notice stays while they pray; its one button ends the prayer, as Finished praying in the bar does
+  $("prayer-done").onclick = () => {
+    sound.unlock();
+    finish();
+  };
   bus.on("prayer-start", (name) => {
     showPanel(name);
     render();
@@ -237,15 +243,18 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     const scene = city();
     if (!scene?.prayer || !scene.prayer.start(name, { adhanMs: 1 })) return false;
     store.setItem(DONE_KEY, String(at.getTime()));
-    // Pray now on the judge link plays the short call, as ?prayer=now does, so the rows begin soon
+    // Pray now plays the short call, as ?prayer=now does, so the rows begin soon
     const played = sound.adhan({ maxMs: demo || short ? DEMO_ADHAN_MS : 0, onEnd: () => scene.prayer.adhanEnded() });
     if (!played) scene.prayer.adhanEnded();
     return true;
   }
-  // the town is quiet: in the town, no battle or capture, the tutorial closed
+  // the town is quiet: in the town (no Quran challenge running, no capture under way), the tutorial closed.
+  // A lantern still held by the fog from a challenge the child left does not stop it (Bayan, 12 December
+  // 14:50: "if they left a battle just allow the prayer to happen and that one less Nureen is praying"):
+  // the rows are made without her (scenes/prayer.js takes only lanterns the darkness does not hold).
   function quiet() {
     const scene = city();
-    return Boolean(scene?.prayer) && state.mode === "city" && !scene.captive && !scene.warning && !scene.praying && $("tutorial").hidden && !document.hidden;
+    return Boolean(scene?.prayer) && state.mode === "city" && !scene.warning && !scene.praying && $("tutorial").hidden && !document.hidden;
   }
 
   function tick() {

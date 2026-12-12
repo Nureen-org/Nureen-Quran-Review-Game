@@ -85,6 +85,8 @@ const CATCH_DIST = 1.1;
 const FORCED_WALK_MS = 40000;
 // How often a lantern setting off goes into a building, and how long she stays.
 const VISIT_CHANCE = 0.3;
+// after Finished praying, this much play before the darkness may draw a lantern in or take one
+const AFTER_PRAYER_MS = 30000;
 const INSIDE_MIN_MS = 4000;
 const INSIDE_MAX_MS = 9000;
 // A door swings from one frame to the next in this long.
@@ -205,6 +207,8 @@ export class CityScene extends Phaser.Scene {
     // at prayer time the lanterns stand in rows and pray (prayer.js)
     this.prayer = new Prayer(this, { cell: CELL, yDepth: Y_DEPTH, walkSpeed: WALK_SPEED, lanternH: LANTERN_H });
     this.praying = false;
+    // play time (playMs) until which the darkness takes nobody, just after a prayer (holdDarkness)
+    this.restUntil = 0;
 
     bus.on("world-changed", this.onWorldChanged, this);
     bus.on("land-grew", this.onLandGrew, this);
@@ -757,7 +761,14 @@ export class CityScene extends Phaser.Scene {
     const px = 130; // path tile size, see scripts/prepare_assets.py
     const scale = (CELL + 1) / px; // a pixel of overlap, so no hairline shows between tiles
     const quarter = { ne: [px / 2, 0], se: [px / 2, px / 2], sw: [0, px / 2], nw: [0, 0] };
-    const fronts = new Set(state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => `${d.front[0]},${d.front[1]}`));
+    // the cell in front of each door, and how far up from that cell's top the path must run to meet the
+    // door, or the foot of the stairs (Bayan, 12 December 13:18: "for the stairs can you have a better
+    // coverage for the path"); the picture is drawn over the part that runs on under it
+    const fronts = new Map();
+    for (const it of state.world.items) {
+      const d = doorOf(it);
+      if (d) fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
+    }
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -768,16 +779,33 @@ export class CityScene extends Phaser.Scene {
       }
       const look = pathLook(paths, it.col, it.row);
       // a path laid up to a door runs on under it, so it meets the door instead of ending short of it
-      const sides = fronts.has(`${it.col},${it.row}`) ? `1${look.sides.slice(1)}` : look.sides;
+      const lift = fronts.get(`${it.col},${it.row}`);
+      const sides = lift !== undefined ? `1${look.sides.slice(1)}` : look.sides;
       const corners = look.corners;
-      // and up to the wall itself, which stands a little above the bottom of its cell in the picture
-      if (sides !== look.sides) this.pathLayer.add(this.add.image(x, y - 0.4 * CELL, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
+      // and up to the wall or the foot of the stairs, a cell's worth of straight path at a time
+      if (lift !== undefined) {
+        for (let up = lift; up > 0; up -= 0.8) this.pathLayer.add(this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale));
+      }
       this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
         const [qx, qy] = quarter[k];
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
+  }
+
+  /**
+   * How far above the top of the cell in front of a door a path must run, in
+   * cells, to meet the building where its door (or its stairs) stands on the
+   * ground in the picture, a little under the wall's outline. At least 0.4 (the
+   * wall stands a little above the bottom of its cell).
+   */
+  doorLift(item, d) {
+    const def = ITEMS[item.kind];
+    const sill = def.sill ?? def.doorBox?.[3];
+    if (!this.itemSprites.get(item.id) || sill === undefined) return 0.4;
+    const y = this.picturePoint(item, [def.door, sill])[1];
+    return Math.max(0.4, d.front[1] - y + 0.08);
   }
 
   syncItems() {
@@ -1032,6 +1060,7 @@ export class CityScene extends Phaser.Scene {
       this.itemExtras.get(id)?.flame?.setAlpha(a * FIRE_ALPHA);
     }
     const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
+    this.markMoved(moving && ITEMS[moving.kind].flat ? moving : null);
     if (moving) this.pointerCell = [moving.col, moving.row];
     else if (tool && tool.type === "place") {
       const cam = this.cameras.main;
@@ -1040,6 +1069,33 @@ export class CityScene extends Phaser.Scene {
       this.pointerCell = [Math.round(mid.x / CELL - def.w / 2), Math.round(mid.y / CELL - def.h / 2)];
     }
     this.updateGhost();
+  }
+
+  /**
+   * A path piece picked up to move shows red stripes on the spot it came from
+   * until it is put down or the move is called off (Bayan, 12 December 13:18:
+   * "If you pick up a path piece then show red stripes on the old piece that
+   * was grabbed"). A path has no picture of its own to fade, as a standing
+   * thing does. The reds are the placing square's when a spot is taken.
+   */
+  markMoved(item) {
+    this.movedMark ??= this.add.graphics().setDepth(2);
+    const g = this.movedMark.clear();
+    this.movedRect = null; // read by the browser test
+    if (!item) return;
+    const def = ITEMS[item.kind];
+    const x = item.col * CELL, y = item.row * CELL, w = def.w * CELL, h = def.h * CELL;
+    this.movedRect = { x, y, w, h };
+    g.fillStyle(0xe04848, 0.25).fillRect(x, y, w, h);
+    // stripes running up to the right, clipped to the square by hand (a Graphics has no clip)
+    const gap = CELL / 5;
+    g.lineStyle(CELL / 14, 0xe04848, 0.85);
+    for (let k = gap / 2; k < w + h; k += gap) {
+      // the line x + y' = k, from where it enters the square to where it leaves it
+      const x0 = Math.max(0, k - h), x1 = Math.min(w, k);
+      g.lineBetween(x + x0, y + k - x0, x + x1, y + k - x1);
+    }
+    g.lineStyle(2, 0xa02020, 0.9).strokeRect(x, y, w, h);
   }
 
   /** The cell under a pointer, with no footprint centring. */
@@ -1275,6 +1331,8 @@ export class CityScene extends Phaser.Scene {
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
   wander(l, pause = true) {
+    // while they pray every lantern goes to the rows: one out of a house or just born is sent there (prayer.js claim)
+    if (this.praying && this.prayer?.claim(l)) return;
     if (!l.active || l.captured || l.inside || l.praying) return;
     this.stopWalk(l);
     l.toDark = false;
@@ -1339,7 +1397,7 @@ export class CityScene extends Phaser.Scene {
 
   /** Whether the fire may draw a lantern in now: in the town, after the tutorial and the quiet time, with no lantern held. */
   mayPull() {
-    return !this.calm && !this.praying && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= this.catchAfter;
+    return !this.calm && !this.praying && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= Math.max(this.catchAfter, this.restUntil);
   }
 
   // She walks to the edge cell nearest `near` (or nearest her) and the darkness
@@ -1569,7 +1627,9 @@ export class CityScene extends Phaser.Scene {
   update(time, delta) {
     // play time runs only in the town and while the page is in view (a hidden
     // tab stops the frames anyway; this holds where a browser keeps them going)
-    if (state.mode === "city" && !document.hidden) {
+    // and not while the Nureens pray (Bayan, 12 December 14:50: "Make that time stops for the 7 minute max
+    // till a battle when they pray"), so the count goes on after Finished praying from where it stopped
+    if (state.mode === "city" && !document.hidden && !this.praying) {
       this.playMs += delta * this.time.timeScale;
       tickClock(this.battleClock, delta * this.time.timeScale);
       this.forceIfDue();
@@ -1649,7 +1709,7 @@ export class CityScene extends Phaser.Scene {
   catchNearDark(time) {
     if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.praying) return;
     // in the quiet time after a battle only the lantern the 7 minutes sent to the edge is caught
-    const quiet = this.playMs < this.catchAfter;
+    const quiet = this.playMs < Math.max(this.catchAfter, this.restUntil);
     const sent = this.forcedWalk && this.forcedWalk.l;
     const l = this.lanterns.find((x) => (!quiet || x === sent) && !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (!l) return;
@@ -1676,7 +1736,7 @@ export class CityScene extends Phaser.Scene {
   // cannot go (a warning running, every lantern inside) only puts it off.
   forceIfDue() {
     const limitS = catchAfterS(state.world, DARKNESS.BATTLE_AT_MOST_S);
-    if (this.calm || this.praying || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
+    if (this.calm || this.praying || this.playMs < this.restUntil || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
     if (this.captive) return this.startCapture(null);
     // Bayan, 10 December 18:40: "If the lantern gets close to the fire, let it
     // get captured, let it feel more natural. Now it feels too forced." So the
@@ -1745,6 +1805,17 @@ export class CityScene extends Phaser.Scene {
 
   // At a random time one lantern strays: she walks to the nearest edge cell she
   // can reach, and the darkness grabs her when she gets close.
+  /**
+   * While the Nureens pray the darkness waits (Bayan, 12 December 14:50: "Now as soon as I say finished praying
+   * a Nureen rushes to the fog"): the play clock stops (update), the stray's timer is paused, and after Finished
+   * praying nobody is drawn in or taken for AFTER_PRAYER_MS of play, while they walk off. Then the counts go on
+   * from where they stopped.
+   */
+  holdDarkness(on) {
+    if (this.captureTimer) this.captureTimer.paused = on;
+    if (!on) this.restUntil = this.playMs + AFTER_PRAYER_MS;
+  }
+
   scheduleCapture() {
     if (this.captureTimer) this.captureTimer.remove();
     // the scene's clock stops in a battle, so this counts minutes of play
@@ -1934,6 +2005,7 @@ export class CityScene extends Phaser.Scene {
     // in a battle and runs faster when the browser test raises time.timeScale.
     this.playMs = 0;
     this.catchAfter = DARKNESS.QUIET_S * 1000;
+    this.restUntil = 0;
     battleHappened(this.battleClock);
     this.scheduleCapture();
   }
