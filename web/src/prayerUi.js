@@ -220,15 +220,11 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     ar.textContent = PRAYER_ARABIC[key] ?? "";
     $("prayer-title").append(ar);
     $("prayer-text").textContent = PRAYER.panel.text;
-    $("prayer-done").textContent = PRAYER.finished;
     $("prayer-ask").hidden = true;
     panel.hidden = false;
   }
-  // the notice stays while they pray; its one button ends the prayer, as Finished praying in the bar does
-  $("prayer-done").onclick = () => {
-    sound.unlock();
-    finish();
-  };
+  // the notice stays while they pray and has no button: Finished praying sits
+  // only in the bar below (Bayan, 12 December 19:30: "I don't want a button twice")
   bus.on("prayer-start", (name) => {
     showPanel(name);
     render();

@@ -165,7 +165,7 @@ export const PRAYER = {
   },
   // Bayan, 11 December evening: the Nureens pray until Finished praying. 12 December 14:50: "Don't give options
   // when it is time to pray. Just put the notification it is time to pray, pray along with Nureen. When they finish
-  // they can turn it off." So the notice has no choices, only Finished praying.
+  // they can turn it off." So the notice has no choices; 19:30: Finished praying only in the bar.
   now: "Pray now",
   finished: "Finished praying",
   panel: {
