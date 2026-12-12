@@ -1056,6 +1056,7 @@ export class CityScene extends Phaser.Scene {
       this.itemExtras.get(id)?.flame?.setAlpha(a * FIRE_ALPHA);
     }
     const moving = tool?.type === "move" && state.world.items.find((it) => it.id === tool.id);
+    this.markMoved(moving && ITEMS[moving.kind].flat ? moving : null);
     if (moving) this.pointerCell = [moving.col, moving.row];
     else if (tool && tool.type === "place") {
       const cam = this.cameras.main;
@@ -1064,6 +1065,33 @@ export class CityScene extends Phaser.Scene {
       this.pointerCell = [Math.round(mid.x / CELL - def.w / 2), Math.round(mid.y / CELL - def.h / 2)];
     }
     this.updateGhost();
+  }
+
+  /**
+   * A path piece picked up to move shows red stripes on the spot it came from
+   * until it is put down or the move is called off (Bayan, 12 December 13:18:
+   * "If you pick up a path piece then show red stripes on the old piece that
+   * was grabbed"). A path has no picture of its own to fade, as a standing
+   * thing does. The reds are the placing square's when a spot is taken.
+   */
+  markMoved(item) {
+    this.movedMark ??= this.add.graphics().setDepth(2);
+    const g = this.movedMark.clear();
+    this.movedRect = null; // read by the browser test
+    if (!item) return;
+    const def = ITEMS[item.kind];
+    const x = item.col * CELL, y = item.row * CELL, w = def.w * CELL, h = def.h * CELL;
+    this.movedRect = { x, y, w, h };
+    g.fillStyle(0xe04848, 0.25).fillRect(x, y, w, h);
+    // stripes running up to the right, clipped to the square by hand (a Graphics has no clip)
+    const gap = CELL / 5;
+    g.lineStyle(CELL / 14, 0xe04848, 0.85);
+    for (let k = gap / 2; k < w + h; k += gap) {
+      // the line x + y' = k, from where it enters the square to where it leaves it
+      const x0 = Math.max(0, k - h), x1 = Math.min(w, k);
+      g.lineBetween(x + x0, y + k - x0, x + x1, y + k - x1);
+    }
+    g.lineStyle(2, 0xa02020, 0.9).strokeRect(x, y, w, h);
   }
 
   /** The cell under a pointer, with no footprint centring. */

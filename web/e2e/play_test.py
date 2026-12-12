@@ -5257,6 +5257,25 @@ def main() -> int:
           .some(i => i.x === {end[0]} * 64 && i.y === {end[1]} * 64 && i.texture.key !== 'path_0000' && i.texture.key.startsWith('path_'))""")
         ok("a new path tile joins up with the path next to it", joined)
         page.keyboard.press("Escape")
+        # Bayan, 12 December 13:18: a path piece picked up shows red stripes on the spot it came from, until it is put
+        # down or the move is called off
+        page.wait_for_timeout(200)
+        click_cell(page, end[0], end[1])
+        page.wait_for_timeout(300)
+        mark = page.evaluate("window.__game.city().movedRect")
+        tool = page.evaluate("window.__game.state.tool") or {}
+        ok(f"a path piece picked up shows red stripes on its old spot ({mark}, {tool})",
+           tool.get("type") == "move" and mark == {"x": end[0] * 64, "y": end[1] * 64, "w": 64, "h": 64})
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        ok("Escape puts it back and the stripes go", page.evaluate("window.__game.city().movedRect") is None and page.evaluate("window.__game.state.tool") is None)
+        click_cell(page, end[0], end[1])
+        page.wait_for_timeout(300)
+        free = page.evaluate(f"""(() => {{ for (let r = {end[1]} + 2; r < 24; r++) for (let c = 8; c < 32; c++) if (window.__game.placeProblem('path', c, r) === null) return [c, r]; }})()""")
+        click_cell(page, free[0], free[1])
+        page.wait_for_timeout(300)
+        moved = any(i["kind"] == "path" and [i["col"], i["row"]] == free for i in page.evaluate("window.__game.state.world.items"))
+        ok(f"put down somewhere else, the piece moves and the stripes go ({free})", moved and page.evaluate("window.__game.city().movedRect") is None)
 
         # dig up a rock with the shovel
         rock = page.evaluate("window.__game.state.world.items.find(i => i.kind.startsWith('rock'))")
