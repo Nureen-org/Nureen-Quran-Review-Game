@@ -11,6 +11,7 @@
 // browser tests of other parts.
 
 import { PRAYER } from "./copy.js";
+import { prepare, search } from "./logic/places.js";
 import { GRACE_MS, MAKKAH, PRAYER_ARABIC, PRAYER_NAMES, countdown, lastPrayer, loadLocation, nextPrayer, placeFromZone, prayerDue, recentPrayer, saveLocation } from "./logic/prayer.js";
 
 const ASKED_KEY = "lantern-game-location-asked";
@@ -89,7 +90,7 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     shown = text;
     $("prayer-name").textContent = PRAYER_NAMES[next.name];
     $("prayer-left").textContent = countdown(next.at.getTime() - Date.now());
-    $("prayer-clock").title = PRAYER.clock(PRAYER_NAMES[next.name]);
+    $("prayer-clock").title = `${PRAYER.clock(PRAYER_NAMES[next.name])}. ${PRAYER.place.change}`;
   }
 
   // the call to prayer can start with no tap only if its audio was started inside one
@@ -102,19 +103,90 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
       (pos) => {
         loc = saveLocation(store, { lat: pos.coords.latitude, lon: pos.coords.longitude });
         shown = "";
+        $("place-panel").hidden = true;
         render();
       },
       () => {
-        toast(PRAYER.noPlace);
+        // the place could not be found or was refused: she can type her town instead
         render();
+        openPlaces(false);
       },
       { timeout: 20000, maximumAge: 60 * 60 * 1000 },
     );
   }
   $("prayer-find").onclick = () => {
     sound.unlock();
-    locate();
+    if (canLocate) locate();
+    else openPlaces(false);
   };
+
+  // ---- a town typed in (card 5): the list of towns (GeoNames, CC BY 4.0) is fetched only when this opens; the
+  // place is kept like the one from the browser, rounded and in this browser only; nothing is sent ----
+  let towns = null;
+  const placeInput = $("place-input"), placeList = $("place-list");
+  $("place-text").textContent = PRAYER.place.text;
+  $("place-gps").textContent = PRAYER.place.gps;
+  $("place-close").textContent = PRAYER.place.close;
+  $("place-gps").hidden = !canLocate;
+  $("place-gps").onclick = () => locate();
+  $("place-close").onclick = () => ($("place-panel").hidden = true);
+  function openPlaces(change) {
+    $("place-title").textContent = change ? PRAYER.place.change : PRAYER.place.title;
+    $("prayer-ask").hidden = true;
+    $("place-panel").hidden = false;
+    placeInput.value = "";
+    showTowns();
+    placeInput.focus();
+    if (!towns) {
+      placeList.innerHTML = `<li class="none">${PRAYER.place.loading}</li>`;
+      towns = fetch("/cities.json")
+        .then((r) => r.json())
+        .then(prepare)
+        .catch(() => (towns = null));
+      towns.then(() => showTowns());
+    }
+  }
+  async function showTowns() {
+    const list = towns && (await towns);
+    placeList.replaceChildren();
+    const typed = placeInput.value;
+    if (!list || !typed.trim()) return;
+    const found = search(list, typed, 8);
+    if (!found.length) {
+      const li = document.createElement("li");
+      li.className = "none";
+      li.textContent = PRAYER.place.none;
+      placeList.append(li);
+      return;
+    }
+    for (const t of found) {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = t.label;
+      b.dataset.testid = "place-option";
+      b.onclick = () => {
+        loc = saveLocation(store, { lat: t.lat, lon: t.lon });
+        shown = "";
+        $("place-panel").hidden = true;
+        toast(PRAYER.place.saved(t.label));
+        render();
+      };
+      li.append(b);
+      placeList.append(li);
+    }
+  }
+  placeInput.oninput = () => showTowns();
+  placeInput.onkeydown = (e) => {
+    if (e.key === "Enter") placeList.querySelector("button")?.click();
+    if (e.key === "Escape") $("place-panel").hidden = true;
+  };
+  // Change place: a tap on the countdown
+  const clock = $("prayer-clock");
+  clock.setAttribute("role", "button");
+  clock.tabIndex = 0;
+  clock.onclick = () => openPlaces(true);
+  clock.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && openPlaces(true);
   $("prayer-ask-title").textContent = PRAYER.ask.title;
   $("prayer-ask-text").textContent = PRAYER.ask.text;
   $("prayer-ask-yes").textContent = PRAYER.ask.yes;

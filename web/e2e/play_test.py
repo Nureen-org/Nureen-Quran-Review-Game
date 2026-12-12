@@ -3665,12 +3665,75 @@ def battle_quiet(browser, ok):
     ctx.close()
 
 
+def prayer_search(browser, ok):
+    # card 5: when the place cannot be found, a town is typed in, from a list kept in the game (GeoNames); Change place from the countdown
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = ctx.new_page()
+    errors, asked = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: asked.append(r.url) if "cities.json" in r.url else None)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1000)
+    page.click("[data-testid=welcome-start]")
+    ok(f"prayer search: the list of towns is not loaded with the game ({len(asked)} requests)", not asked)
+    page.wait_for_selector("[data-testid=prayer-ask]", state="visible", timeout=10000)
+    page.click("[data-testid=prayer-ask-yes]")
+    page.wait_for_selector("[data-testid=place-panel]", state="visible", timeout=10000)
+    ok(f"prayer search: the place refused, the town search opens ({page.inner_text('#place-title')!r})", page.inner_text("#place-title") == "Where do you live?" and page.is_visible("[data-testid=place-input]"))
+    page.fill("[data-testid=place-input]", "Utrecht")
+    page.wait_for_selector("[data-testid=place-option]", timeout=10000)
+    names = page.eval_on_selector_all("[data-testid=place-option]", "bs => bs.map(b => b.textContent)")
+    ok(f"prayer search: typing Utrecht lists it as City, Country, at most 8 ({names})", names and names[0] == "Utrecht, The Netherlands" and len(names) <= 8 and len(asked) == 1)
+    page.screenshot(path=prayer_out() / "place_search.png")
+    page.fill("[data-testid=place-input]", "sao p")
+    page.wait_for_timeout(300)
+    names = page.eval_on_selector_all("[data-testid=place-option]", "bs => bs.map(b => b.textContent)")
+    ok(f"prayer search: no accents or capitals needed, the biggest first ({names[:2]})", names and names[0].startswith("São Paulo"))
+    page.fill("[data-testid=place-input]", "netherl")
+    page.wait_for_timeout(300)
+    names = page.eval_on_selector_all("[data-testid=place-option]", "bs => bs.map(b => b.textContent)")
+    ok(f"prayer search: a country lists its biggest towns ({names[:3]})", len(names) == 8 and all(n.endswith(", The Netherlands") for n in names) and names[:2] == ["Rotterdam, The Netherlands", "Amsterdam, The Netherlands"])
+    page.fill("[data-testid=place-input]", "zzzqx")
+    page.wait_for_timeout(300)
+    ok("prayer search: nothing found says so", page.inner_text("#place-list").strip() == "No town found.")
+    page.fill("[data-testid=place-input]", "utrecht")
+    page.wait_for_selector("[data-testid=place-option]")
+    page.click("[data-testid=place-option] >> nth=0")
+    page.wait_for_selector("[data-testid=prayer-clock]", state="visible", timeout=5000)
+    saved = page.evaluate("localStorage.getItem('lantern-game-location')")
+    ok(f"prayer search: choosing it keeps the place rounded in this browser only, and the countdown comes ({saved})", saved == '{"lat":52.09,"lon":5.12}' and not page.is_visible("[data-testid=place-panel]"))
+    page.click("[data-testid=prayer-clock]")
+    page.wait_for_selector("[data-testid=place-panel]", state="visible")
+    ok(f"prayer search: a tap on the countdown opens Change place ({page.inner_text('#place-title')!r})", page.inner_text("#place-title") == "Change place")
+    page.fill("[data-testid=place-input]", "mecca")
+    page.wait_for_selector("[data-testid=place-option]")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    saved = page.evaluate("localStorage.getItem('lantern-game-location')")
+    ok(f"prayer search: Enter takes the first town ({saved}), and the list was fetched once ({len(asked)})", saved == '{"lat":21.43,"lon":39.83}' and len(asked) == 1)
+    ok(f"prayer search: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def https_redirect(browser, ok):
+    # card 5: the plain http address goes to https before the game loads (only off this computer)
+    html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "index.html")).read()
+    head = html.split("<script", 2)[1] if "<script" in html else ""
+    ok("https: index.html moves plain http to https at once, but not on localhost or 127.0.0.1",
+       'location.protocol === "http:"' in head and '"localhost"' in head and '"127.0.0.1"' in head and 'location.replace("https:"' in head
+       and html.index("location.replace") < html.index('type="module"'))
+
+
 PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
           "7": lambda b, ok: prayer_now(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "8": lambda b, ok: prayer_now(b, ok, {"width": 390, "height": 844}, True, "phone"),
-          "9": prayer_quiet, "10": battle_quiet}
+          "9": prayer_quiet, "10": battle_quiet, "11": prayer_search, "12": https_redirect}
 
 
 def prayer_run(browser, ok):

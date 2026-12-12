@@ -149,7 +149,17 @@ export const PRAYER = {
     no: "No thanks",
   },
   find: "Prayer times",
-  noPlace: "Could not find your place.",
+  // when the browser cannot give the place, or to change it: a town typed in, found in a list kept in the game (GeoNames)
+  place: {
+    title: "Where do you live?",
+    change: "Change place",
+    text: "Type the name of your town or country.",
+    none: "No town found.",
+    gps: "Use my location",
+    close: "Close",
+    loading: "Loading towns...",
+    saved: (label) => `Prayer times for ${label}`,
+  },
   // Bayan, 11 December evening: the child is asked to pray like Nureen; the Nureens pray until Finished praying
   now: "Pray now",
   finished: "Finished praying",

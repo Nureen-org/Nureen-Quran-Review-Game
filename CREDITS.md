@@ -43,6 +43,10 @@ The file names follow Pixabay's pattern (uploader, title, number), so they are t
 - Stars spent: "Dropping a coin" by dragon-studio (Pixabay 478359).
 - Call to prayer (the athan at prayer time): "call-to-prayer from the prophet's mosque" by ejaz215 (Freesound), CC BY 3.0, via Wikimedia Commons, https://commons.wikimedia.org/wiki/File:33937_ejaz215_call-to-prayer-from-the-prophet-s-mo.ogg, licence https://creativecommons.org/licenses/by/3.0/. `web/public/assets/sounds/adhan.ogg` is the file as downloaded; `adhan.m4a` (for Safari and iPhone) is the same recording with the silence trimmed from its two ends and converted to AAC at 96 kbit/s. Nothing else was changed.
 
+## Places
+
+- The towns for typing in a place for prayer times (`web/public/cities.json`, 739 KB): from GeoNames, https://www.geonames.org, the file cities15000 (towns of 15,000 people or more), CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Kept are the 12,417 places of 50,000 people or more: the name, up to three other spellings for places over 100,000, the Arabic name, the place rounded to 2 decimals, the country and the population. Country names are from GeoNames' countryInfo. Changed from the original: places under 50,000 left out and the fields cut down. The file is read in the browser only when the town search opens; nothing is sent anywhere.
+
 ## Game libraries
 
 - Phaser 3 (MIT)

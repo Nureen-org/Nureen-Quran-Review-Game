@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+  // the plain http address of the game goes to https before anything loads; the browser only gives a place over https (Bayan, 11 December)
+  if (location.protocol === "http:" && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") location.replace("https:" + location.href.slice(5));
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1d1626">
 <title>Lantern City</title>
@@ -86,6 +90,13 @@
   <h2 id="prayer-ask-title"></h2>
   <p id="prayer-ask-text"></p>
   <div class="prayer-buttons"><button id="prayer-ask-yes" type="button" data-testid="prayer-ask-yes"></button><button id="prayer-ask-no" type="button" class="link" data-testid="prayer-ask-no"></button></div>
+</div>
+<div id="place-panel" class="prayer-card town-only" hidden data-testid="place-panel" role="dialog" aria-labelledby="place-title">
+  <h2 id="place-title"></h2>
+  <p id="place-text"></p>
+  <input id="place-input" type="search" data-testid="place-input" autocomplete="off" spellcheck="false" aria-labelledby="place-text">
+  <ul id="place-list" data-testid="place-list"></ul>
+  <div class="prayer-buttons"><button id="place-gps" type="button" class="link" data-testid="place-gps"></button><button id="place-close" type="button" class="link" data-testid="place-close"></button></div>
 </div>
 <div id="prayer-panel" class="prayer-card town-only" hidden data-testid="prayer-panel" role="dialog" aria-labelledby="prayer-title">
   <h2 id="prayer-title"></h2>
