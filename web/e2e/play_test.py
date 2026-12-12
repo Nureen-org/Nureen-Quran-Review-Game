@@ -97,11 +97,11 @@ def fake_check(route):
 
 # Bayan's How to play, from her Feedback doc as revised on 9 December at 13:50 ("surahs" for "surah's"); its first page her welcome of 11 December.
 HOW_TO_PLAY = [
-    ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!"),
+    ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!"),
     ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
-    ("The darkness", "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!"),
-    ("New surahs are strongest", "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day."),
-    ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint."),
+    ("The fog", "A lantern that wanders too near the edge gets lost in the fog and waits on a little island. Then it is time for a Quran challenge! Recite a whole surah, one ayah at a time. Each ayah you get right blows some fog away and lays a stone of a bridge to her island. When the bridge is finished, she walks home. Then you get stars, and the fog lifts from new land to build on. Want another round? You can press Start a Quran challenge whenever you like!"),
+    ("Discover new surahs", "Two surahs you have recited before, or one new surah, finish the bridge. New surahs give double practice rewards: a longer stretch of bridge and twice the stars! You get stars for how long your surah is, whether it is new, and how well you recite it. Use the stars to build your village. Each time you recite a surah with 90% or more right, its practice rewards decrease: double, normal, half. Then its practice rewards will reset after 5 other surahs, or the next day."),
+    ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only lays a stone if at least half its words are right without a Hint."),
 ]
 
 
@@ -326,11 +326,12 @@ def fresh_page(browser, size, phone=False, tutorial=True):
     return ctx, page, errors
 
 
-BALL_WATCH = """(() => { const s = window.__game.game.scene.getScene('battle'); window.__bp = [];
-  s.events.on('postupdate', () => { for (const o of s.children.list) if (o.texture && o.texture.key.startsWith('bolt') && o.active) {
-    const b = o.getBounds(); window.__bp.push([b.left, b.top, b.right, b.bottom]); } }); })()"""
+# The bridge's stones and flowers on a phone (they replaced the balls of light, Bayan 12 December): every part laid
+# must sit on screen, above the panel and clear of the bar.
+BALL_WATCH = "(() => {})()"
 
-BALL_REPORT = """(() => { const s = window.__game.game.scene.getScene('battle'), bp = window.__bp;
+BALL_REPORT = """(() => { const s = window.__game.game.scene.getScene('battle');
+  const bp = s.stones.flatMap(st => st.parts).map(o => { const b = o.getBounds(); return [b.left, b.top, b.right, b.bottom]; });
   const p = document.getElementById('battle-panel').getBoundingClientRect(), bar = document.getElementById('bar').getBoundingClientRect();
   const free = q => q[3] <= p.top && q[0] >= 0 && q[2] <= innerWidth && !(q[1] < bar.bottom && q[2] > bar.left);
   return { frames: bp.length, clear: bp.filter(free).length, shots: s.shots.map(x => x.ayah), panelTop: p.top, barBottom: bar.bottom }; })()"""
@@ -344,7 +345,7 @@ def dec9_6(browser, ok):
     page.evaluate("window.__game.bus.on('captured', () => { window.__capAt = performance.now(); })")
     page.tap("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
-    siren = [t for n, t in page.evaluate("window.__fxLog") if n == "siren"]
+    siren = [t for n, t in page.evaluate("window.__fxLog") if n == "fog_wind"]
     lead = page.evaluate("window.__capAt") - siren[0] if siren else None
     ok(f"6: Start battle: the siren starts well before the lantern vanishes into the darkness, not with it ({lead} ms ahead)",
        len(siren) == 1 and lead is not None and lead >= 1000)
@@ -357,7 +358,7 @@ def dec9_6(browser, ok):
     page.wait_for_timeout(6500)
     held = page.evaluate("({ shots: window.__game.game.scene.getScene('battle').shots.map(x => x.ayah), open: document.querySelectorAll('#ayah-words .w.open').length })")
     FAKE["cap"] = None
-    ok(f"6: with a follow-along that never reaches ayah 1's last word, light still flies for ayah 1 before Stop ({held})",
+    ok(f"6: with a follow-along that never reaches ayah 1's last word, ayah 1 still lays its stone before Stop ({held})",
        held["shots"] == [1] and held["open"] == len(ayahs[0]["words"]) - 1)
     page.wait_for_timeout(6000)
     page.screenshot(path=SHOTS / "dec9_06_phone_balls.png")
@@ -365,8 +366,8 @@ def dec9_6(browser, ok):
     page.wait_for_function("document.getElementById('recite-status').textContent.startsWith('Well done')", timeout=10000)
     page.wait_for_timeout(2500)
     balls = page.evaluate(BALL_REPORT)
-    ok(f"6: on a 390 x 844 phone a light flies for every ayah and the balls stay on screen, above the panel and clear of the bar ({balls})",
-       balls["shots"] == [1, 2, 3, 4] and balls["frames"] > 40 and balls["clear"] >= balls["frames"] * 0.97)
+    ok(f"6: on a 390 x 844 phone a stone is laid for every ayah and the bridge stays on screen, above the panel and clear of the bar ({balls})",
+       balls["shots"] == [1, 2, 3, 4] and balls["frames"] >= 8 and balls["clear"] == balls["frames"])
     ok(f"6: phone part, no page errors {errors}", not errors)
     ctx.close()
 
@@ -384,7 +385,7 @@ def dec9_6b(browser, ok):
       window.__reach = null; const tick = () => { if (window.__reach == null && s.darkDistance(l) < 1.1) window.__reach = performance.now(); requestAnimationFrame(tick); }; tick();
       s.stray(l); window.__strayed = !!l.sirenTimer; })()""")
     page.wait_for_function("window.__game.state.mode !== 'city'", timeout=40000)
-    t = page.evaluate("({ siren: (window.__fxLog.find(f => f[0] === 'siren') || [0, null])[1], sirens: window.__fxLog.filter(f => f[0] === 'siren').length, reach: window.__reach, begun: window.__ev['capture-begun'], strayed: window.__strayed, same: window.__game.city().captive === window.__game.city().lanterns[0] })")
+    t = page.evaluate("({ siren: (window.__fxLog.find(f => f[0] === 'fog_wind') || [0, null])[1], sirens: window.__fxLog.filter(f => f[0] === 'fog_wind').length, reach: window.__reach, begun: window.__ev['capture-begun'], strayed: window.__strayed, same: window.__game.city().captive === window.__game.city().lanterns[0] })")
     ok(f"6: holding a tent, a lantern straying to the edge sets the siren off about 1.5 s before she reaches the flames ({t})",
        t["strayed"] and t["sirens"] == 1 and t["siren"] and t["reach"] and 1000 <= t["reach"] - t["siren"] <= 2300)
     ok(f"6: the capture still comes 2 s after the siren, the lantern who strayed the one taken",
@@ -624,13 +625,13 @@ def dec9_7(browser, ok):
     page.click("#surah-list .leave")
     page.wait_for_timeout(800)
     label = page.inner_text("[data-testid=start-battle]")
-    ok(f"7: after leaving a battle part way the button says Resume battle ({label})", label == "Resume battle")
+    ok(f"7: after leaving a battle part way the button says Resume battle ({label})", label == "Resume challenge")
     page.screenshot(path=SHOTS / "dec9_07_resume_battle.png")
-    sirens = len([f for f in page.evaluate("window.__fxLog") if f[0] == "siren"])
+    sirens = len([f for f in page.evaluate("window.__fxLog") if f[0] == "fog_wind"])
     page.click("[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=3000)
     page.wait_for_timeout(600)
-    back = page.evaluate("({ bar: parseFloat(document.getElementById('dark-bar').style.width), scene: window.__game.game.scene.getScene('battle').darkness, title: document.getElementById('pick-title').textContent, sirens: window.__fxLog.filter(f => f[0] === 'siren').length })")
+    back = page.evaluate("({ bar: parseFloat(document.getElementById('dark-bar').style.width), scene: window.__game.game.scene.getScene('battle').darkness, title: document.getElementById('pick-title').textContent, sirens: window.__fxLog.filter(f => f[0] === 'fog_wind').length })")
     ok(f"7: Resume battle goes straight back, with no new capture or siren, the darkness where she left it ({before} then {back})",
        abs(back["bar"] - before) < 0.5 and abs(back["scene"] - before) < 0.5 and back["sirens"] == sirens)
     rec = page.inner_text("[data-testid=record]")
@@ -640,7 +641,7 @@ def dec9_7(browser, ok):
     page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
     page.click("[data-testid=win-close]")
     page.wait_for_timeout(800)
-    ok(f"7: once the battle is won the button says Start battle again ({page.inner_text('[data-testid=start-battle]')})", page.inner_text("[data-testid=start-battle]") == "Start battle")
+    ok(f"7: once the battle is won the button says Start battle again ({page.inner_text('[data-testid=start-battle]')})", page.inner_text("[data-testid=start-battle]") == "Start a Quran challenge")
     ok(f"7: no page errors {errors}", not errors)
     ctx.close()
 
@@ -755,7 +756,13 @@ def dec9_run(browser, ok):
 
 # ---------- Bayan's points of 9 December, 18:11 (E2E_ONLY=eve9, EVE9_ONLY=1,2 runs some) ----------
 
-BALLS_FLOWN = "(() => { const s = window.__game.game.scene.getScene('battle'); return { balls: s.balls.length, shots: s.shots.map(x => x.ayah), won: !!s.won }; })()"
+# The bridge in the scene: each stone's [from, to] as shares of the gap, the flowers, the mist still showing and where she is.
+BRIDGE = """(() => { const b = window.__game.game.scene.getScene('battle');
+  return { stones: b.stones.map(s => [s.from, s.to]), flowers: b.flowerCount, mist: b.puffs.filter(p => p.alpha > 0.05).length,
+           walked: b.walked, lanternX: b.lantern.x, shoreX: b.shoreX, scared: b.lantern.scared, darkness: b.darkness }; })()"""
+
+# the bridge through the fog (Bayan, 12 December): each ayah said lays a stone (balls is the stones laid, the name kept from the light it replaced)
+BALLS_FLOWN = "(() => { const s = window.__game.game.scene.getScene('battle'); return { balls: s.stones.length, shots: s.shots.map(x => x.ayah), won: !!s.won }; })()"
 
 
 def win_new_surah(page, surah, shot=None):
@@ -1372,7 +1379,7 @@ def power_1(browser, ok):
            and pick["107"]["power"] == "new" and pick["107"]["group"] == "new" and pick["107"]["text"] == "")
         heads = page.evaluate("[...document.querySelectorAll('#surah-list .pgroup')].map(h => h.textContent)")
         ok(f"A {tag}: the list is in groups by power, each under its heading, in order ({heads})",
-           heads == ["Double power", "Normal power", "Half power", "Recharging"])
+           heads == ["Double practice rewards", "Normal practice rewards", "Half practice rewards", "Rewards reset"])
         ok(f"A {tag}: double power shows four gold pips, the two extra ones with a glow ({pick['107']['pips']})",
            len(pick["107"]["pips"]) == 4 and pick["107"]["pips"][0] == pick["106"]["pips"][0] and pick["107"]["pips"][2:] == pick["107"]["pips"][:2]
            and pick["107"]["glow"] == [False, False, True, True] and not any(pick["106"]["glow"])
@@ -1758,7 +1765,7 @@ def late9_3(browser, ok):
     page.screenshot(path=SHOTS / "late9_forced_capture_tendril.png")
     who = page.evaluate("(() => { const s = window.__game.city(); return { held: s.captive === s.lanterns[0], x: s.lanterns[0].x, y: s.lanterns[0].y, tendril: !!s.tendril, toast: document.getElementById('toast').textContent }; })()")
     ok(f"3: at 420 s a tendril reaches over the rocks for the walled-in lantern, nearest the darkness, where she stands ({who})",
-       who["held"] and who["tendril"] and abs(who["x"] - (c * 64 + 32)) < 2 and abs(who["y"] - (r * 64 + 45)) < 2 and "reaches out" in who["toast"])
+       who["held"] and who["tendril"] and abs(who["x"] - (c * 64 + 32)) < 2 and abs(who["y"] - (r * 64 + 45)) < 2 and "drifts over" in who["toast"])
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=15000)
     ok("3: and a battle starts", page.evaluate("window.__game.state.mode") == "battle")
     page.click("[data-testid=surah-112]")
@@ -1816,7 +1823,7 @@ def late9_3b(browser, ok):
     got = page.evaluate("""(() => { const s = window.__game.city(), w = window.__walk, l = w.l;
       return { same: s.captive === l || l.captured, walked: Math.hypot(l.x - w.start[0], l.y - w.start[1]) / 64, tendril: !!s.tendril, toasts: w.toasts }; })()""")
     ok(f"3b: she is caught at the edge where she walked to, not reached for ({got})",
-       got["same"] and got["walked"] > 0.3 and not got["tendril"] and not any("reaches out" in t for t in got["toasts"]))
+       got["same"] and got["walked"] > 0.3 and not got["tendril"] and not any("drifts over" in t for t in got["toasts"]))
     ok(f"3b: no page errors {errors}", not errors)
     ctx.close()
 
@@ -1868,7 +1875,7 @@ def today_1(browser, ok):
         top = page.evaluate(TOP)
         ok(f"1 {tag}: al-Kawthar, recited often but poorly, is the surah of the day ({top})", top and top["id"] == "108")
         ok(f"1 {tag}: it sits at the top under its own short heading, shown once, with 10 left",
-           top and top["head"] == "Surah of the day x3" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
+           top and top["head"] == "Daily recitation bonus x3" and top["first"] and top["next"] and top["count"] == 1 and top["text"] == "10 left")
         ok(f"1 {tag}: it has a small glow ({top and top['glow']})", top and top["glow"] not in ("none", ""))
         order = page.evaluate(LIST_ORDER)
         ok(f"1 {tag}: the power groups follow below it ({order[:4]})", order[:3] == ["today-head", "surah-108", "pgroup"] and "surah-108" not in order[3:])
@@ -2078,7 +2085,7 @@ def leave_desk(browser, ok, size=None, tag="desktop"):
     ok(f"{tag} forced 3: the battle starts over at the surah list, darkness full, nothing from the battle she left ({st})",
        st["list"] and not st["recite"] and st["run"] is None and abs(st["darkness"] - 100) < 0.5
        and page.evaluate("window.__game.battle().earned.length") == 0)
-    ok(f"{tag} forced 3: Leave is disabled ({st['leave']})", st["leave"] == {"disabled": True, "text": "Win this battle to leave"})
+    ok(f"{tag} forced 3: Leave is disabled ({st['leave']})", st["leave"] == {"disabled": True, "text": "Finish this bridge to leave"})
     page.screenshot(path=SHOTS / f"leave_third_battle_locked_{tag}.png")
     # a tap on it does nothing
     page.evaluate("document.querySelector('#surah-list .leave').click()")
@@ -2116,7 +2123,7 @@ def leave_phone(browser, ok):
     ok(f"phone: the saved count of three comes back after a reload ({page.evaluate('window.__game.state.world.leave')})", page.evaluate("window.__game.state.world.leave") == {"count": 3})
     wait_forced(page, ok, "phone forced 3", 240)
     st = page.evaluate(LEAVE_STATE)
-    ok(f"phone forced 3: the list, with Leave disabled ({st['list']}, {st['leave']})", st["list"] and st["leave"] == {"disabled": True, "text": "Win this battle to leave"})
+    ok(f"phone forced 3: the list, with Leave disabled ({st['list']}, {st['leave']})", st["list"] and st["leave"] == {"disabled": True, "text": "Finish this bridge to leave"})
     page.evaluate("document.querySelector('#surah-list .leave').scrollIntoView({ block: 'center' })")
     page.wait_for_timeout(400)
     page.screenshot(path=SHOTS / "leave_third_battle_locked_phone.png")
@@ -2804,7 +2811,7 @@ def worlds_win(browser, ok):
     text = page.evaluate("document.getElementById('win-text').textContent")
     saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).land")
     ok(f"worlds win: a battle won on a full desert opens land past it, and says New land! ({land.get('outer')}, {text!r})",
-       land.get("outer") and len(land["outer"]) == 2 and land["outer"][0] == FULL_DESERT and text.endswith("New land!") and saved == land and land["rects"][-1] == FULL_DESERT)
+       land.get("outer") and len(land["outer"]) == 2 and land["outer"][0] == FULL_DESERT and text.endswith("The fog lifted from new land!") and saved == land and land["rects"][-1] == FULL_DESERT)
     ok(f"worlds win: the first strip is the desert's dark rim, so no world tabs yet; the camera and minimap take in the whole map ({st['rowHidden']}, {st['bounds']} vs {before['bounds']})",
        st["rowHidden"] and st["bounds"][0] < before["bounds"][0] and page.evaluate("JSON.stringify(window.__game.minimap.frame())") != mm0)
     # the new land shows at once: the town plays on, lanterns wander, and the zoom out takes in the new strip
@@ -3056,10 +3063,10 @@ WORD_WATCH = """(() => { window.__wordMoves = []; const pos = () => JSON.stringi
 
 
 def dec11_1(browser, ok):
-    # 1: the Quran text, the word popup and the battle panel stay still while Nureen shakes and light flies
+    # 1: the Quran text, the word popup and the panel stay still while the mist drifts and stones are laid
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
         ctx, page, errors = fresh_page(browser, size, phone=phone)
-        # al-Fatihah recited before, stopped after ayah 5: the battle goes on, with Nureen held and shaking
+        # al-Fatihah recited before, stopped after ayah 5: the round goes on, with Nureen waiting on her island
         power_world(page, {"1": 1}, {})
         start_battle(page)
         page.click("[data-testid=surah-1]")
@@ -3075,10 +3082,9 @@ def dec11_1(browser, ok):
         page.wait_for_timeout(2500)
         FAKE["step"] = 1
         moves = page.evaluate("({ moves: window.__wordMoves.length, frames: window.__wordFrames })")
-        ok(f"1 {tag}: no word, word box or panel moves while she recites and light flies ({moves}, {shots_live} ayahs thrown)",
+        ok(f"1 {tag}: no word, word box or panel moves while she recites and stones are laid ({moves}, {shots_live} ayahs thrown)",
            moves["moves"] == 0 and moves["frames"] > 100 and shots_live >= 1)
-        # Nureen shakes and the screen shakes hard: the panel is the same picture, pixel for pixel
-        page.evaluate("window.__game.game.scene.getScene('battle').cameras.main.shake(20000, 0.02)")
+        # the bridge scene never shakes (Bayan, 12 December: calm motion); with the mist drifting behind it, the panel is the same picture, pixel for pixel
         box = page.evaluate("(() => { const r = document.getElementById('battle-panel').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()")
         # whole-page pictures only: a clipped one leaves a see-through patch in the next whole one (Chromium);
         # the panel inside its rounded corners, where the shaking scene shows
@@ -3092,7 +3098,7 @@ def dec11_1(browser, ok):
                 scale = im.width / size["width"]
                 crop = im.convert("RGB").crop(tuple(round(v * scale) for v in (box["x"] + 16, box["y"] + 16, box["x"] + box["width"] - 16, box["y"] + box["height"] - 16)))
                 frames.append(crop.tobytes())
-        ok(f"1 {tag}: with the scene shaking ({xs}), two pictures of the panel are the same, pixel for pixel", frames[0] == frames[1] and all(x[0] for x in xs))
+        ok(f"1 {tag}: the scene does not shake ({xs}), and two pictures of the panel are the same, pixel for pixel", frames[0] == frames[1] and not any(x[0] for x in xs))
         ok(f"1 {tag}: no page errors {errors}", not errors)
         ctx.close()
 
@@ -3927,7 +3933,7 @@ def judge_battles(page, phone, ok, tag):
     page.wait_for_timeout(1200)
     btn = page.evaluate("document.getElementById('btn-battle').textContent")
     ok(f"judge ({tag}): Leave works part way, no limit on this link, and the button says Resume battle ({leave}, {btn!r})",
-       leave and not leave["disabled"] and page.evaluate("window.__game.state.mode") == "city" and btn == "Resume battle")
+       leave and not leave["disabled"] and page.evaluate("window.__game.state.mode") == "city" and btn == "Resume challenge")
     real_press(page, phone, "[data-testid=start-battle]")
     page.wait_for_selector("#battle-panel:not([hidden])", timeout=10000)
     page.wait_for_timeout(500)
@@ -4299,9 +4305,9 @@ def judge_run(browser, ok):
 
 # ---------- Bayan's new start, 11 December: the welcome, the stars line, the first battle's panel (in the main part) ----------
 INTRO_OUT = Path(os.environ.get("INTRO_OUT", "")) if os.environ.get("INTRO_OUT") else None
-WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!", "Start!")
-STARS_LINE = "You can earn more stars by battling Darkness or collecting and selling resources by the shovel."
-FIRST_BATTLE_TEXT = "It's time to rescue Nureen! Nureen frees herself from Darkness as you recite surahs! Surahs you have not yet recited have extra power, surahs you have recited too often need time to recharge. If you get stuck while reciting feel free to ask a hint! Every battle takes one to three surahs!"
+WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!", "Start!")
+STARS_LINE = "You can earn more stars with a Quran challenge, or by collecting and selling things with the shovel."
+FIRST_BATTLE_TEXT = "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! New surahs give double practice rewards. A surah you recite often gives less for a while, then its rewards reset. If you get stuck, ask for a hint! Every challenge takes one to three surahs."
 PULSE = "['btn-shovel', 'btn-battle'].map(id => document.getElementById(id).classList.contains('hint-pulse'))"
 
 
@@ -4498,15 +4504,14 @@ def main() -> int:
         ok(f"G: wandering fast, no lantern stood on or walked through a tree, rock, pool or building on any frame ({stand})",
            stand["frames"] > 150 and not stand["bad"])
         page.evaluate("window.__stand.on = false")
-        rates = page.evaluate("""(() => { const s = window.__game.city();
-          return { a: s.anims.get('flame_idle_a').frameRate, b: s.anims.get('flame_idle_b').frameRate, grab: s.anims.get('flame_grab').frameRate,
-                   ms: s.flames[0].anims.msPerFrame }; })()""")
-        ok(f"the flames play at three quarters of their first speed ({rates})",
-           rates["a"] == 7.5 and rates["b"] == 6.75 and rates["grab"] == 6.75 and (abs(rates["ms"] - 1000 / 7.5) < 1 or abs(rates["ms"] - 1000 / 6.75) < 1))
+        # the edge of the land is soft fog (Bayan, 12 December), still pictures with no animation, no more of them than the flames were
+        edge = page.evaluate("""(() => { const s = window.__game.city();
+          return { n: s.flames.length, keys: [...new Set(s.flames.map(f => f.texture.key))], animated: s.flames.filter(f => f.anims).length }; })()""")
+        ok(f"the edge of the land is a bank of soft fog, no dark flames ({edge})", edge["n"] > 0 and edge["keys"] == ["fog_soft"] and edge["animated"] == 0)
         ok("all lanterns are Nureen's own colour", page.evaluate("window.__game.game.scene.getScene('city').lanterns.every(l => l.tint === 0xffffff)"))
         page.wait_for_timeout(600)
         mix = music(page)
-        ok("city: nasheed playing and louder than the growl", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and mix["nasheed"]["volume"] > mix["growl"]["volume"])
+        ok(f"city: nasheed playing, and no growl, siren or battle music is even loaded (Bayan, 12 December) ({sorted(mix)})", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and not set(mix) & {"growl", "battle"})
         # How to play opened again stops the music until it closes
         page.click("[data-testid=help]")
         page.wait_for_timeout(700)
@@ -4519,7 +4524,7 @@ def main() -> int:
         page.wait_for_timeout(700)
         ok("the music comes back after How to play closes", not music(page)["nasheed"]["paused"] and music(page)["nasheed"]["volume"] > 0.1)
         # leaving the page stops every sound; coming back starts the music again
-        page.evaluate("window.__fx = window.__game.sound.effect('siren', 0.1)")
+        page.evaluate("window.__fx = window.__game.sound.effect('coin', 0.1)")
         other = ctx.new_page()
         other.goto("about:blank")
         other.bring_to_front()
@@ -4556,7 +4561,7 @@ def main() -> int:
            all(p % 2 == 0 for p in bar_prices) and all(p % 2 == 0 for p in prices.values()) and prices["path"] == 2
            and prices["tree1"] == prices["tree2"] == prices["tree3"])
         ok(f"M: the battle button says Start battle ({page.inner_text('[data-testid=start-battle]')})",
-           page.inner_text("[data-testid=start-battle]") == "Start battle" and "Initiate" not in page.content())
+           page.inner_text("[data-testid=start-battle]") == "Start a Quran challenge" and "Initiate" not in page.content())
         ok("build bar shows the towers at Bayan's prices of 10 December, square 50 and round 60",
            page.inner_text("[data-testid=item-castle_square]").strip() == "50" and page.inner_text("[data-testid=item-castle_round]").strip() == "60")
 
@@ -4643,12 +4648,12 @@ def main() -> int:
         page.screenshot(path=SHOTS / "b_siren_while_holding.png")
         mid = page.evaluate("({ mode: window.__game.state.mode, tool: window.__game.state.tool, fx: window.__fxLog.map(f => f[0]), toast: document.getElementById('toast').textContent })")
         ok(f"B: holding a tent, the siren rings first and she keeps the tent and the town for now ({mid})",
-           mid["mode"] == "city" and mid["tool"] and mid["tool"]["kind"] == "tent" and mid["fx"].count("siren") == 1 and "darkness" in mid["toast"])
+           mid["mode"] == "city" and mid["tool"] and mid["tool"]["kind"] == "tent" and mid["fx"].count("fog_wind") == 1 and "fog" in mid["toast"])
         page.wait_for_function("window.__game.state.mode !== 'city'", timeout=5000)
         grabbed = page.evaluate("""(() => { const s = window.__game.game.scene.getScene('city');
-          const siren = window.__fxLog.find(f => f[0] === 'siren')[1];
+          const siren = window.__fxLog.find(f => f[0] === 'fog_wind')[1];
           return { mode: window.__game.state.mode, same: s.captive === s.lanterns[0], tool: window.__game.state.tool,
-                   wait: window.__capturedAt - siren, sirens: window.__fxLog.filter(f => f[0] === 'siren').length }; })()""")
+                   wait: window.__capturedAt - siren, sirens: window.__fxLog.filter(f => f[0] === 'fog_wind').length }; })()""")
         ok(f"B: the capture comes 2 seconds after the siren, the tent is put away and the lantern by the fire is the one grabbed ({grabbed})",
            grabbed["mode"] == "capture" and grabbed["same"] and grabbed["tool"] is None and 1900 <= grabbed["wait"] <= 2600)
         page.wait_for_timeout(450)
@@ -4675,23 +4680,21 @@ def main() -> int:
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         # the side each won battle's lantern was taken from, kept at the win (the next capture sets a new one)
         page.evaluate("window.__game.bus.on('battle-won', () => (window.__sides ??= []).push(window.__game.state.world.captureSide))")
+        # the bridge through the fog (Bayan, 12 December, after Salim's review): she waits calmly on her island in the mist;
+        # no ropes, no fire, no scared face, no sweat
         held = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle'), l = b.lantern;
-          const shown = l.list.filter(o => o.visible).map(o => o.type);
-          return { scared: l.scared, rects: shown.filter(t => t === 'Rectangle').length, whites: shown.filter(t => t === 'Ellipse').length,
-                   front: b.ropeFront.commandBuffer.length, back: b.ropeBack.commandBuffer.length,
-                   tongues: b.tongues.filter(f => f.visible && f.alpha > 0.5).length,
-                   arms: b.children.list.filter(o => o.texture && o.texture.key.startsWith('flame9')).length }; })()""")
-        ok(f"captured: a scared face (raised brows, wide eyes) roped by strands of dark flame, no question-mark arms ({held})",
-           held["scared"] and held["rects"] == 2 and held["whites"] >= 3 and held["front"] > 50 and held["back"] > 20 and held["tongues"] == 12 and held["arms"] == 0)
-        drops = []
-        for _ in range(8):
-            drops.append(page.evaluate("(() => { const l = window.__game.game.scene.getScene('battle').lantern; return { made: l.sweatMade, drops: l.sweat.list.map(d => [d.name, Math.round(d.y), +d.scaleX.toFixed(2)]) }; })()"))
-            page.wait_for_timeout(400)
-        slid = any(d2[1] > d1[1] + 20 for a, b in zip(drops, drops[1:]) for d1 in a["drops"] for d2 in b["drops"] if d1[0] == d2[0])
-        formed = len({d[0] for snap in drops for d in snap["drops"]}) >= 3
-        ok(f"L: drops of sweat slide down her face in the battle and new ones keep forming ({drops[0]} ... {drops[-1]})",
-           slid and formed and drops[-1]["made"] > drops[0]["made"])
-        page.screenshot(path=SHOTS / "l_sweat.png")
+          const keys = b.children.list.filter(o => o.texture).map(o => o.texture.key);
+          return { scared: l.scared, ropes: 'ropeFront' in b || 'tongues' in b, fire: keys.filter(k => /^(flame|bolt|tile_ash)/.test(k)).length,
+                   mist: b.puffs.filter(p => p.alpha > 0.05).length, stones: b.stones.length, onIsland: Math.abs(l.x - b.island.x) < b.island.rx,
+                   gap: b.island.x - b.island.rx - b.shoreX }; })()""")
+        ok(f"captured: Nureen waits calmly on a little island in the mist, a gap of water to the shore, no ropes, fire or bridge yet ({held})",
+           not held["scared"] and not held["ropes"] and held["fire"] == 0 and held["mist"] >= 8 and held["stones"] == 0 and held["onIsland"] and held["gap"] > 100)
+        made = []
+        for _ in range(3):
+            made.append(page.evaluate("window.__game.game.scene.getScene('battle').lantern.sweatMade"))
+            page.wait_for_timeout(500)
+        ok(f"L: no drops of sweat form while she waits ({made})", made[-1] == 0)
+        page.screenshot(path=SHOTS / "l_island.png")
         page.click("[data-testid=surah-112]")
         ikhlas = [w["uthmani"] for a in QURAN["surahs"]["112"]["ayahs"] for w in a["words"]]
         words = page.evaluate(WORDS)
@@ -4718,7 +4721,7 @@ def main() -> int:
         page.screenshot(path=SHOTS / "k_hint_in_slot.png")
         page.wait_for_timeout(3200)
         mix = music(page)
-        ok("battle: battle music playing", not mix["battle"]["paused"] and mix["battle"]["volume"] > 0.2)
+        ok(f"bridge: the calm nasheed plays, no battle music or growl ({mix})", not mix["nasheed"]["paused"] and mix["nasheed"]["volume"] > 0.2 and not set(mix) & {"growl", "battle"})
 
         # item 1: the whole surah in one go; the words open in order while she recites
         FAKE["fail_from"] = 1
@@ -4758,20 +4761,20 @@ def main() -> int:
         ok("no pop animation with reduced motion", page.evaluate("getComputedStyle(document.querySelector('#ayah-words .w')).animationName") == "none")
         page.emulate_media(reduced_motion="no-preference")
         crack = page.evaluate("(() => { const b = window.__game.game.scene.getScene('battle'); return { frame: b.crackFrame, key: b.crack.texture.key, shown: b.crack.visible, mistakes: window.__game.battle().mistakes }; })()")
-        ok(f"A: two mistakes (one wrong, one missed) break the ground two frames of the crack animation ({crack})",
-           crack == {"frame": 2, "key": "crack_2", "shown": True, "mistakes": 2})
+        ok(f"A: two mistakes (one wrong, one missed) let a little mist drift back by the island, two steps of eight ({crack})",
+           crack == {"frame": 2, "key": "mist_puff", "shown": True, "mistakes": 2})
         ok(f"A: no reciting again: the surah is finished with its mistakes ({page.inner_text('#recite-status')})",
            "not right" in page.inner_text("#recite-status") and page.is_disabled("[data-testid=record]"))
         page.screenshot(path=SHOTS / "a_broken_ground.png")
-        balls = page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
-          return { lantern: b.lantern.x, balls: b.balls }; })()""")
-        ok(f"the balls of light fly from Nureen into the fire ({balls})",
-           len(balls["balls"]) >= 4 and all(abs(f["fromX"] - balls["lantern"]) < 40 and f["toX"] > f["fromX"] + 60 for f in balls["balls"]))
         shots = page.evaluate("window.__game.game.scene.getScene('battle').shots")
-        ok(f"J: al-Ikhlas is new, so every ayah throws two balls of light, each flying at 0.75 of the old speed ({shots}, {balls['balls'][0]['ms']:.0f} ms a flight)",
-           sorted({x["ayah"] for x in shots}) == [1, 2, 3, 4] and all(x["balls"] == 2 for x in shots) and abs(balls["balls"][0]["ms"] - 520 / 0.75) < 1)
+        ok(f"J: al-Ikhlas is new, so every ayah has double practice rewards ({shots})",
+           sorted({x["ayah"] for x in shots}) == [1, 2, 3, 4] and all(x["balls"] == 2 for x in shots))
         page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=10000)
-        ok("the last ayah wins, mistakes and all: darkness gone", darkness_bar(page) == 0)
+        ok("the last ayah wins, mistakes and all: the fog is gone", darkness_bar(page) == 0)
+        bridge = page.evaluate(BRIDGE)
+        ok(f"each ayah laid a stone of the bridge, end to end from the shore to her island, with flowers along it ({bridge})",
+           4 <= len(bridge["stones"]) <= 5 and bridge["stones"][0][0] == 0 and bridge["stones"][-1][1] == 1
+           and all(abs(a[1] - b[0]) < 1e-9 for a, b in zip(bridge["stones"], bridge["stones"][1:])) and bridge["flowers"] >= 4)
         perfect = 2 * max(5, js_round(15 * 0.6))
         got = page.evaluate("window.__game.state.world.stars") - 50  # a new game starts with 50
         ok(f"A: an imperfect recitation earns fewer stars: 13 of 15 words right pays {got} of {perfect}",
@@ -4805,8 +4808,9 @@ def main() -> int:
         page.wait_for_timeout(500)
         page.screenshot(path=SHOTS / "05_win.png")
         ok("a new surah recited whole in one go wins: darkness gone", darkness_bar(page) == 0)
-        ok("freed: the ropes have fallen away and her face is happy again", page.evaluate("""(() => { const b = window.__game.game.scene.getScene('battle');
-          return b.ropeGrip === 0 && b.ropeFront.commandBuffer.length === 0 && b.tongues.every(f => f.alpha === 0) && !b.lantern.scared; })()"""))
+        home = page.evaluate(BRIDGE)
+        ok(f"home: the bridge is finished, the last mist has cleared and she has walked across to the shore ({home})",
+           home["stones"][-1][1] == 1 and home["walked"] and home["mist"] == 0 and home["lanternX"] < home["shoreX"] and not home["scared"])
         nas = sum(len(a["words"]) for a in QURAN["surahs"]["114"]["ayahs"])
         ok(f"H: an-Nas, new and without a mistake, pays its length in stars, doubled ({stars(page) - stars_before}; {nas} words)",
            stars(page) == stars_before + 2 * max(5, js_round(nas * 0.6)))

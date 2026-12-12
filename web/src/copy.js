@@ -5,7 +5,7 @@ export const TUTORIAL = [
   {
     img: "/assets/ui/lantern_icon.png",
     title: "Welcome to Nureen's world!",
-    text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!",
+    text: "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!",
   },
   {
     img: "/assets/props/house2.png",
@@ -13,19 +13,19 @@ export const TUTORIAL = [
     text: "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!",
   },
   {
-    img: "/assets/fx/flame10_1.png",
-    title: "The darkness",
-    text: "Darkness grabs a lantern that strays too near the edge. Then it is time to battle! Recite a whole surah, one ayah at a time. Each ayah you get right throws balls of light at the darkness and pushes it back, and the lantern is free when you finish the last ayah. After each battle, you get stars, and there is new land to build on. Want another round? You can press Start battle whenever you like!",
+    img: "/assets/props/water1.png",
+    title: "The fog",
+    text: "A lantern that wanders too near the edge gets lost in the fog and waits on a little island. Then it is time for a Quran challenge! Recite a whole surah, one ayah at a time. Each ayah you get right blows some fog away and lays a stone of a bridge to her island. When the bridge is finished, she walks home. Then you get stars, and the fog lifts from new land to build on. Want another round? You can press Start a Quran challenge whenever you like!",
   },
   {
     img: "/assets/ui/star.png",
-    title: "New surahs are strongest",
-    text: "Complete two previously recited surahs or a single new surah to defeat the darkness. New surahs have double power and give double star rewards! You will receive stars based on how long your surah is, if it is new or not, and how perfect your recitation is. The stars can then be used to build your village. A surah you recite with 90% or more right loses power each time: double, normal, half, then it needs recharging. It is ready again after 5 other surahs, or the next day.",
+    title: "Discover new surahs",
+    text: "Two surahs you have recited before, or one new surah, finish the bridge. New surahs give double practice rewards: a longer stretch of bridge and twice the stars! You get stars for how long your surah is, whether it is new, and how well you recite it. Use the stars to build your village. Each time you recite a surah with 90% or more right, its practice rewards decrease: double, normal, half. Then its practice rewards will reset after 5 other surahs, or the next day.",
   },
   {
     img: "/assets/fx/buff_6.png",
     title: "Recitation",
-    text: "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only throws light if at least half its words are right without a Hint.",
+    text: "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only lays a stone if at least half its words are right without a Hint.",
     next: "Let's build",
   },
 ];
@@ -37,12 +37,12 @@ export const TUTORIAL_HELP = "How to play";
 // the darkness attacks. Each shows once for each game (kept in the save).
 export const WELCOME = {
   title: "Welcome to Nureen's world!",
-  text: "Nureen Lanterns live in the desert. Help them build it up into a town. Darkness lurks at the edge of the land and tries snatching Nureens that get too close! Free captured lanterns by reciting surahs. After each battle, you earn stars and some more land to build on!",
+  text: "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!",
   start: "Start!",
 };
-export const STARS_HINT = "You can earn more stars by battling Darkness or collecting and selling resources by the shovel.";
+export const STARS_HINT = "You can earn more stars with a Quran challenge, or by collecting and selling things with the shovel.";
 export const FIRST_BATTLE = {
-  text: "It's time to rescue Nureen! Nureen frees herself from Darkness as you recite surahs! Surahs you have not yet recited have extra power, surahs you have recited too often need time to recharge. If you get stuck while reciting feel free to ask a hint! Every battle takes one to three surahs!",
+  text: "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! New surahs give double practice rewards. A surah you recite often gives less for a while, then its rewards reset. If you get stuck, ask for a hint! Every challenge takes one to three surahs.",
   ok: "OK",
 };
 export const TUTORIAL_NEXT = "Next";
@@ -54,7 +54,7 @@ export const WORLD_TABS = { desert: "Desert", mushroom: "Mushroom", shipwreck: "
 // shovelOn and moveOn show only the first time (main.js, firstTime)
 export const MSG = {
   noStars: "Not enough stars.",
-  dark: "That land is dark.",
+  dark: "That land is still in the fog.",
   taken: "Something is there.",
   // an item put on another world's land, and a world's tab while none of its land is in view
   wrongWorld: (name) => `This goes on ${name} land.`,
@@ -67,9 +67,9 @@ export const MSG = {
   undoTaken: "Something is in the way.",
   undoStars: "Not enough stars.",
   undoGone: "Cannot undo that now.",
-  reached: "The darkness reaches out for a lantern!",
-  warning: "Quick! The darkness is coming.",
-  captured: "The darkness has grabbed a lantern!",
+  reached: "The fog drifts over to a lantern!",
+  warning: "Careful, the fog is close.",
+  captured: "A lantern has wandered into the fog!",
   noLanterns: "Every lantern is safe at home.",
   // the land grew and the town has a new lantern (Bayan, game doc 10 December)
   newLantern: (n) => (n === 1 ? "A new lantern!" : "New lanterns!"),
@@ -78,9 +78,9 @@ export const MSG = {
 export const BATTLE = {
   pick: "Pick a surah",
   pickAgain: "One more surah!",
-  // the battle list in groups by power (Bayan, 9 December 23:34); a recital
-  // at 90% or more takes a step of power: double, normal, half, recharging
-  groups: { new: "Double power", normal: "Normal power", half: "Half power", spent: "Recharging" },
+  // the surah list in groups by practice rewards (Bayan, 9 December 23:34; Salim's
+  // words, 12 December); a recital at 90% or more takes a step: double, normal, half, reset
+  groups: { new: "Double practice rewards", normal: "Normal practice rewards", half: "Half practice rewards", spent: "Rewards reset" },
   tagSpent: (n) => `${n} ${n === 1 ? "surah" : "surahs"} or tomorrow`,
   progress: (n) => `${n} ${n === 1 ? "ayah" : "ayahs"}`,
   progressFrom: (from, n) => `From ayah ${from} of ${n}`,
@@ -106,13 +106,13 @@ export const BATTLE = {
   noChecker: "Could not check. Try again.",
   leave: "Leave",
   // the third battle after leaving part way: no leaving until it is won (Bayan, 10 December)
-  leaveLocked: "Win this battle to leave",
-  win: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}. New land!`,
+  leaveLocked: "Finish this bridge to leave",
+  win: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}. The fog lifted from new land!`,
   winTop: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
   // the surah of the day (Bayan, 10 December): its own spot at the top of the
   // list, with how many of its 10 goes today are left, and a small x3 for its
   // three times the stars (Bayan, 10 December 18:40: "Don't write it all out")
-  today: "Surah of the day",
+  today: "Daily recitation bonus",
   todayTimes: "x3",
   todayLeft: (n) => `${n} left`,
 };
@@ -127,7 +127,7 @@ function bonus(doubled, tripled) {
 export const MANAGE = {
   button: "Manage surahs",
   title: "Manage surahs",
-  intro: "Tick the surahs for battles.",
+  intro: "Tick the surahs for Quran challenges.",
   groups: { fatihah: "Al-Fatihah", baqarah: "Al-Baqarah", juz30: "Juz 30" },
   all: "All of juz 30",
   keepOne: "Keep one ticked.",
@@ -136,8 +136,8 @@ export const MANAGE = {
 
 export const SOUND = { on: "Sound on", off: "Sound off" };
 
-// The battle button in the bar: Resume battle while a battle left part way waits.
-export const BATTLE_BUTTON = { start: "Start battle", resume: "Resume battle" };
+// The challenge button in the bar: Resume challenge while a round left part way waits.
+export const BATTLE_BUTTON = { start: "Start a Quran challenge", resume: "Resume challenge" };
 
 // Prayer times (Bayan, 11 December): few words, for children. The game has English
 // text only, so the names are given in English and Arabic (logic/prayer.js).

@@ -8,7 +8,7 @@ import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld } from ".
 import { itemAt, placeProblem, moveProblem, pathKindAt } from "../logic/grid.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
-import { preloadAll, createAnims, makeGlow, FLAME_TEX, CAMPFIRE_FRAME } from "./preload.js";
+import { preloadAll, createAnims, makeGlow, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { lanternSize } from "../logic/lanterns.js";
 import { pathCells, pathLook } from "../logic/paths.js";
@@ -123,8 +123,10 @@ const FIRE_RIGHT = 1 / 50;
 export const FIRE_LOWER = 0.1;
 const WATER_DEPTH = 5; // pools lie flat on the ground, under every lantern and standing thing
 const VEIL_RES = 8; // veil pixels per cell
-const ASH = [92, 86, 92]; // ash grey just past the edge of the land
-const DARK = [16, 10, 24]; // the deep dark further out
+// Past the edge of the land lies soft fog (Bayan, 12 December: it was ash and
+// dark; fog lifting from the land fits the growing world).
+const ASH = [206, 214, 220]; // light grey mist just past the edge of the land
+const DARK = [232, 237, 241]; // the thick white fog further out
 
 // the hop over a pebble: how high at the top (a share of her height), and the squash on landing
 const HOP_LIFT = 0.2;
@@ -143,6 +145,7 @@ export class CityScene extends Phaser.Scene {
   create() {
     createAnims(this);
     makeGlow(this, "fire_glow", "255,170,70");
+    makeGlow(this, "fog_soft", "236,241,245"); // the fog at the edge of the land
     makeMote(this);
     this.itemExtras = new Map(); // a campfire's flame and glow, or a lamp's floating dots, by item id
     this.motes = []; // every floating dot in the town, moved in update()
@@ -588,8 +591,8 @@ export class CityScene extends Phaser.Scene {
         const i = y * gw + x;
         const wobble = (this.noise(x / VEIL_RES, y / VEIL_RES) - 0.5) * 1.1;
         const dist = d[i] + wobble;
-        // A soft shadow reaches a little way onto the sand. Past the edge the
-        // ground turns to ash, and further out the ash sinks into the dark.
+        // A soft haze reaches a little way onto the sand. Past the edge the
+        // ground turns to light mist, and further out the mist thickens to white fog.
         let alpha = 0, rgb = DARK;
         if (dist > -0.35 && dist < 0) {
           alpha = 0.6 * (1 + dist / 0.35) ** 2;
@@ -612,8 +615,10 @@ export class CityScene extends Phaser.Scene {
     this.field = { d, gw, gh, c0: e.c0 - MARGIN, r0: e.r0 - MARGIN };
   }
 
-  // Flames packed along the outline so they read as one wall: four on every
-  // dark cell that touches the open land, fewer further out.
+  // Soft puffs of fog packed along the outline so they read as one bank: four
+  // on every fog cell that touches the open land, fewer further out. They were
+  // animated dark flames; the puffs are still pictures, so they cost less to
+  // draw, and there are no more of them than there were flames.
   drawFlames(open) {
     const level = state.world.land;
     const rand = new Phaser.Math.RandomDataGenerator([`flames-${level.rects.length}-${level.rects.at(-1).join(",")}${level.outer ? `-${level.outer.at(-1).join(",")}` : ""}`]);
@@ -622,11 +627,10 @@ export class CityScene extends Phaser.Scene {
       return false;
     };
     const add = (x, y, size, alpha) => {
-      const f = this.add.sprite(x, y, "flame10_1")
-        .setOrigin(0.5, 0.85)
-        .setScale(size / FLAME_TEX)
-        .setAlpha(alpha)
-        .play({ key: rand.frac() < 0.5 ? "flame_idle_a" : "flame_idle_b", startFrame: rand.between(0, 5) });
+      const f = this.add.image(x, y, "fog_soft")
+        .setOrigin(0.5, 0.6)
+        .setDisplaySize(size * 1.2, size * 0.9)
+        .setAlpha(alpha * 0.8);
       f.setDepth(Y_DEPTH + y);
       this.flames.push(f);
       this.inChunk(f);
@@ -1703,9 +1707,9 @@ export class CityScene extends Phaser.Scene {
     const [dx, dy] = nearestDarkPoint(state.world.land, l.x / CELL, l.y / CELL) ?? [l.x / CELL, l.y / CELL];
     const sx = dx * CELL, sy = dy * CELL;
     const g = this.add.graphics().setDepth(9400);
-    const tongues = [0.25, 0.5, 0.75].map((u, k) =>
-      this.add.sprite(sx, sy, "flame10_1").setOrigin(0.5, 0.9).setScale((CELL * 0.5) / FLAME_TEX).setDepth(9401).setVisible(false).play({ key: k % 2 ? "flame_idle_a" : "flame_idle_b", startFrame: k * 2 }),
-    );
+    // a soft wisp of mist with three small puffs along it (Bayan, 12 December: no dark flames reaching for her)
+    makeGlow(this, "fog_soft", "236,241,245");
+    const tongues = [0.25, 0.5, 0.75].map(() => this.add.image(sx, sy, "fog_soft").setDisplaySize(CELL * 0.9, CELL * 0.7).setAlpha(0.7).setDepth(9401).setVisible(false));
     const tendril = { g, tongues, grow: 0 };
     this.tendril = tendril;
     const draw = () => {
@@ -1715,12 +1719,12 @@ export class CityScene extends Phaser.Scene {
       const pts = [];
       for (let j = 0; j <= 40; j++) {
         const u = (j / 40) * tendril.grow;
-        const wave = Math.sin(u * Math.PI * 4 - this.time.now / 160) * CELL * 0.12 * Math.sin(Math.PI * Math.min(1, u));
+        const wave = Math.sin(u * Math.PI * 3 - this.time.now / 600) * CELL * 0.1 * Math.sin(Math.PI * Math.min(1, u));
         pts.push({ x: sx + (ex - sx) * u + nx * wave, y: sy + (ey - sy) * u + ny * wave });
       }
       g.clear();
-      for (const [col, wd] of [[0x0d0714, CELL * 0.22], [0x2c1940, CELL * 0.12], [0x5b3a78, CELL * 0.04]]) {
-        g.lineStyle(wd, col, 1);
+      for (const [col, wd, a] of [[0xe6edf2, CELL * 0.3, 0.35], [0xf4f7f9, CELL * 0.16, 0.5]]) {
+        g.lineStyle(wd, col, a);
         g.strokePoints(pts, false);
       }
       tongues.forEach((f, k) => {
@@ -1864,15 +1868,15 @@ export class CityScene extends Phaser.Scene {
     walk({
       speed,
       done: () => {
-        l.setScared(true);
-        const grab = this.add.sprite(tx, ty + 10, "flame9_1").setOrigin(0.5, 1).setScale(230 / FLAME_TEX).setDepth(9500);
-        grab.play("flame_grab");
-        this.tweens.add({ targets: l, x: tx + 3, duration: 50, yoyo: true, repeat: 12 });
+        // she wanders into the fog (Bayan, 12 December): a soft puff of mist
+        // gathers round her and she fades into it, calm, with no grab and no shaking
+        makeGlow(this, "fog_soft", "236,241,245");
+        const grab = this.add.image(tx, ty - CELL * 0.4, "fog_soft").setDepth(9500).setAlpha(0).setDisplaySize(CELL * 2.6, CELL * 2);
+        this.tweens.add({ targets: grab, alpha: 0.85, displayWidth: CELL * 3.4, displayHeight: CELL * 2.6, duration: 900, ease: "Sine.easeOut" });
         this.time.delayedCall(650, () => {
           this.tweens.add({
             targets: l,
             alpha: 0,
-            scale: l.scale * 0.6,
             duration: 500,
             onComplete: () => {
               grab.destroy();

@@ -139,7 +139,8 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #battle-panel::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--battle-panel); }
 .meter { display: flex; align-items: center; gap: 10px; font-weight: 700; }
 .meter .bar { flex: 1; height: 14px; background: #ddd2c0; border-radius: 999px; overflow: hidden; }
-#dark-bar { height: 100%; background: linear-gradient(90deg, #2a1838, #5b3a78); transition: width 0.8s; }
+/* the fog left to clear (Bayan, 12 December): soft grey-blue mist */
+#dark-bar { height: 100%; background: linear-gradient(90deg, #7f95a6, #b4c4cf); transition: width 0.8s; }
 #surah-pick h2 { margin: 10px 0 8px; font-size: 1.15rem; }
 #surah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .surah { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid #e2d3b8; border-radius: 12px; padding: 6px 10px; }
@@ -363,3 +364,8 @@ body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 @keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--hint-ring-soft); } 50% { box-shadow: 0 0 0 7px var(--hint-ring); } }
 @media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; box-shadow: 0 0 0 5px var(--hint-ring); } }
 #toast.long { max-width: min(560px, 90vw); }
+/* While they pray on a narrow phone the countdown and Finished praying fill the row, and the
+   longer Start a Quran challenge (greyed out then anyway) waits off it until they finish. */
+@media (max-width: 420px) {
+  body.praying .bar-buttons #btn-battle { display: none; }
+}
