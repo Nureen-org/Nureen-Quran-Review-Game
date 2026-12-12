@@ -20,9 +20,9 @@ function dueAfter(world, s) {
   return battleDue(c, DARKNESS, catchAfterS(world, MOST));
 }
 
-test("the numbers are named: 4 minutes after leaving, locked on the third time", () => {
+test("the numbers are named: 4 minutes after leaving, locked the second time (Bayan, 12 December)", () => {
   assert.equal(LEAVE.CATCH_AFTER_LEAVE_S, 240);
-  assert.equal(LEAVE.LOCK_AT, 3);
+  assert.equal(LEAVE.LOCK_AT, 1);
   assert.ok(LEAVE.CATCH_AFTER_LEAVE_S < MOST);
 });
 
@@ -36,26 +36,23 @@ test("a new world has nothing left, so the 7 minutes hold", () => {
   assert.equal(leaveLocked(w), false);
 });
 
-test("after leaving a battle part way the catch comes at 4 minutes, not 7", () => {
+test("after leaving a challenge part way the catch comes at 4 minutes, not 7, and the next one cannot be left", () => {
   const w = newWorld();
+  assert.equal(leaveLocked(w), false); // the first rescue may be left
   battleLeft(w);
   assert.equal(leftCount(w), 1);
   assert.equal(catchAfterS(w, MOST), 240);
   assert.equal(dueAfter(w, 239.9), false);
   assert.equal(dueAfter(w, 240), true);
-  assert.equal(leaveLocked(w), false);
+  assert.equal(leaveLocked(w), true);
 });
 
-test("she may leave 2 more times, each with 4 minutes, and the 3rd forced battle is locked", () => {
+test("a count above the lock, from an older save, stays locked", () => {
   const w = newWorld();
-  battleLeft(w); // the first leave: forced battle 1 after 4 minutes, leaving allowed
-  assert.equal(leaveLocked(w), false);
-  battleLeft(w); // left forced battle 1: forced battle 2 after 4 minutes, leaving allowed
+  battleLeft(w);
+  battleLeft(w);
+  battleLeft(w);
   assert.equal(catchAfterS(w, MOST), 240);
-  assert.equal(leaveLocked(w), false);
-  battleLeft(w); // left forced battle 2: forced battle 3 after 4 minutes, no leaving
-  assert.equal(catchAfterS(w, MOST), 240);
-  assert.equal(dueAfter(w, 240), true);
   assert.equal(leaveLocked(w), true);
 });
 
@@ -75,13 +72,11 @@ test("the count is kept in the save, so a reload keeps the 4 minutes and the loc
   const s = memory();
   const w = newWorld();
   battleLeft(w);
-  battleLeft(w);
-  battleLeft(w);
   save(s, w);
   const back = load(s);
   assert.equal(back.version, SAVE_VERSION);
   assert.equal(SAVE_VERSION, 10);
-  assert.deepEqual(back.leave, { count: 3 });
+  assert.deepEqual(back.leave, { count: 1 });
   assert.equal(leaveLocked(back), true);
   assert.equal(catchAfterS(back, MOST), 240);
 });

@@ -4,12 +4,16 @@
 // cannot exit without completing the battle. Just restart the surah selection
 // list on the 3rd time and disable the leave battle button."
 //
-// So the save keeps a count of battles left unfinished since the last battle
-// she won. While the count is above nought, the darkness takes a lantern after
-// CATCH_AFTER_LEAVE_S of play with no battle, in place of the 7 minutes
-// (darkness.js). Once she has left LOCK_AT times, the next battle opens fresh
-// at the surah list and its leave button stays disabled until she wins it.
-// Winning any battle puts the count back to nought.
+// Bayan, 12 December 09:14: "Have that kids can only skip the darkness once.
+// The second time they need to rescue the lantern." So LOCK_AT is 1 (it was 3).
+//
+// So the save keeps a count of challenges left unfinished since the last one
+// she won. While the count is above nought, the fog takes a lantern after
+// CATCH_AFTER_LEAVE_S of play with no challenge, in place of the 7 minutes
+// (darkness.js). Once she has left LOCK_AT times, the next challenge cannot be
+// left: its leave button stays disabled until she wins it. A challenge she
+// left part way comes back as she left it, with the bridge built so far
+// (main.js). Winning any challenge puts the count back to nought.
 //
 // world.leave = { count }
 //
@@ -20,7 +24,7 @@
 
 export const LEAVE = {
   CATCH_AFTER_LEAVE_S: 240,
-  LOCK_AT: 3,
+  LOCK_AT: 1,
 };
 
 export function newLeave() {

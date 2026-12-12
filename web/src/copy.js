@@ -105,8 +105,8 @@ export const BATTLE = {
   noMic: "No microphone. Let the browser use it.",
   noChecker: "Could not check. Try again.",
   leave: "Leave",
-  // the third battle after leaving part way: no leaving until it is won (Bayan, 10 December)
-  leaveLocked: "Finish this bridge to leave",
+  // the challenge after one left part way: no leaving until it is won (Bayan, 12 December 09:14)
+  leaveLocked: "Finish this bridge to bring her home",
   win: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}. The fog lifted from new land!`,
   winTop: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
   // the surah of the day (Bayan, 10 December): its own spot at the top of the
