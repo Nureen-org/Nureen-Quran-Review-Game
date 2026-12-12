@@ -3635,8 +3635,8 @@ def prayer_now(browser, ok, size, phone, tag):
 def prayer_now_main(browser, ok, size, phone, tag):
     # Bayan, 12 December 13:18: "Keep the Pray now button also on the main game link. I really like it if the kid decides
     # to pray later." On the normal link, with no place known, it shows once the tutorial is over and starts the prayer
-    ctx, page, errors = fresh_page(browser, size, phone=phone)
-    ok(f"prayer main {tag}: no Pray now while the tutorial runs ({page.evaluate('window.__game.prayer.button()')!r})",
+    ctx, page, errors = fresh_page(browser, size, phone=phone, tutorial=False)
+    ok(f"prayer main {tag}: no Pray now while the welcome shows ({page.evaluate('window.__game.prayer.button()')!r})",
        page.evaluate("window.__game.prayer.button()") == "" and not page.is_visible("[data-testid=prayer-pray]"))
     prayer_town(page)
     page.goto(URL, wait_until="commit")
