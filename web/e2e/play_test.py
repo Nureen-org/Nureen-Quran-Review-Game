@@ -3713,6 +3713,49 @@ def prayer_clock_holds(browser, ok):
     ctx.close()
 
 
+def prayer_one_held(browser, ok):
+    # Bayan, 12 December 14:50: "Allow pray now to happen even if a lantern is in the fog. Just if they are in the battle
+    # then wait till they finish but if they left a battle just allow the prayer to happen and that one less Nureen is praying."
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    prayer_town(page)
+    page.goto(URL, wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+    page.wait_for_timeout(1500)
+    if page.is_visible("[data-testid=prayer-ask-no]"):
+        page.click("[data-testid=prayer-ask-no]")
+    # a lantern held by the fog from a challenge she left: back in the town, the lantern still taken
+    n = page.evaluate("""(() => { const c = window.__game.city(), l = c.lanterns[0]; c.calm = true; c.stopWalk(l);
+      l.captured = true; l.setVisible(false); c.captive = l; window.__game.state.mode = 'city'; return c.lanterns.length; })()""")
+    ok(f"prayer held: with a lantern in the fog Pray now still shows ({page.evaluate('window.__game.prayer.button()')!r})", page.evaluate("window.__game.prayer.button()") == "Pray now")
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_timeout(300)
+    on = page.evaluate("window.__game.prayerScene().on")
+    if on:
+        page.wait_for_function("window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=60000)
+    st = page.evaluate("""(() => { const c = window.__game.city(), a = window.__game.prayerScene().active;
+      return { mine: a ? a.mine.length : 0, heldPrays: c.captive.praying === true, captive: !!c.captive }; })()""")
+    ok(f"prayer held: Pray now starts the prayer and the one in the fog is not in the rows ({n} lanterns, {st})",
+       on and st["mine"] == n - 1 and not st["heldPrays"] and st["captive"])
+    page.wait_for_timeout(1000)
+    page.screenshot(path=prayer_out() / "prayer_one_in_fog.png")
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    # prayer time during a Quran challenge: it waits until the challenge is over, then starts
+    page.evaluate("window.__game.state.mode = 'battle'; window.__game.prayer.trigger('maghrib')")
+    page.wait_for_timeout(2500)
+    waiting = not page.evaluate("window.__game.prayerScene().on") and page.evaluate("window.__game.prayer.pending() !== null")
+    page.evaluate("window.__game.state.mode = 'city'")
+    try:
+        page.wait_for_function("window.__game.prayerScene().on", timeout=10000)
+        began = True
+    except Exception:
+        began = False
+    ok(f"prayer held: during a challenge prayer time waits, and begins when it is over, even with a lantern still in the fog ({waiting}, {began})", waiting and began)
+    page.evaluate("window.__game.prayerScene().end(true)")
+    ok(f"prayer held: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def prayer_quiet(browser, ok):
     # card 4 (Bayan's phone, 11 December evening): no music from the call to prayer until Finished praying;
     # building, moving, the shovel, Undo and Start battle greyed and doing nothing; faces upright and to the front in every pose
@@ -3936,7 +3979,7 @@ PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, 
           "15": lambda b, ok: prayer_now_main(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "16": lambda b, ok: prayer_now_main(b, ok, {"width": 844, "height": 390}, True, "side"),
           "17": lambda b, ok: prayer_now_main(b, ok, {"width": 1024, "height": 768}, False, "1024"),
-          "18": prayer_clock_holds}
+          "18": prayer_clock_holds, "19": prayer_one_held}
 
 
 def prayer_run(browser, ok):

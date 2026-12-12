@@ -248,10 +248,13 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     if (!played) scene.prayer.adhanEnded();
     return true;
   }
-  // the town is quiet: in the town, no battle or capture, the tutorial closed
+  // the town is quiet: in the town (no Quran challenge running, no capture under way), the tutorial closed.
+  // A lantern still held by the fog from a challenge the child left does not stop it (Bayan, 12 December
+  // 14:50: "if they left a battle just allow the prayer to happen and that one less Nureen is praying"):
+  // the rows are made without her (scenes/prayer.js takes only lanterns the darkness does not hold).
   function quiet() {
     const scene = city();
-    return Boolean(scene?.prayer) && state.mode === "city" && !scene.captive && !scene.warning && !scene.praying && $("tutorial").hidden && !document.hidden;
+    return Boolean(scene?.prayer) && state.mode === "city" && !scene.warning && !scene.praying && $("tutorial").hidden && !document.hidden;
   }
 
   function tick() {
