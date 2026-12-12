@@ -99,25 +99,51 @@ test("the place is kept to 2 decimals, in the browser's storage only", () => {
 test("the lanterns stand in neat rows on open ground near the centre", () => {
   const spots = prayerSpots([10, 10], 9, () => true, { perRow: 4 });
   assert.equal(spots.length, 9);
-  // three rows of 3, one cell apart: the rows are whole lines, in step
+  // rows of 4, 4 and 1, one cell apart: the rows are whole lines, in step
   const rows = new Map();
   for (const [c, r] of spots) rows.set(r, [...(rows.get(r) ?? []), c]);
-  assert.deepEqual([...rows.keys()].sort((a, b) => a - b), [rows.keys().next().value, rows.keys().next().value + 1, rows.keys().next().value + 2]);
+  const rs = [...rows.keys()].sort((a, b) => a - b);
+  assert.deepEqual(rs, [rs[0], rs[0] + 1, rs[0] + 2]);
+  assert.deepEqual(rs.map((r) => rows.get(r).length), [1, 4, 4]);
   for (const cs of rows.values()) assert.deepEqual([...cs].sort((a, b) => a - b), cs.map((_, i) => Math.min(...cs) + i));
   assert.equal(new Set(spots.map((s) => s.join())).size, 9);
 });
 
-test("the rows are even: 7 lanterns stand 4 and 3, and 19 in four rows of 5 and 4", () => {
-  const count = (n) => {
-    const rows = new Map();
-    for (const [c, r] of prayerSpots([10, 10], n, () => true)) rows.set(r, (rows.get(r) ?? 0) + 1);
-    return [...rows.values()];
-  };
-  assert.deepEqual(count(7), [4, 3]);
-  assert.deepEqual(count(19), [5, 5, 5, 4]);
+// rows from the front (the bottom, largest row number) back: [row number, columns as stood, with dx]
+function rowsFrontFirst(spots) {
+  const rows = new Map();
+  for (const s of spots) rows.set(s[1], [...(rows.get(s[1]) ?? []), s[0] + 0.5 + (s.dx ?? 0)]);
+  return [...rows.entries()].sort((a, b) => b[0] - a[0]);
+}
+const mid = (xs) => (Math.min(...xs) + Math.max(...xs)) / 2;
+
+test("the rows fill from the front: every row full but the back one (Bayan, 12 December 09:28)", () => {
+  const count = (n) => rowsFrontFirst(prayerSpots([10, 10], n, () => true)).map(([, xs]) => xs.length);
+  assert.deepEqual(count(11), [6, 5]);
+  assert.deepEqual(count(7), [6, 1]);
+  assert.deepEqual(count(19), [6, 6, 6, 1]);
+  assert.deepEqual(count(12), [6, 6]);
   assert.deepEqual(count(4), [4]);
   assert.deepEqual(count(2), [2]);
   assert.deepEqual(count(1), [1]);
+});
+
+test("the front row is the lowest on the screen, and the spots come front row first", () => {
+  const spots = prayerSpots([10, 10], 11, () => true);
+  const rows = Math.max(...spots.map((s) => s[1]));
+  assert.ok(spots.slice(0, 6).every((s) => s[1] === rows));
+  assert.ok(spots.slice(6).every((s) => s[1] === rows - 1));
+});
+
+test("a part row at the back stands centred behind the front row", () => {
+  for (const n of [7, 8, 9, 10, 11, 13, 17]) {
+    const rows = rowsFrontFirst(prayerSpots([10, 10], n, () => true));
+    const front = rows[0][1], back = rows.at(-1)[1];
+    assert.equal(mid(back), mid(front), `n = ${n}`);
+    // side by side, a cell apart
+    const sorted = [...back].sort((a, b) => a - b);
+    assert.ok(sorted.every((x, i) => i === 0 || x - sorted[i - 1] === 1), `n = ${n}`);
+  }
 });
 
 test("rows keep to free cells and go round what is in the way", () => {

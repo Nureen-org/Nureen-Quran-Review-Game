@@ -2051,9 +2051,11 @@ def leave_part_way(page):
 def leave_desk(browser, ok, size=None, tag="desktop"):
     ctx, page, errors = fresh_page(browser, size or {"width": 1280, "height": 800})
     page.evaluate("(() => { const s = window.__game.city(); s.calm = false; if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {}; s.catchAfter = Infinity; })()")
-    ok(f"{tag}: the numbers are named, 4 minutes and the third time ({page.evaluate('window.__game.leave')})",
-       page.evaluate("window.__game.leave") == {"CATCH_AFTER_LEAVE_S": 240, "LOCK_AT": 3})
+    ok(f"{tag}: the numbers are named, 4 minutes and locked the second time ({page.evaluate('window.__game.leave')})",
+       page.evaluate("window.__game.leave") == {"CATCH_AFTER_LEAVE_S": 240, "LOCK_AT": 1})
     start_battle(page)
+    first_leave = page.evaluate(LEAVE_STATE)["leave"]
+    ok(f"{tag}: the first challenge may be left ({first_leave})", first_leave == {"disabled": False, "text": "Leave"})
     page.click("[data-testid=surah-113]")
     FAKE["stop_after"] = 2
     recite_surah(page, 1000, "Keep going")
@@ -2064,42 +2066,26 @@ def leave_desk(browser, ok, size=None, tag="desktop"):
     ok(f"{tag}: leaving part way is counted in the save ({st['count']}, {st['saved']})", st["count"] == 1 and st["saved"] == {"count": 1})
     wait_forced(page, ok, f"{tag} forced 1", 240)
     st = page.evaluate(LEAVE_STATE)
-    ok(f"{tag} forced 1: the battle she left comes back as it was, Leave allowed ({st})",
+    ok(f"{tag} forced 1: the challenge she left comes back as it was, bridge and all ({st})",
        st["recite"] and st["surah"].startswith("113.") and abs(st["darkness"] - half) < 0.5 and st["forced"] == 0)
-    leave_part_way(page)
-    wait_forced(page, ok, f"{tag} forced 2", 240)
-    st = page.evaluate(LEAVE_STATE)
     page.click("#btn-other-surah")
     page.wait_for_timeout(300)
-    st2 = page.evaluate(LEAVE_STATE)
-    ok(f"{tag} forced 2: back to al-Falaq again, Leave still allowed ({st['surah']}, {st2['leave']})",
-       st["recite"] and st["surah"].startswith("113.") and st2["leave"]["disabled"] is False)
-    # as if she had finished a surah in this battle before leaving it the third time
-    page.evaluate("(() => { const b = window.__game.battle(); b.darkness = 60; b.earned.push({ surah: 114, fresh: false, daily: false }); })()")
-    page.click("#surah-list .leave")
-    page.wait_for_timeout(900)
     st = page.evaluate(LEAVE_STATE)
-    ok(f"{tag}: three battles left, all in the save ({st['count']}, {st['saved']})", st["count"] == 3 and st["saved"] == {"count": 3})
-    wait_forced(page, ok, f"{tag} forced 3", 240)
-    st = page.evaluate(LEAVE_STATE)
-    ok(f"{tag} forced 3: the battle starts over at the surah list, darkness full, nothing from the battle she left ({st})",
-       st["list"] and not st["recite"] and st["run"] is None and abs(st["darkness"] - 100) < 0.5
-       and page.evaluate("window.__game.battle().earned.length") == 0)
-    ok(f"{tag} forced 3: Leave is disabled ({st['leave']})", st["leave"] == {"disabled": True, "text": "Finish this bridge to leave"})
-    page.screenshot(path=SHOTS / f"leave_third_battle_locked_{tag}.png")
+    ok(f"{tag} forced 1: the second time Leave is disabled ({st['leave']})", st["leave"] == {"disabled": True, "text": "Finish this bridge to bring her home"})
+    page.screenshot(path=SHOTS / f"leave_second_challenge_locked_{tag}.png")
     # a tap on it does nothing
     page.evaluate("document.querySelector('#surah-list .leave').click()")
     page.wait_for_timeout(500)
-    ok(f"{tag} forced 3: pressing Leave does not leave ({page.evaluate('window.__game.state.mode')})", page.evaluate("window.__game.state.mode") == "battle")
+    ok(f"{tag} forced 1: pressing Leave does not leave ({page.evaluate('window.__game.state.mode')})", page.evaluate("window.__game.state.mode") == "battle")
     # Manage surahs draws the list again: still disabled
     page.click("[data-testid=manage-surahs]")
     page.click("#btn-manage-done")
     page.wait_for_timeout(300)
-    ok(f"{tag} forced 3: still disabled after Manage surahs ({page.evaluate(LEAVE_STATE)['leave']})", page.evaluate(LEAVE_STATE)["leave"]["disabled"] is True)
+    ok(f"{tag} forced 1: still disabled after Manage surahs ({page.evaluate(LEAVE_STATE)['leave']})", page.evaluate(LEAVE_STATE)["leave"]["disabled"] is True)
     # picking a surah and coming back to the list keeps it disabled
     page.click("[data-testid=surah-112]")
     page.click("#btn-other-surah")
-    ok("{} forced 3: still disabled after Other surah".format(tag), page.evaluate(LEAVE_STATE)["leave"]["disabled"] is True)
+    ok("{} forced 1: still disabled after Other surah".format(tag), page.evaluate(LEAVE_STATE)["leave"]["disabled"] is True)
     win_new_surah(page, 112)
     st = page.evaluate(LEAVE_STATE)
     ok(f"{tag}: winning puts the count back to nought, in the save too ({st['count']}, {st['saved']})", st["count"] == 0 and st["saved"] == {"count": 0})
@@ -2114,19 +2100,19 @@ def leave_desk(browser, ok, size=None, tag="desktop"):
 
 
 def leave_phone(browser, ok):
-    # a phone, with a save of three battles left: after a reload the lock still holds
+    # a phone, with a save of one challenge left: after a reload the lock still holds
     ctx, page, errors = fresh_page(browser, {"width": 390, "height": 844}, phone=True)
     w = page.evaluate("window.__game.state.world")
-    w["leave"] = {"count": 3}
+    w["leave"] = {"count": 1}
     load_world(page, w)
     page.evaluate("(() => { const s = window.__game.city(); if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {}; s.catchAfter = Infinity; })()")
-    ok(f"phone: the saved count of three comes back after a reload ({page.evaluate('window.__game.state.world.leave')})", page.evaluate("window.__game.state.world.leave") == {"count": 3})
-    wait_forced(page, ok, "phone forced 3", 240)
+    ok(f"phone: the saved count of one comes back after a reload ({page.evaluate('window.__game.state.world.leave')})", page.evaluate("window.__game.state.world.leave") == {"count": 1})
+    wait_forced(page, ok, "phone forced 1", 240)
     st = page.evaluate(LEAVE_STATE)
-    ok(f"phone forced 3: the list, with Leave disabled ({st['list']}, {st['leave']})", st["list"] and st["leave"] == {"disabled": True, "text": "Finish this bridge to leave"})
+    ok(f"phone forced 1: the list, with Leave disabled ({st['list']}, {st['leave']})", st["list"] and st["leave"] == {"disabled": True, "text": "Finish this bridge to bring her home"})
     page.evaluate("document.querySelector('#surah-list .leave').scrollIntoView({ block: 'center' })")
     page.wait_for_timeout(400)
-    page.screenshot(path=SHOTS / "leave_third_battle_locked_phone.png")
+    page.screenshot(path=SHOTS / "leave_second_challenge_locked_phone.png")
     ok(f"phone: no page errors {errors}", not errors)
     ctx.close()
 
@@ -3320,7 +3306,21 @@ def dec11_run(browser, ok):
 CLOCK_RE = re.compile(r"^(Fajr|Dhuhr|Asr|Maghrib|Isha) \d+:\d\d(:\d\d)?$")
 ROW_STATE = """(() => { const pr = window.__game.prayerScene(), a = pr.active; if (!a) return null;
   return { neat: a.neat, praying: a.praying, arrivedAll: a.arrivedAll, name: a.name, pose: pr.pose,
-    cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length }; })()"""
+    cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length,
+    stood: a.mine.filter(m => m.arrived).map(m => [m.l.x / 64, m.slot[1]]) }; })()"""
+
+
+GLOW_STATE = """(() => { const pr = window.__game.prayerScene(), g = pr.groupGlow, ls = window.__game.city().lanterns.filter(l => l.active && l.visible);
+  return { group: g && g.active ? { a: g.alpha, w: g.displayWidth, one: ls[0].glow.displayWidth * Math.abs(ls[0].scaleX) } : null,
+    own: ls.filter(l => l.glow.visible).length, all: ls.length }; })()"""
+
+
+def rows_front_first(stood):
+    """The rows as stood, front (lowest on the screen) first: [[x, ...], ...] in cell units."""
+    by = {}
+    for x, r in stood:
+        by.setdefault(r, []).append(x)
+    return [sorted(by[r]) for r in sorted(by, reverse=True)]
 
 
 def prayer_out():
@@ -3375,13 +3375,20 @@ def prayer_demo(browser, ok, size, phone, tag):
         by_row.setdefault(r, []).append(c)
     neat = all(sorted(cs) == list(range(min(cs), min(cs) + len(cs))) for cs in by_row.values())
     ok(f"prayer {tag}: the lanterns stand in neat rows, one to a cell ({by_row})", rows["neat"] and neat and len(set(map(tuple, cells))) == len(cells) == rows["all"] and len(by_row) >= 2)
+    # Bayan, 12 December 09:28: the rows fill front first; only the back row may be short, and it stands centred behind the front
+    fr = rows_front_first(rows["stood"])
+    mid = lambda xs: (min(xs) + max(xs)) / 2
+    ok(f"prayer {tag}: the rows fill from the front, every row full but the back one, centred behind the front ({[len(x) for x in fr]}, front middle {mid(fr[0]):.2f}, back middle {mid(fr[-1]):.2f})",
+       all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05)
     # the pose loop: standing, bowing and prostrating on the shared tween
     seen = []
+    glows = []
     shot = False
     closed = False
     for _ in range(220):
         pose = page.evaluate("window.__game.prayerScene().pose")
         seen.append((round(pose["angle"]), round(pose["squash"], 2)))
+        glows.append(page.evaluate(GLOW_STATE))
         if not shot and pose["angle"] > 30:
             shot = True
             if tag == "desktop":
@@ -3401,11 +3408,22 @@ def prayer_demo(browser, ok, size, phone, tag):
     sat = any(a <= 2 and s <= 0.85 for a, s in seen)
     stood = any(a <= 1 and s >= 0.99 for a, s in seen)
     ok(f"prayer {tag}: they stand, bow, prostrate and sit ({bowed} {down} {sat} {stood})", bowed and down and sat and stood)
+    # Bayan, 12 December 09:34: one glow for the whole group, in time with the movement, no glow of their own
+    praying = [(seen[i], g) for i, g in enumerate(glows) if g and g["group"]]
+    one = bool(praying) and all(g["own"] == 0 and g["group"]["w"] > g["group"]["one"] * 2 for _, g in praying)
+    stand_a = [g["group"]["a"] for (a, sq), g in praying if a <= 1 and sq >= 0.99]
+    down_a = [g["group"]["a"] for (a, sq), g in praying if a >= 45 and sq <= 0.8]
+    ok(f"prayer {tag}: while they pray their own glows are off and one glow covers the group ({praying[:1]})", one)
+    ok(f"prayer {tag}: the group glow is fullest standing and softer in prostration ({max(stand_a, default=None)}, {min(down_a, default=None)})",
+       stand_a and down_a and min(stand_a) > max(down_a) + 0.2)
     # they go on praying until Finished praying is pressed (Bayan, 11 December evening)
     ok(f"prayer {tag}: after a whole minute they are still praying, and the button says Finished praying ({page.evaluate('window.__game.prayer.button()')!r})",
        page.evaluate("window.__game.prayerScene().on") and page.evaluate("window.__game.prayer.button()") == "Finished praying")
     press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    after = page.evaluate(GLOW_STATE)
+    ok(f"prayer {tag}: after Finished praying each lantern has her own glow again and the group glow is gone ({after})",
+       after["group"] is None and after["own"] == after["all"] > 0)
     ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button goes ({page.evaluate('window.__game.prayer.button()')!r})", page.evaluate("window.__game.prayer.button()") == "")
     ok(f"prayer {tag}: after the prayer the panel is gone and the lanterns are free to walk",
        not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.angle === 0 && Math.abs(l.scaleY - l.scaleX) < 1e-6)"))
@@ -3940,9 +3958,16 @@ def judge_battles(page, phone, ok, tag):
     ok(f"judge ({tag}): Resume battle takes her back to al-Falaq where she left it", page.is_visible("#recite") and "113" in page.evaluate("document.getElementById('recite-surah').textContent"))
     real_press(page, phone, "#btn-other-surah")
     page.wait_for_timeout(300)
+    again = page.evaluate("(() => { const b = document.querySelector('#surah-list .leave'); return b && { disabled: b.disabled, text: b.textContent }; })()")
     real_press(page, phone, "#surah-list .leave")
     page.wait_for_timeout(1200)
-    ok(f"judge ({tag}): and leaving again is fine too", page.evaluate("window.__game.state.mode") == "city")
+    mode = page.evaluate("window.__game.state.mode")
+    if page.evaluate("window.__game.state.world.freeLeave === true"):
+        ok(f"judge ({tag}): and leaving again is fine too, no limit on this link ({again}, {mode})", mode == "city" and not again["disabled"])
+    else:
+        # Bayan, 12 December 09:14: on the normal link a challenge may be left once; the next must be finished
+        ok(f"judge ({tag}): the second time Leave is locked and she stays to finish the bridge ({again}, {mode})",
+           mode == "battle" and again == {"disabled": True, "text": "Finish this bridge to bring her home"})
 
 
 def judge_grab(page, phone, ok, tag):

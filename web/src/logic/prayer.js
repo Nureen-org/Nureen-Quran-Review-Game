@@ -140,6 +140,14 @@ export function saveLocation(storage, loc) {
  * too crowded for one, the nearest free cells are taken and put into rows by
  * their row (the array's `neat` is then false). Returns [[col, row], ...] in the order the lanterns should take them
  * (front row first, left to right), at most n of them.
+ *
+ * The rows fill as people line up for prayer (Bayan, 12 December 09:28: "fill
+ * more naturally like front first then the 2nd row, and so on"): every row is
+ * full but the back one, which stands centred behind the front. The lanterns
+ * face the viewer, so the front row is the lowest on the screen (the largest
+ * row number) and the back row the highest. When the back row's middle falls
+ * between two cells, its spots carry `dx` = 0.5: they stand half a cell to the
+ * right of their cell, so the row is centred exactly.
  */
 export function prayerSpots(centre, n, free, { perRow = 6, reach = 14 } = {}) {
   if (n <= 0) return [];
@@ -147,10 +155,10 @@ export function prayerSpots(centre, n, free, { perRow = 6, reach = 14 } = {}) {
   const cells = [];
   for (let dc = -reach; dc <= reach; dc++) for (let dr = -reach; dr <= reach; dr++) if (free(cc + dc, cr + dr)) cells.push([cc + dc, cr + dr]);
   const freeSet = new Set(cells.map(([c, r]) => `${c},${r}`));
-  for (let most = Math.min(n, perRow); most >= 2; most--) {
-    // as few rows as that length allows, and the rows as even as it can be (7 lanterns: 4 and 3, not 6 and 1)
-    const rows = Math.ceil(n / most);
-    const len = Math.ceil(n / rows);
+  for (let len = Math.min(n, perRow); len >= 2; len--) {
+    // full rows of `len`, and what is left over in a shorter row at the back
+    const rows = Math.ceil(n / len);
+    const back = n - (rows - 1) * len;
     let best = null;
     for (const [c, r] of cells) {
       let ok = true;
@@ -162,7 +170,14 @@ export function prayerSpots(centre, n, free, { perRow = 6, reach = 14 } = {}) {
     }
     if (best) {
       const out = [];
-      for (let dr = 0; dr < rows; dr++) for (let dc = 0; dc < len; dc++) if (out.length < n) out.push([best.c + dc, best.r + dr]);
+      // front row first (the bottom one), then each row behind it
+      for (let dr = rows - 1; dr >= 1; dr--) for (let dc = 0; dc < len; dc++) out.push([best.c + dc, best.r + dr]);
+      const skip = (len - back) / 2;
+      for (let k = 0; k < back; k++) {
+        const spot = [best.c + Math.floor(skip) + k, best.r];
+        if (skip % 1) spot.dx = 0.5;
+        out.push(spot);
+      }
       out.neat = true;
       return out;
     }

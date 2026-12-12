@@ -42,6 +42,7 @@ export const WELCOME = {
 };
 export const STARS_HINT = "You can earn more stars with a Quran challenge, or by collecting and selling things with the shovel.";
 export const FIRST_BATTLE = {
+  title: "Bring Nureen home!",
   text: "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! New surahs give double practice rewards. A surah you recite often gives less for a while, then its rewards reset. If you get stuck, ask for a hint! Every challenge takes one to three surahs.",
   ok: "OK",
 };
@@ -105,8 +106,8 @@ export const BATTLE = {
   noMic: "No microphone. Let the browser use it.",
   noChecker: "Could not check. Try again.",
   leave: "Leave",
-  // the third battle after leaving part way: no leaving until it is won (Bayan, 10 December)
-  leaveLocked: "Finish this bridge to leave",
+  // the challenge after one left part way: no leaving until it is won (Bayan, 12 December 09:14)
+  leaveLocked: "Finish this bridge to bring her home",
   win: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}. The fog lifted from new land!`,
   winTop: (stars, doubled, tripled) => `You earned ${stars} stars${bonus(doubled, tripled)}.`,
   // the surah of the day (Bayan, 10 December): its own spot at the top of the

@@ -727,10 +727,12 @@ bus.on("captured", (tint) => {
 // (Bayan, 9 December). It lasts until the page is closed.
 //
 // Each battle left part way is counted in the save (leave.js, Bayan 10
-// December): the darkness comes back after 4 minutes, not 7. After the third
-// leave the next battle starts over at the surah list with the darkness full:
-// nothing from the battle she left counts (Bayan, 10 December: "just restart
-// by this point"), and the leave button is disabled until she wins.
+// December): the darkness comes back after 4 minutes, not 7. After one leave
+// the next challenge cannot be left until she wins it (Bayan, 12 December 09:14:
+// "kids can only skip the darkness once"). It takes her back to the challenge she
+// left, bridge and all, so Resume challenge keeps its word; the leave button is
+// disabled until she wins. (On 10 December, with three leaves allowed, the
+// locked round started over at the surah list.)
 let paused = null;
 let lastSurah = null;
 let locked = false;
@@ -741,9 +743,8 @@ function showBattleButton() {
 function startBattle() {
   state.mode = "battle";
   locked = leaveLocked(state.world);
-  let back = paused;
+  const back = paused;
   paused = null;
-  if (back && locked) back = null;
   battle = back ? back.battle : newBattle();
   lastSurah = null;
   // the battle scene starts from where the darkness and the cracked ground were
