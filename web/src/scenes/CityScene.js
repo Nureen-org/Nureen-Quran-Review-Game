@@ -68,6 +68,10 @@ const carrying = (tool) => Boolean(tool && (tool.type === "place" || tool.type =
 const MARGIN = 6;
 const CHUNK = 8; // cells a side of the squares the ground and flames are shown and hidden in (cull)
 const LANTERN_H = 78;
+// a lantern body's picture, 336 x 484 (lantern.js BODY): her width for a height
+const BODY_W = 336, BODY_H = 484;
+// how long a baby takes to come out beside her mother (Bayan, 12 December 23:05: calm, about a second)
+const BIRTH_MS = 1000;
 // A path draws lanterns in only when it reaches the cells that touch the
 // darkness, so an ordinary path near the edge does not.
 const PULL_GAP = 1;
@@ -269,8 +273,12 @@ export class CityScene extends Phaser.Scene {
 
   /**
    * After the land grew: each lantern the town has earned and not yet shown is
-   * born near the middle of the land, small, with a burst of light (Bayan, game
-   * doc 10 December: a celebration, a new lantern is born). Returns how many.
+   * born (Bayan, game doc 10 December: a celebration, a new lantern is born).
+   * She comes out sideways from a grown Nureen, small, beside her on the same
+   * ground line, as a small child would (Bayan, 12 December 23:05: "Better to
+   * have baby Nureen come sideways from a bigger Nureen"). With no grown Nureen
+   * free on either side she is born near the middle of the land as before, on
+   * a spot no other lantern stands on. Returns how many.
    */
   bornLanterns() {
     const n = state.world.lanterns.length - this.lanterns.length;
@@ -281,23 +289,141 @@ export class CityScene extends Phaser.Scene {
     const near = reachable(state.world, nearestWalkable(state.world, mid, blocked) ?? mid, blocked)
       .sort((a, b) => (a[0] - mid[0]) ** 2 + (a[1] - mid[1]) ** 2 - ((b[0] - mid[0]) ** 2 + (b[1] - mid[1]) ** 2));
     const born = [];
+    const taken = []; // the spots of the babies of this batch, [x, y]
     for (let k = 0; k < n; k++) {
       const i = this.lanterns.length;
-      const [c, rr] = near[(k * 3) % Math.max(1, near.length)] ?? mid;
+      const delay = k * 450;
+      const beside = this.birthSpot(mid, taken, born);
+      if (beside) {
+        const [c, rr] = this.cellOf({ x: beside.x, y: beside.y });
+        const l = this.addLantern(i, c, rr);
+        l.setPosition(beside.x, beside.y);
+        this.lanterns.push(l);
+        born.push(l);
+        taken.push([beside.x, beside.y]);
+        this.bornBeside(l, beside.parent, beside.side, delay);
+        continue;
+      }
+      // no grown Nureen with a free side: near the middle, on a cell nobody stands on
+      const size = LANTERN_H * lanternSize(Date.now(), Date.now());
+      const free = near.find(([c, rr]) => this.clearOfLanterns((c + 0.5) * CELL, (rr + 0.8) * CELL, size, taken));
+      const [c, rr] = free ?? near[(k * 3) % Math.max(1, near.length)] ?? mid;
       const l = this.addLantern(i, c, rr);
       this.lanterns.push(l);
       born.push(l);
-      this.celebrate(l, k * 450);
+      taken.push([l.x, l.y]);
+      this.celebrate(l, delay);
     }
-    this.centreOnWorld(born[0].x, born[0].y - 40);
+    // the view goes to where the first is born (her spot once she is out)
+    this.centreOnWorld(taken[0][0], taken[0][1] - 40);
     this.newborn = born; // read by the browser test
     return n;
   }
 
-  /** A burst of warm light where a lantern is born; she pops up from nothing to her small size, then walks off. */
+  /** A lantern's body as drawn standing at feet (x, y) with height h: { x0, x1, y0, y1 } in world pixels (her glow left out). */
+  bodyBox(x, y, h) {
+    const w = (h * BODY_W) / BODY_H;
+    return { x0: x - w / 2, x1: x + w / 2, y0: y - h, y1: y };
+  }
+
+  /** Whether a lantern of height h standing at (x, y) would touch no other lantern's body, nor a spot in `taken`; `except` are left out. */
+  clearOfLanterns(x, y, h, taken = [], except = []) {
+    const a = this.bodyBox(x, y, h);
+    const gap = 4;
+    const hits = (b) => a.x0 - gap < b.x1 && b.x0 < a.x1 + gap && a.y0 - gap < b.y1 && b.y0 < a.y1 + gap;
+    for (const o of this.lanterns) {
+      if (except.includes(o) || !o.active || !o.visible || o.captured || o.inside) continue;
+      if (hits(this.bodyBox(o.x, o.y, LANTERN_H))) return false;
+    }
+    return !taken.some(([tx, ty]) => hits(this.bodyBox(tx, ty, LANTERN_H)));
+  }
+
+  /**
+   * Where a baby is born: beside a grown Nureen, one cell to her left or right
+   * on her ground line, on a cell the lanterns walk on, clear of every other
+   * lantern and of every walk that passes there. The grown Nureens nearest the
+   * middle of the land are tried first. Returns { parent, side, x, y } or null.
+   */
+  birthSpot(mid, taken, babies) {
+    const sets = this.walkSets();
+    const world = state.world;
+    const now = Date.now();
+    const grown = this.lanterns
+      .filter((l) => !babies.includes(l) && l.active && l.visible && !l.captured && !l.inside && !l.praying && !l.popping && !l.birthing && lanternSize(l.born, now) >= 1)
+      .sort((a, b) => Math.hypot(a.x / CELL - mid[0], a.y / CELL - mid[1]) - Math.hypot(b.x / CELL - mid[0], b.y / CELL - mid[1]));
+    for (const parent of grown) {
+      for (const side of Phaser.Utils.Array.Shuffle([-1, 1])) {
+        const x = parent.x + side * CELL, y = parent.y;
+        const [c, r] = this.cellOf({ x, y });
+        if (!walkable(world, c, r, sets.walls)) continue;
+        if (!this.clearOfLanterns(x, y, LANTERN_H, taken, [parent])) continue;
+        // nobody is on her way through that cell or the parent's
+        const cells = [`${c},${r}`, this.cellOf(parent).join()];
+        if (this.lanterns.some((o) => o !== parent && o.walk && o.routeCells && cells.some((k) => o.routeCells.has(k)))) continue;
+        return { parent, side, x, y };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The birth beside a grown Nureen: she stops, and the baby comes out from
+   * her side, sliding a little way out as she grows to her small size, calm,
+   * with no bounce and no burst of light (Bayan, 12 December 23:05). The
+   * lanterns near by wait until she is out. About a second in all.
+   */
+  bornBeside(l, parent, side, delay) {
+    const size = l.scaleY;
+    const endX = l.x;
+    const ms = BIRTH_MS;
+    l.popping = true;
+    l.birthing = true;
+    l.parent = parent; // read by the browser test
+    l.bornDone = false;
+    l.setScale(size * 0.25).setAlpha(0);
+    l.setPosition(parent.x + side * CELL * 0.3, parent.y);
+    // she comes from behind her mother, so she is drawn just under her until she is out
+    l.depthOver = Y_DEPTH + parent.y - 0.5;
+    l.setDepth(l.depthOver);
+    // the mother stands still for the birth, and so does anyone close enough to walk
+    // into the baby's way before she is out (a lantern on her way into the darkness goes on)
+    const reach = 1.5 * CELL + (WALK_SPEED * PATH_GLIDE * this.walkSpeed * (delay + ms + 300)) / 1000;
+    const near = (o) => o !== l && o !== parent && o.active && !o.captured && !o.inside && !o.praying && !o.popping && !o.toDark && Math.hypot(o.x - endX, o.y - parent.y) < reach;
+    const hold = [parent, ...this.lanterns.filter(near)];
+    for (const o of hold) {
+      this.stopWalk(o);
+      o.hopLift = 0;
+      o.birthing = o === parent;
+      o.waitTimer = this.time.delayedCall(delay + ms + 300, () => {
+        o.birthing = false;
+        this.wander(o);
+      });
+    }
+    this.tweens.add({ targets: l, alpha: 1, duration: ms * 0.4, delay, ease: "Sine.easeOut" });
+    this.tweens.add({
+      targets: l,
+      x: endX,
+      scale: size,
+      duration: ms,
+      delay,
+      ease: "Sine.easeInOut",
+      onComplete: () => {
+        l.popping = false;
+        l.birthing = false;
+        parent.birthing = false;
+        l.bornDone = true;
+        l.depthOver = null;
+        l.setScale(size).setDepth(Y_DEPTH + l.y);
+        this.wander(l);
+      },
+    });
+  }
+
+  /** The old birth, used when no grown Nureen has a free side: a burst of warm light, she pops up from nothing to her small size, then walks off. */
   celebrate(l, delay) {
     const size = l.scaleY;
     l.popping = true;
+    l.bornDone = false;
     l.setScale(0);
     const glow = this.add.image(l.x, l.y - 30, "fire_glow").setBlendMode(Phaser.BlendModes.ADD).setDepth(l.depth + 1).setScale(0).setAlpha(0.95);
     this.tweens.add({ targets: glow, scale: 3.2, alpha: 0, duration: 1400, delay, ease: "Cubic.easeOut", onComplete: () => glow.destroy() });
@@ -315,6 +441,7 @@ export class CityScene extends Phaser.Scene {
       ease: "Back.easeOut",
       onComplete: () => {
         l.popping = false;
+        l.bornDone = true;
         this.wander(l);
       },
     });

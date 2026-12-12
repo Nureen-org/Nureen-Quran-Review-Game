@@ -2337,6 +2337,17 @@ LANTERNS_NOW = """(() => { const s = window.__game.city(), w = window.__game.sta
     sizes: s.lanterns.map(l => +(l.scaleY * l.bodyH / 78).toFixed(3)), version: w.version }; })()"""
 
 
+BIRTH_END = """(() => { const s = window.__game.city(), babies = s.newborn;
+  const box = (l) => { const b = l.body.getBounds(); return { x0: b.x, x1: b.right, y0: b.y, y1: b.bottom }; };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  return babies.map(b => { const bb = box(b);
+    const others = s.lanterns.filter(o => o !== b && o.active && o.visible && !o.captured && !o.inside);
+    const grown = others.filter(o => !babies.includes(o) && o.scaleY * o.bodyH / 78 > 0.99);
+    const beside = grown.filter(o => Math.abs(o.y - b.y) < 6 && Math.abs(o.x - b.x) < 1.3 * 64 && !hit(box(o), bb));
+    return { at: [Math.round(b.x), Math.round(b.y)], beside: beside.length > 0, parent: beside.map(o => [Math.round(o.x), Math.round(o.y)])[0] || null,
+      overlaps: others.filter(o => hit(box(o), bb)).map(o => [Math.round(o.x), Math.round(o.y)]) }; }); })()"""
+
+
 def doc10_5(browser, ok):
     # 5: as the land grows new lanterns are born, so lanterns to land stay as at the start; a new one starts small and grows over a week
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
@@ -2354,7 +2365,12 @@ def doc10_5(browser, ok):
     page.evaluate("window.__fx = window.__fx.slice(-3)")
     page.wait_for_timeout(500)
     page.screenshot(path=SHOTS / "doc10_5_born.png")
-    page.wait_for_timeout(1200)
+    # Bayan, 12 December 23:05: the baby comes out sideways from a grown Nureen, beside her on the same row, and nobody stands on her
+    page.wait_for_function("window.__game.city().newborn && window.__game.city().newborn.every(l => l.bornDone)", timeout=5000)
+    birth = page.evaluate(BIRTH_END)
+    ok(f"5: at the end of the birth each baby stands beside a grown lantern on the same row, their bodies apart, and no lantern overlaps her ({birth})",
+       len(birth) >= 1 and all(b["beside"] and not b["overlaps"] for b in birth))
+    page.wait_for_timeout(700)
     page.screenshot(path=SHOTS / "doc10_5_born_after.png")
     now = page.evaluate(LANTERNS_NOW)
     ok(f"5: the win pushed the land past 43 new cells and one lantern was born, 5 in all ({now})",
