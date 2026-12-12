@@ -1942,6 +1942,8 @@ export class CityScene extends Phaser.Scene {
     state.world.captureSide = sideOf(state.world.land, tx / CELL, ty / CELL);
     // and the bridge scene shows the world of the ground she is taken from (Bayan, 12 December 16:06)
     l.takenFrom = captureWorld(state.world.land, tx / CELL, ty / CELL);
+    // and the cell, so the house shown there is the child's own building nearest it (Bayan, 12 December 22:41)
+    l.takenAt = [tx / CELL, ty / CELL];
     let length = 0;
     for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * CELL;
     this.cameras.main.pan(tx, ty, 1200, "Sine.easeInOut");
@@ -1973,7 +1975,7 @@ export class CityScene extends Phaser.Scene {
               grab.destroy();
               this.tendril?.remove();
               l.setVisible(false);
-              bus.emit("captured", l.tint, l.takenFrom);
+              bus.emit("captured", l.tint, l.takenFrom, l.takenAt);
             },
           });
         });

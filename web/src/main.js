@@ -9,7 +9,7 @@ import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
 import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
-import { battleWorld } from "./logic/bridge.js";
+import { battleWorld, ownShore } from "./logic/bridge.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
 import { blockedCells, doorOf } from "./logic/wander.js";
@@ -709,9 +709,10 @@ bus.on("calm-sound", (name) => {
   if (!sound.silenced) sound.effect(name, 0.6);
 });
 
-bus.on("captured", (tint, world) => {
+bus.on("captured", (tint, world, at) => {
   state.captive = tint;
   state.captiveWorld = world;
+  state.captiveAt = at;
   toast("captured");
   // the fog's wind that warned her goes on; otherwise it starts now
   ringSiren();
@@ -747,11 +748,16 @@ function startBattle() {
   locked = leaveLocked(state.world);
   const back = paused;
   paused = null;
-  battle = back ? back.battle : { ...newBattle(), world: battleWorld({ world: state.captiveWorld }) };
+  if (!back) {
+    const world = battleWorld({ world: state.captiveWorld });
+    // her own house, tree and plants in that world, chosen once, so a challenge
+    // left and taken up again shows the same ones (Bayan, 12 December 22:41)
+    battle = { ...newBattle(), world, shore: ownShore(state.world.items, world, state.captiveAt) };
+  } else battle = back.battle;
   lastSurah = null;
   // the battle scene starts from where the darkness and the cracked ground were,
   // in the world she was taken from (a battle kept from before has none: the desert)
-  state.battleStart = { darkness: battle.darkness, mistakes: battle.mistakes, world: battleWorld(battle) };
+  state.battleStart = { darkness: battle.darkness, mistakes: battle.mistakes, world: battleWorld(battle), shore: battle.shore ?? null };
   // the panel shows first: the battle scene lays out its stage round it
   document.body.classList.add("battle-mode");
   $("battle-panel").hidden = false;
