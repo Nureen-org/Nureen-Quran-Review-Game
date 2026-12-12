@@ -3981,7 +3981,7 @@ def judge_grab(page, phone, ok, tag):
     page.wait_for_timeout(1500)
     ok(f"judge ({tag}): that battle won, the town is back with Start battle and an empty hand ({page.evaluate('window.__game.state.mode')}, {page.evaluate('window.__game.state.tool')}, {page.evaluate('document.getElementById(\"btn-battle\").textContent')!r})",
        page.evaluate("window.__game.state.mode") == "city" and page.evaluate("window.__game.state.tool") is None
-       and page.is_visible("[data-testid=start-battle]") and page.evaluate("document.getElementById('btn-battle').textContent") == "Start battle")
+       and page.is_visible("[data-testid=start-battle]") and page.evaluate("document.getElementById('btn-battle').textContent") == "Start a Quran challenge")
 
 
 def judge_shop(page, phone, ok, tag, cdp, every=True):
