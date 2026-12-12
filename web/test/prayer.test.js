@@ -97,7 +97,7 @@ test("the place is kept to 2 decimals, in the browser's storage only", () => {
 });
 
 test("the lanterns stand in neat rows on open ground near the centre", () => {
-  const spots = prayerSpots([10, 10], 9, () => true, { perRow: 4 });
+  const spots = prayerSpots([10, 10], 9, () => true, { perRow: 4, imam: false });
   assert.equal(spots.length, 9);
   // rows of 4, 4 and 1, one cell apart: the rows are whole lines, in step
   const rows = new Map();
@@ -118,7 +118,7 @@ function rowsFrontFirst(spots) {
 const mid = (xs) => (Math.min(...xs) + Math.max(...xs)) / 2;
 
 test("the rows fill from the front: every row full but the back one (Bayan, 12 December 09:28)", () => {
-  const count = (n) => rowsFrontFirst(prayerSpots([10, 10], n, () => true)).map(([, xs]) => xs.length);
+  const count = (n) => rowsFrontFirst(prayerSpots([10, 10], n, () => true, { imam: false })).map(([, xs]) => xs.length);
   assert.deepEqual(count(11), [6, 5]);
   assert.deepEqual(count(7), [6, 1]);
   assert.deepEqual(count(19), [6, 6, 6, 1]);
@@ -129,7 +129,7 @@ test("the rows fill from the front: every row full but the back one (Bayan, 12 D
 });
 
 test("the front row is the lowest on the screen, and the spots come front row first", () => {
-  const spots = prayerSpots([10, 10], 11, () => true);
+  const spots = prayerSpots([10, 10], 11, () => true, { imam: false });
   const rows = Math.max(...spots.map((s) => s[1]));
   assert.ok(spots.slice(0, 6).every((s) => s[1] === rows));
   assert.ok(spots.slice(6).every((s) => s[1] === rows - 1));
@@ -137,7 +137,7 @@ test("the front row is the lowest on the screen, and the spots come front row fi
 
 test("a part row at the back stands centred behind the front row", () => {
   for (const n of [7, 8, 9, 10, 11, 13, 17]) {
-    const rows = rowsFrontFirst(prayerSpots([10, 10], n, () => true));
+    const rows = rowsFrontFirst(prayerSpots([10, 10], n, () => true, { imam: false }));
     const front = rows[0][1], back = rows.at(-1)[1];
     assert.equal(mid(back), mid(front), `n = ${n}`);
     // side by side, a cell apart
@@ -158,13 +158,13 @@ function checkRows(spots, n, label) {
 }
 
 test("every lantern has a place, for 1 to 30 lanterns: full rows in front, the shortest centred at the back", () => {
-  for (let n = 1; n <= 30; n++) checkRows(prayerSpots([10, 10], n, () => true), n, `n = ${n}`);
+  for (let n = 1; n <= 30; n++) checkRows(prayerSpots([10, 10], n, () => true, { imam: false }), n, `n = ${n}`);
 });
 
 test("on a strip of ground four cells wide the rows are four long, still full in front and centred", () => {
   const strip = (c) => c >= 8 && c <= 11;
   for (const n of [5, 9, 11, 14]) {
-    const spots = prayerSpots([10, 10], n, strip);
+    const spots = prayerSpots([10, 10], n, strip, { imam: false });
     checkRows(spots, n, `strip, n = ${n}`);
     assert.equal(rowsFrontFirst(spots)[0][1].length, 4);
   }
@@ -173,7 +173,7 @@ test("on a strip of ground four cells wide the rows are four long, still full in
 test("rows keep to free cells and go round what is in the way", () => {
   // a wall of blocked cells down column 10: the rows go to one side
   const free = (c) => c !== 10;
-  const spots = prayerSpots([10, 10], 6, free);
+  const spots = prayerSpots([10, 10], 6, free, { imam: false });
   assert.equal(spots.length, 6);
   assert.ok(spots.every(([c]) => c !== 10));
   assert.ok(new Set(spots.map(([c]) => c < 10)).size === 1, "all on one side");
@@ -214,4 +214,21 @@ test("a rough place from the time zone names the prayer when no place is known",
   assert.deepEqual(placeFromZone(0), { lat: 30, lon: 0 });
   assert.deepEqual(placeFromZone(-60), { lat: 30, lon: 15 }); // Amsterdam in winter: UTC+1
   assert.deepEqual(placeFromZone(-180), { lat: 30, lon: 45 });
+});
+
+test("one Nureen leads as imam: alone, centred, one row in front of the full rows (Bayan, 12 December 21:54)", () => {
+  for (const n of [2, 3, 7, 12, 19, 25]) {
+    const spots = prayerSpots([10, 10], n, () => true);
+    assert.equal(spots.length, n, `n = ${n}`);
+    const [lead, ...rest] = spots;
+    assert.ok(lead.imam, `n = ${n}: the first spot is the imam`);
+    const front = Math.max(...rest.map(([, r]) => r));
+    assert.equal(lead[1], front + 1, `n = ${n}: the imam stands one row in front of the front row`);
+    assert.equal(rest.filter(([, r]) => r === lead[1]).length, 0, `n = ${n}: nobody stands beside the imam`);
+    const frontRow = rest.filter(([, r]) => r === front).map(([c]) => c);
+    const middle = (Math.min(...frontRow) + Math.max(...frontRow)) / 2;
+    assert.equal(lead[0] + (lead.dx ?? 0), middle, `n = ${n}: the imam is centred on the rows`);
+    checkRows(rest, n - 1, `n = ${n} behind the imam`);
+  }
+  assert.ok(!prayerSpots([10, 10], 1, () => true)[0].imam, "a single Nureen just prays");
 });

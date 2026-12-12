@@ -3410,6 +3410,16 @@ def rows_front_first(stood):
     return [sorted(by[r]) for r in sorted(by, reverse=True)]
 
 
+def split_imam(fr):
+    """The imam (Bayan, 12 December 21:54): one alone in the row in front, centred on the rows behind her.
+    Returns (imam_ok, the rows behind her)."""
+    if len(fr) < 2 or len(fr[0]) != 1:
+        return False, fr
+    rows = fr[1:]
+    middle = (min(rows[0]) + max(rows[0])) / 2
+    return abs(fr[0][0] - middle) < 0.05, rows
+
+
 def prayer_out():
     out = Path(os.environ.get("PRAYER_OUT") or SHOTS)
     out.mkdir(parents=True, exist_ok=True)
@@ -3466,7 +3476,8 @@ def prayer_demo(browser, ok, size, phone, tag):
     neat = all(sorted(cs) == list(range(min(cs), min(cs) + len(cs))) for cs in by_row.values())
     ok(f"prayer {tag}: the lanterns stand in neat rows, one to a cell ({by_row})", rows["neat"] and neat and len(set(map(tuple, cells))) == len(cells) == rows["all"] and len(by_row) >= 2)
     # Bayan, 12 December 09:28: the rows fill front first; only the back row may be short, and it stands centred behind the front
-    fr = rows_front_first(rows["stood"])
+    imam_ok, fr = split_imam(rows_front_first(rows["stood"]))
+    ok(f"prayer {tag}: one Nureen leads as imam, alone in front and centred on the rows ({rows_front_first(rows['stood'])[:2]})", imam_ok)
     mid = lambda xs: (min(xs) + max(xs)) / 2
     ok(f"prayer {tag}: the rows fill from the front, every row full but the back one, centred behind the front ({[len(x) for x in fr]}, front middle {mid(fr[0]):.2f}, back middle {mid(fr[-1]):.2f})",
        all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05)
@@ -4021,7 +4032,8 @@ def prayer_all(browser, ok):
         ok(f"prayer all {n}: {inside} inside a house when the call came; every lantern joins and stands in the rows ({st})",
            inside >= 1 and st["n"] == n and st["mine"] == n and st["praying"] == n and st["arrived"] == n and st["seen"] == n)
         rows = page.evaluate(ROW_STATE)
-        fr = rows_front_first(rows["stood"])
+        imam_ok, fr = split_imam(rows_front_first(rows["stood"]))
+        ok(f"prayer all {n}: one Nureen leads as imam, alone in front and centred", imam_ok)
         mid = lambda xs: (min(xs) + max(xs)) / 2
         ok(f"prayer all {n}: full rows at the front, the shortest row at the back, every row centred ({[len(x) for x in fr]}, middles {[round(mid(x), 2) for x in fr]})",
            rows["neat"] and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
@@ -4039,9 +4051,9 @@ def prayer_all(browser, ok):
               const l = c.addLantern(c.lanterns.length, r.c0 + 3, r.r0 + 3); c.lanterns.push(l); c.celebrate(l, 0); })()""")
             page.wait_for_function("window.__game.prayerScene().active.mine.length === 15 && window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=30000)
             st = page.evaluate(ALL_PRAYING)
-            fr = rows_front_first(page.evaluate(ROW_STATE)["stood"])
-            ok(f"prayer all {n}: a lantern born during the prayer joins and the rows are laid out again ({st}, {[len(x) for x in fr]})",
-               st["praying"] == 15 and st["arrived"] == 15 and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+            imam_ok, fr = split_imam(rows_front_first(page.evaluate(ROW_STATE)["stood"]))
+            ok(f"prayer all {n}: a lantern born during the prayer joins and the rows are laid out again, still with one imam ({st}, {[len(x) for x in fr]})",
+               imam_ok and st["praying"] == 15 and st["arrived"] == 15 and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
         page.click("[data-testid=prayer-pray]")
         page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
         ok(f"prayer all {n}: after Finished praying they are all free again and none is lost",

@@ -149,27 +149,39 @@ export function saveLocation(storage, loc) {
  * between two cells, its spots carry `dx` = 0.5: they stand half a cell to the
  * right of their cell, so the row is centred exactly.
  */
-export function prayerSpots(centre, n, free, { perRow = 6, reach = 14 } = {}) {
+export function prayerSpots(centre, n, free, { perRow = 6, reach = 14, imam = true } = {}) {
   if (n <= 0) return [];
+  // one Nureen leads as imam, alone in front of the rows and centred on them
+  // (Bayan, 12 December 21:54); the rest fill the rows behind her
+  const lead = imam && n >= 2 ? 1 : 0;
+  const m = n - lead;
   const [cc, cr] = centre;
   const cells = [];
   for (let dc = -reach; dc <= reach; dc++) for (let dr = -reach; dr <= reach; dr++) if (free(cc + dc, cr + dr)) cells.push([cc + dc, cr + dr]);
   const freeSet = new Set(cells.map(([c, r]) => `${c},${r}`));
-  for (let len = Math.min(n, perRow); len >= 2; len--) {
+  for (let len = Math.min(m, perRow); len >= (m === 1 ? 1 : 2); len--) {
     // full rows of `len`, and what is left over in a shorter row at the back
-    const rows = Math.ceil(n / len);
-    const back = n - (rows - 1) * len;
+    const rows = Math.ceil(m / len);
+    const back = m - (rows - 1) * len;
+    // the imam's cell: in the row in front of the front row, under the middle
+    const mid = (len - 1) / 2;
     let best = null;
     for (const [c, r] of cells) {
-      let ok = true;
+      let ok = !lead || freeSet.has(`${c + Math.floor(mid)},${r + rows}`);
       for (let dr = 0; dr < rows && ok; dr++) for (let dc = 0; dc < len && ok; dc++) ok = freeSet.has(`${c + dc},${r + dr}`);
       if (!ok) continue;
       // the block's middle as near the centre as possible
-      const d = (c + (len - 1) / 2 - cc) ** 2 + (r + (rows - 1) / 2 - cr) ** 2;
+      const d = (c + mid - cc) ** 2 + (r + (rows - 1 + lead) / 2 - cr) ** 2;
       if (!best || d < best.d) best = { c, r, d };
     }
     if (best) {
       const out = [];
+      if (lead) {
+        const spot = [best.c + Math.floor(mid), best.r + rows];
+        if (mid % 1) spot.dx = 0.5;
+        spot.imam = true;
+        out.push(spot);
+      }
       // front row first (the bottom one), then each row behind it
       for (let dr = rows - 1; dr >= 1; dr--) for (let dc = 0; dc < len; dc++) out.push([best.c + dc, best.r + dr]);
       const skip = (len - back) / 2;
