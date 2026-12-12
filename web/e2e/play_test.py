@@ -3671,6 +3671,51 @@ def prayer_now_main(browser, ok, size, phone, tag):
     ctx.close()
 
 
+DARK_STATE = """(() => { const c = window.__game.city(), k = c.battleClock;
+  return { since: k.playMs - k.lastBattleMs, forced: c.forced || 0, captive: !!c.captive, toDark: c.lanterns.filter(l => l.toDark).length,
+    paused: c.captureTimer ? c.captureTimer.paused : null, on: window.__game.prayerScene().on }; })()"""
+
+
+def prayer_clock_holds(browser, ok):
+    # Bayan, 12 December 14:50: "Make that time stops for the 7 minute max till a battle when they pray. Now as soon as I
+    # say finished praying a Nureen rushes to the fog." The clock stands still while they pray, nobody is drawn in or
+    # taken just after, and then it goes on from where it stopped
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    prayer_town(page)
+    page.goto(URL, wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+    page.wait_for_timeout(1500)
+    if page.is_visible("[data-testid=prayer-ask-no]"):
+        page.click("[data-testid=prayer-ask-no]")
+    # four seconds of the 7 minutes left, then Pray now
+    page.evaluate("""(() => { const c = window.__game.city(), k = c.battleClock; c.calm = false; c.catchAfter = 0;
+      k.lastBattleMs = k.playMs - (window.__game.darkness.BATTLE_AT_MOST_S * 1000 - 4000); document.getElementById('prayer-pray').click(); })()""")
+    before = page.evaluate(DARK_STATE)
+    page.wait_for_timeout(9000)
+    during = page.evaluate(DARK_STATE)
+    ok(f"prayer clock: while they pray the 7 minutes stand still and the stray waits ({before} then {during})",
+       during["on"] and abs(during["since"] - before["since"]) < 200 and during["paused"] is True and during["forced"] == 0 and not during["captive"])
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    seen = []
+    for _ in range(12):
+        page.wait_for_timeout(500)
+        seen.append(page.evaluate(DARK_STATE))
+    ok(f"prayer clock: after Finished praying no Nureen is sent to the fog or taken ({seen[-1]})",
+       all(x["forced"] == 0 and x["toDark"] == 0 and not x["captive"] for x in seen) and seen[-1]["paused"] is False)
+    ok(f"prayer clock: the count goes on from where it stopped ({during['since']:.0f} then {seen[-1]['since']:.0f})", seen[-1]["since"] > during["since"] + 3000)
+    # past the rest after the prayer, the 7 minutes are up and a lantern goes, as before
+    page.evaluate("window.__game.city().time.timeScale = 10")
+    try:
+        page.wait_for_function("(window.__game.city().forced || 0) > 0 || !!window.__game.city().captive", timeout=20000)
+        came = True
+    except Exception:
+        came = False
+    ok(f"prayer clock: once the rest after the prayer is over the darkness comes as the 7 minutes say ({page.evaluate(DARK_STATE)})", came)
+    ok(f"prayer clock: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def prayer_quiet(browser, ok):
     # card 4 (Bayan's phone, 11 December evening): no music from the call to prayer until Finished praying, even after Pray along;
     # building, moving, the shovel, Undo and Start battle greyed and doing nothing; faces upright and to the front in every pose
@@ -3896,7 +3941,8 @@ PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, 
           "14": lambda b, ok: prayer_now_main(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "15": lambda b, ok: prayer_now_main(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "16": lambda b, ok: prayer_now_main(b, ok, {"width": 844, "height": 390}, True, "side"),
-          "17": lambda b, ok: prayer_now_main(b, ok, {"width": 1024, "height": 768}, False, "1024")}
+          "17": lambda b, ok: prayer_now_main(b, ok, {"width": 1024, "height": 768}, False, "1024"),
+          "18": prayer_clock_holds}
 
 
 def prayer_run(browser, ok):

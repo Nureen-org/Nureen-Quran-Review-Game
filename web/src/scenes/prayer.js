@@ -87,6 +87,7 @@ export class Prayer {
     if (!slots.length) return false;
     const act = (this.active = { name, mine: [], neat: slots.neat === true, praying: false, timers: [], adhanOver: adhanMs <= 0, arrivedAll: false, blocked });
     scene.praying = true;
+    scene.holdDarkness?.(true);
     this.assign(who.map((l) => ({ l, slot: null, arrived: false })), slots);
     for (const m of act.mine) {
       const l = m.l;
@@ -320,6 +321,7 @@ export class Prayer {
     }
     const scene = this.scene;
     scene.praying = false;
+    scene.holdDarkness?.(false);
     this.glowEach(act);
     for (const m of act.mine) {
       const l = m.l;

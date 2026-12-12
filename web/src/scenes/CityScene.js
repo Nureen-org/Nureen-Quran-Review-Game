@@ -85,6 +85,8 @@ const CATCH_DIST = 1.1;
 const FORCED_WALK_MS = 40000;
 // How often a lantern setting off goes into a building, and how long she stays.
 const VISIT_CHANCE = 0.3;
+// after Finished praying, this much play before the darkness may draw a lantern in or take one
+const AFTER_PRAYER_MS = 30000;
 const INSIDE_MIN_MS = 4000;
 const INSIDE_MAX_MS = 9000;
 // A door swings from one frame to the next in this long.
@@ -205,6 +207,8 @@ export class CityScene extends Phaser.Scene {
     // at prayer time the lanterns stand in rows and pray (prayer.js)
     this.prayer = new Prayer(this, { cell: CELL, yDepth: Y_DEPTH, walkSpeed: WALK_SPEED, lanternH: LANTERN_H });
     this.praying = false;
+    // play time (playMs) until which the darkness takes nobody, just after a prayer (holdDarkness)
+    this.restUntil = 0;
 
     bus.on("world-changed", this.onWorldChanged, this);
     bus.on("land-grew", this.onLandGrew, this);
@@ -1393,7 +1397,7 @@ export class CityScene extends Phaser.Scene {
 
   /** Whether the fire may draw a lantern in now: in the town, after the tutorial and the quiet time, with no lantern held. */
   mayPull() {
-    return !this.calm && !this.praying && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= this.catchAfter;
+    return !this.calm && !this.praying && state.mode === "city" && state.world.tutorialDone && !this.captive && this.playMs >= Math.max(this.catchAfter, this.restUntil);
   }
 
   // She walks to the edge cell nearest `near` (or nearest her) and the darkness
@@ -1623,7 +1627,9 @@ export class CityScene extends Phaser.Scene {
   update(time, delta) {
     // play time runs only in the town and while the page is in view (a hidden
     // tab stops the frames anyway; this holds where a browser keeps them going)
-    if (state.mode === "city" && !document.hidden) {
+    // and not while the Nureens pray (Bayan, 12 December 14:50: "Make that time stops for the 7 minute max
+    // till a battle when they pray"), so the count goes on after Finished praying from where it stopped
+    if (state.mode === "city" && !document.hidden && !this.praying) {
       this.playMs += delta * this.time.timeScale;
       tickClock(this.battleClock, delta * this.time.timeScale);
       this.forceIfDue();
@@ -1703,7 +1709,7 @@ export class CityScene extends Phaser.Scene {
   catchNearDark(time) {
     if (state.mode !== "city" || !state.world.tutorialDone || this.captive || this.warning || this.praying) return;
     // in the quiet time after a battle only the lantern the 7 minutes sent to the edge is caught
-    const quiet = this.playMs < this.catchAfter;
+    const quiet = this.playMs < Math.max(this.catchAfter, this.restUntil);
     const sent = this.forcedWalk && this.forcedWalk.l;
     const l = this.lanterns.find((x) => (!quiet || x === sent) && !x.captured && !x.inside && x.visible && this.darkDistance(x) < CATCH_DIST);
     if (!l) return;
@@ -1730,7 +1736,7 @@ export class CityScene extends Phaser.Scene {
   // cannot go (a warning running, every lantern inside) only puts it off.
   forceIfDue() {
     const limitS = catchAfterS(state.world, DARKNESS.BATTLE_AT_MOST_S);
-    if (this.calm || this.praying || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
+    if (this.calm || this.praying || this.playMs < this.restUntil || !state.world.tutorialDone || this.warning || !battleDue(this.battleClock, DARKNESS, limitS)) return;
     if (this.captive) return this.startCapture(null);
     // Bayan, 10 December 18:40: "If the lantern gets close to the fire, let it
     // get captured, let it feel more natural. Now it feels too forced." So the
@@ -1799,6 +1805,17 @@ export class CityScene extends Phaser.Scene {
 
   // At a random time one lantern strays: she walks to the nearest edge cell she
   // can reach, and the darkness grabs her when she gets close.
+  /**
+   * While the Nureens pray the darkness waits (Bayan, 12 December 14:50: "Now as soon as I say finished praying
+   * a Nureen rushes to the fog"): the play clock stops (update), the stray's timer is paused, and after Finished
+   * praying nobody is drawn in or taken for AFTER_PRAYER_MS of play, while they walk off. Then the counts go on
+   * from where they stopped.
+   */
+  holdDarkness(on) {
+    if (this.captureTimer) this.captureTimer.paused = on;
+    if (!on) this.restUntil = this.playMs + AFTER_PRAYER_MS;
+  }
+
   scheduleCapture() {
     if (this.captureTimer) this.captureTimer.remove();
     // the scene's clock stops in a battle, so this counts minutes of play
@@ -1988,6 +2005,7 @@ export class CityScene extends Phaser.Scene {
     // in a battle and runs faster when the browser test raises time.timeScale.
     this.playMs = 0;
     this.catchAfter = DARKNESS.QUIET_S * 1000;
+    this.restUntil = 0;
     battleHappened(this.battleClock);
     this.scheduleCapture();
   }
