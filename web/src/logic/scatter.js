@@ -43,14 +43,17 @@ const WORLD_CLUMPS = {
     ["m_giant1", "m_mush1", "m_glow1", "m_bush5"],
     ["m_rock1", "m_rock2", "m_rock6"],
   ],
+  // the third world is the autumn world (Bayan, 12 December): orange trees,
+  // bushes, rocks and boulders, toadstools, a log pile and hay now and then
   shipwreck: [
-    ["s_rock1", "s_rock3", "s_rock5", "s_rock4"],
-    ["s_tree1", "s_bush2", "s_bush3"],
-    ["s_tree2", "s_tree3", "s_rock5"],
-    ["s_tree3", "s_bush1", "s_rock2"],
-    ["s_bush1", "s_bush3", "s_rock4"],
-    ["s_wreck", "s_planks", "s_rock5"],
-    ["s_bush2", "s_rock2", "s_rock5"],
+    ["s_tree1", "s_bush2", "s_mush2", "s_rock5"],
+    ["s_tree2", "s_tree3", "s_bush3"],
+    ["s_tree3", "s_bush1", "s_mush1", "s_rock4"],
+    ["s_boulder1", "s_rock1", "s_rock3", "s_rock5"],
+    ["s_boulder2", "s_rock2", "s_bush3"],
+    ["s_tree1", "s_tree2", "s_mush3", "s_mush2"],
+    ["s_logs", "s_logs2", "s_rock5"],
+    ["s_hay", "s_bush2", "s_rock4"],
   ],
 };
 

@@ -38,11 +38,12 @@
   --tick: #3a2550;
   --hint-ring: rgba(232, 176, 60, 0.95); /* the pulsing ring on the shovel and Start battle (stars line) */
   --hint-ring-soft: rgba(232, 176, 60, 0.55);
-  /* the worlds' tabs when chosen: the mushroom world's teal ground, the shipwreck's brown earth */
+  /* the worlds' tabs when chosen: the mushroom world's teal ground, the autumn world's
+     orange leaves (the third world, still "shipwreck" inside the game) */
   --world-mushroom: #b9e0dc;
   --world-mushroom-edge: #3f8a85;
-  --world-shipwreck: #e6bf9c;
-  --world-shipwreck-edge: #8a5634;
+  --world-shipwreck: #f7cf9a;
+  --world-shipwreck-edge: #c0641e;
   --font-arabic: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif;
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
 }

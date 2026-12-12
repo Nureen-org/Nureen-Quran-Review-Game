@@ -15,7 +15,7 @@ const CALM_PRESENT = new Set(typeof __CALM_SOUNDS__ !== "undefined" ? __CALM_SOU
 // Each world's song in the town (Bayan, 10 December 22:53: each world has its
 // own anasheed): the desert keeps its nasheed. The song of the world that fills
 // most of the view plays, crossfading over about SONG_FADE_S seconds.
-const SONGS = { desert: "nasheed", mushroom: "song_mushroom", shipwreck: "song_shipwreck" };
+const SONGS = { desert: "nasheed", mushroom: "song_mushroom", shipwreck: "autumn_song" };
 const SONG_FADE_S = 2.5;
 const ADHAN_VOL = 0.8;
 
