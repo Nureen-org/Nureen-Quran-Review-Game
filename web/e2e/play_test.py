@@ -3939,6 +3939,45 @@ def judge_battles(page, phone, ok, tag):
     ok(f"judge ({tag}): and leaving again is fine too", page.evaluate("window.__game.state.mode") == "city")
 
 
+def judge_grab(page, phone, ok, tag):
+    """The darkness let go again: it takes a lantern while a flower lamp is in hand. The siren warns, the hand
+    is emptied, the battle opens, and winning it brings back the town with Start battle."""
+    page.evaluate("window.__game.city().calm = false")
+    real_press(page, phone, "[data-testid=item-m_lamp]")
+    page.wait_for_timeout(150)
+    page.evaluate("""(() => { const g = window.__game, s = g.city(); window.__grab = { t0: performance.now() };
+      g.bus.on('capture-warning', () => { window.__grab.warned = window.__grab.warned || performance.now(); });
+      g.bus.on('capture-begun', () => { window.__grab.begun = window.__grab.begun || performance.now(); window.__grab.tool = g.state.tool; });
+      s.startCapture(s.lanterns.find((l) => !l.captured && !l.inside && l.visible)); })()""")
+    page.wait_for_function("window.__grab.begun", timeout=10000)
+    # while the darkness drags her off the bar still shows: a press on the shop then must not put an item in her hand
+    real_press(page, phone, "[data-testid=item-m_lamp]")
+    page.wait_for_timeout(100)
+    during = page.evaluate("({ mode: window.__game.state.mode, tool: window.__game.state.tool })")
+    page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+    grab = page.evaluate("(() => { const w = window.__grab; return { warned: w.warned && Math.round(w.warned - w.t0), begun: w.begun && Math.round(w.begun - w.t0), tool: w.tool, open: Math.round(performance.now() - w.t0) }; })()")
+    ok(f"judge ({tag}): with a flower lamp in hand the darkness warns first, takes the lamp from her hand 2 s later and opens the battle ({grab})",
+       grab["warned"] is not None and grab["begun"] is not None and grab["begun"] - grab["warned"] >= 1500 and grab["tool"] is None and grab["open"] < 12000)
+    ok(f"judge ({tag}): a shop item pressed while the darkness takes her stays in the shop ({during}, in the battle {page.evaluate('window.__game.state.tool')})",
+       during["mode"] == "capture" and during["tool"] is None and page.evaluate("window.__game.state.tool") is None)
+    page.wait_for_timeout(600)
+    if page.is_visible("[data-testid=battle-intro-ok]"):
+        real_press(page, phone, "[data-testid=battle-intro-ok]")
+        page.wait_for_timeout(300)
+    new = page.evaluate("[112, 114, 111, 110, 109].find(n => !(n in window.__game.state.world.recited))")
+    real_press(page, phone, f"[data-testid=surah-{new}]")
+    page.wait_for_selector("[data-testid=record]:not([disabled])")
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_timeout(1000)
+    real_press(page, phone, "[data-testid=record]")
+    page.wait_for_selector("[data-testid=win]:not([hidden])", timeout=20000)
+    real_press(page, phone, "[data-testid=win-close]")
+    page.wait_for_timeout(1500)
+    ok(f"judge ({tag}): that battle won, the town is back with Start battle and an empty hand ({page.evaluate('window.__game.state.mode')}, {page.evaluate('window.__game.state.tool')}, {page.evaluate('document.getElementById(\"btn-battle\").textContent')!r})",
+       page.evaluate("window.__game.state.mode") == "city" and page.evaluate("window.__game.state.tool") is None
+       and page.is_visible("[data-testid=start-battle]") and page.evaluate("document.getElementById('btn-battle').textContent") == "Start battle")
+
+
 def judge_shop(page, phone, ok, tag, cdp, every=True):
     """Every item of every world's shop put down with real presses (on a phone one of each tab), each taken back with Undo."""
     failed, done = [], 0
@@ -4007,6 +4046,11 @@ def judge_town(browser, ok, phone, old_save, tag):
     page.evaluate(PERF_WATCH)
     st = page.evaluate("({ stars: window.__game.state.world.stars, items: window.__game.state.world.items.length, outer: window.__game.state.world.land.outer.at(-1), free: window.__game.state.world.freeLeave })")
     ok(f"judge ({tag}): the whole map is open with 2000 stars and no leave limits ({st})", st["stars"] >= 2000 and st["outer"] == [-20, -20, 60, 48] and st["free"])
+    # The darkness is held off while the buttons and the shop are pressed: a lantern
+    # straying 60 to 120 s into play would take the hand and open a battle part way
+    # through a check (it did on the live site, 12 December). It is let go again
+    # below, where a lantern is taken with something in hand, as a judge may see.
+    page.evaluate("window.__game.city().calm = true")
     # sound off and on
     for want in ("false", "true"):
         real_press(page, phone, "[data-testid=sound]")
@@ -4166,6 +4210,7 @@ def judge_town(browser, ok, phone, old_save, tag):
     if page.evaluate("window.__game.state.tool"):
         real_press(page, phone, "[data-testid=undo]")
     ok(f"judge ({tag}): a flower lamp stays in the mushroom world ({spot})", page.evaluate(f"window.__game.state.world.items.some(i => i.kind === 'm_lamp' && i.col === {spot[0]} && i.row === {spot[1]})"))
+    judge_grab(page, phone, ok, tag)
     # battles
     judge_battles(page, phone, ok, tag)
     perf = page.evaluate(PERF_REPORT)

@@ -305,7 +305,7 @@ function renderInventory() {
     // the campfire in the bar has its flame too
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {
-      if (prayingNow()) return;
+      if (prayingNow() || state.mode !== "city") return;
       if (selected) return setTool(null);
       if (!worldsSeen.unlocked.includes(worldOf(it.kind))) return toast(MSG.worldLocked(WORLD_TABS[worldOf(it.kind)]));
       if (state.world.stars < it.price && !starsHint()) toast("noStars");
@@ -325,7 +325,10 @@ function showShovelCursor() {
 bus.on("tool-changed", showShovelCursor);
 bus.on("tool-changed", renderInventory);
 
-$("btn-shovel").onclick = () => !prayingNow() && setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
+// Only in the town: while the darkness takes a lantern the bar still shows for a
+// few seconds, and an item or the shovel picked up then went into the battle
+// and was still in her hand back in the town (12 December).
+$("btn-shovel").onclick = () => !prayingNow() && state.mode === "city" && setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state.tool) setTool(null);
 });
