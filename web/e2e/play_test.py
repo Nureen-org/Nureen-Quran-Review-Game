@@ -1050,6 +1050,13 @@ def eve9_6(browser, ok):
         lane = [[dc, dr + 1 + k] for k in range(5)]
         page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; for (const [c, r] of {json.dumps(lane)}) w.items.push({{ id: w.nextId++, kind: 'path', col: c, row: r }}); g.bus.emit('world-changed'); }})()""")
         leaf = res["leaf"]
+        # Bayan, 12 December 13:18 ("for the stairs can you have a better coverage for the path"): the path runs up to where
+        # the door or the stairs meet the ground in the picture, with no sand between
+        reach = page.evaluate(f"""(() => {{ const s = window.__game.city(), d = window.__game.items['{kind}'], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
+          const sill = spr.y - spr.displayHeight + (d.sill ?? d.doorBox[3]) * spr.displayHeight;
+          const top = Math.min(...s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => i.y));
+          return {{ sill: sill / 64, top: top / 64 }}; }})()""")
+        ok(f"6 ({kind}): the path runs up to the foot of the door or stairs, no sand between ({reach})", reach["top"] <= reach["sill"])
         if kind != "house2":
             ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];

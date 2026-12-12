@@ -757,7 +757,14 @@ export class CityScene extends Phaser.Scene {
     const px = 130; // path tile size, see scripts/prepare_assets.py
     const scale = (CELL + 1) / px; // a pixel of overlap, so no hairline shows between tiles
     const quarter = { ne: [px / 2, 0], se: [px / 2, px / 2], sw: [0, px / 2], nw: [0, 0] };
-    const fronts = new Set(state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => `${d.front[0]},${d.front[1]}`));
+    // the cell in front of each door, and how far up from that cell's top the path must run to meet the
+    // door, or the foot of the stairs (Bayan, 12 December 13:18: "for the stairs can you have a better
+    // coverage for the path"); the picture is drawn over the part that runs on under it
+    const fronts = new Map();
+    for (const it of state.world.items) {
+      const d = doorOf(it);
+      if (d) fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
+    }
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -768,16 +775,33 @@ export class CityScene extends Phaser.Scene {
       }
       const look = pathLook(paths, it.col, it.row);
       // a path laid up to a door runs on under it, so it meets the door instead of ending short of it
-      const sides = fronts.has(`${it.col},${it.row}`) ? `1${look.sides.slice(1)}` : look.sides;
+      const lift = fronts.get(`${it.col},${it.row}`);
+      const sides = lift !== undefined ? `1${look.sides.slice(1)}` : look.sides;
       const corners = look.corners;
-      // and up to the wall itself, which stands a little above the bottom of its cell in the picture
-      if (sides !== look.sides) this.pathLayer.add(this.add.image(x, y - 0.4 * CELL, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
+      // and up to the wall or the foot of the stairs, a cell's worth of straight path at a time
+      if (lift !== undefined) {
+        for (let up = lift; up > 0; up -= 0.8) this.pathLayer.add(this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale));
+      }
       this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
         const [qx, qy] = quarter[k];
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
     }
+  }
+
+  /**
+   * How far above the top of the cell in front of a door a path must run, in
+   * cells, to meet the building where its door (or its stairs) stands on the
+   * ground in the picture, a little under the wall's outline. At least 0.4 (the
+   * wall stands a little above the bottom of its cell).
+   */
+  doorLift(item, d) {
+    const def = ITEMS[item.kind];
+    const sill = def.sill ?? def.doorBox?.[3];
+    if (!this.itemSprites.get(item.id) || sill === undefined) return 0.4;
+    const y = this.picturePoint(item, [def.door, sill])[1];
+    return Math.max(0.4, d.front[1] - y + 0.08);
   }
 
   syncItems() {
