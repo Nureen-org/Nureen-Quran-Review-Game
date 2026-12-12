@@ -4,7 +4,14 @@
 // the page is hidden or the window has lost focus (suspend).
 
 const BASE = "/assets/sounds/";
-const MUSIC_VOL = { nasheed: 0.45, battle: 0.4, growl: 0.5, mushroom: 0.45, shipwreck: 0.45 };
+const MUSIC_VOL = { nasheed: 0.45, mushroom: 0.45, shipwreck: 0.45 };
+// The calm sounds of the bridge through the fog (Bayan, 12 December), for when
+// she sends them: the fog coming close to a lantern in the town, a stone of
+// the bridge settling, flowers growing and Nureen walking home. Each plays only
+// if its file is in public/assets/sounds; vite.config.js lists the ones there
+// when the game is built or served, so a missing one is never fetched.
+export const CALM_SOUNDS = ["fog_wind", "stone", "flowers", "walk_home"];
+const CALM_PRESENT = new Set(typeof __CALM_SOUNDS__ !== "undefined" ? __CALM_SOUNDS__ : []);
 // Each world's song in the town (Bayan, 10 December 22:53: each world has its
 // own anasheed): the desert keeps its nasheed. The song of the world that fills
 // most of the view plays, crossfading over about SONG_FADE_S seconds.
@@ -24,8 +31,8 @@ export class Sound {
   constructor() {
     this.enabled = true;
     this.unlocked = false;
-    this.music = { nasheed: make("nasheed", true), battle: make("battle", true), growl: make("growl", true) };
-    this.target = { nasheed: 0, battle: 0, growl: 0 };
+    this.music = { nasheed: make("nasheed", true) };
+    this.target = { nasheed: 0 };
     // how much of the town's music is each world's song; the desert's alone until a new world opens
     this.world = "desert";
     this.mix = { desert: 1, mushroom: 0, shipwreck: 0 };
@@ -37,9 +44,11 @@ export class Sound {
     this.speaking = false; // while a text is read aloud: no music under the voice
     this.adhanAudio = null;
     this.effects = new Set(); // effects still playing, so they can be stopped
-    // the siren, the shovel and the stars are loaded at the start, so each
-    // plays the moment it is wanted (a phone fetching it only then started it late)
-    this.ready = { siren: make("siren", false), shovel: make("shovel", false), cash: make("cash", false) };
+    // the shovel and the stars are loaded at the start, so each plays the
+    // moment it is wanted (a phone fetching it only then started it late), and
+    // so is the fog's soft wind when its file is there
+    this.ready = { shovel: make("shovel", false), cash: make("cash", false) };
+    if (CALM_PRESENT.has("fog_wind")) this.ready.fog_wind = make("fog_wind", false);
     setInterval(() => this.step(), 50);
   }
 
@@ -199,17 +208,24 @@ export class Sound {
     if (this.world !== "desert") this.worldSongs();
   }
 
-  /** City: nasheed, fading into growls as the view nears the darkness (0..1). */
+  /** City: the town's song. Near the fog (darkMix 0..1) it stays as it is: nothing frightening plays there (Bayan, 12 December). */
   city(darkMix = 0) {
-    this.target = { nasheed: 1 - darkMix, battle: 0, growl: darkMix };
+    this.fogMix = darkMix;
+    this.target = { nasheed: 1 };
   }
 
+  /** The bridge through the fog: the same calm song as the town, paused while she recites (silence). */
   battle() {
-    this.target = { nasheed: 0, battle: 1, growl: 0.25 };
+    this.target = { nasheed: 1 };
   }
 
   quiet() {
-    this.target = { nasheed: 0, battle: 0, growl: 0 };
+    this.target = { nasheed: 0 };
+  }
+
+  /** Whether a calm sound's file is there to play. */
+  hasCalm(name) {
+    return CALM_PRESENT.has(name);
   }
 
   silence(on) {
@@ -268,6 +284,8 @@ export class Sound {
 
   effect(name, volume = 0.8) {
     if (!this.enabled || !this.unlocked || this.suspended) return;
+    // a calm sound whose file is not there yet plays nothing, and is not fetched
+    if (CALM_SOUNDS.includes(name) && !CALM_PRESENT.has(name)) return null;
     const kept = this.ready[name];
     const a = kept && (kept.paused || kept.ended) ? kept : new Audio(BASE + name + ".mp3");
     if (a === kept) a.currentTime = 0;

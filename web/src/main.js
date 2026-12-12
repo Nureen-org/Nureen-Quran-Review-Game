@@ -582,13 +582,19 @@ bus.on("capture-begun", () => {
   $("btn-battle").hidden = true;
 });
 
-// The siren. It rings SIREN_LEAD_MS before the grab when the darkness sees a
-// lantern coming (siren-early), and with something in hand that is also the
-// warning: the capture follows two seconds after it. One siren at a time.
+// The fog's warning (it was a siren; Bayan, 12 December: nothing frightening).
+// It sounds SIREN_LEAD_MS before the fog takes a lantern it can see coming
+// (siren-early), and with something in hand that is also the warning: the
+// lantern wanders into the fog two seconds after it. One at a time. The sound
+// is the soft fog_wind, and only when Bayan's file is there (audio.js);
+// without it the warning is the line on the screen alone.
 let warningSiren = null;
-const ringing = () => warningSiren && !warningSiren.paused && !warningSiren.ended;
+let warned = false;
+const ringing = () => warned && (!warningSiren || (!warningSiren.paused && !warningSiren.ended));
 function ringSiren() {
-  if (!ringing()) warningSiren = sound.effect("siren", 0.55) ?? null;
+  if (ringing()) return;
+  warned = true;
+  warningSiren = sound.effect("fog_wind", 0.4) ?? null;
 }
 bus.on("siren-early", ringSiren);
 bus.on("capture-warning", () => {
@@ -598,15 +604,19 @@ bus.on("capture-warning", () => {
 bus.on("siren-stop", () => {
   if (warningSiren) warningSiren.pause();
   warningSiren = null;
+  warned = false;
 });
+// the bridge scene's calm sounds: a stone settling, flowers growing, Nureen walking home
+bus.on("calm-sound", (name) => sound.effect(name, 0.6));
 
 bus.on("captured", (tint) => {
   state.captive = tint;
   toast("captured");
-  // the siren that warned her keeps ringing; otherwise it starts now
+  // the fog's wind that warned her goes on; otherwise it starts now
   ringSiren();
   const siren = warningSiren;
   warningSiren = null;
+  warned = false;
   setTimeout(() => {
     if (siren) siren.pause();
     startBattle();
@@ -1292,6 +1302,7 @@ $("btn-hint").onclick = () => {
   showHint();
 };
 
+const WIN_CARD_MS = 4000;
 function winBattle() {
   const stars = reward(battle);
   // the whole map open: the desert, then the worlds round it, to the border
@@ -1318,7 +1329,8 @@ function winBattle() {
   const doubled = battle.earned.some((e) => e.fresh && !e.daily);
   const tripled = battle.earned.some((e) => e.daily);
   $("win-text").textContent = full ? BATTLE.winTop(stars, doubled, tripled) : BATTLE.win(stars, doubled, tripled);
-  setTimeout(() => ($("win").hidden = false), 1200);
+  // the card waits while the last mist clears and she walks home across the bridge (BattleScene.onWon)
+  setTimeout(() => ($("win").hidden = false), WIN_CARD_MS);
 }
 
 $("btn-win-close").onclick = () => {
