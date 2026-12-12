@@ -42,6 +42,7 @@ export const WELCOME = {
 };
 export const STARS_HINT = "You can earn more stars with a Quran challenge, or by collecting and selling things with the shovel.";
 export const FIRST_BATTLE = {
+  title: "Bring Nureen home!",
   text: "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! New surahs give double practice rewards. A surah you recite often gives less for a while, then its rewards reset. If you get stuck, ask for a hint! Every challenge takes one to three surahs.",
   ok: "OK",
 };

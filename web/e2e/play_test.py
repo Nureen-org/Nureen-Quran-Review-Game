@@ -4344,7 +4344,7 @@ def intro_run(browser, ok):
     start_battle(page, intro=False)
     shown = page.is_visible("[data-testid=battle-intro]")
     text = page.inner_text("#battle-intro-text")
-    ok(f"intro: the first battle opens with Bayan's panel ({text!r})", shown and text == FIRST_BATTLE_TEXT and page.inner_text("#btn-battle-intro") == "OK")
+    ok(f"intro: the first battle opens with Bayan's panel ({text!r})", shown and text == FIRST_BATTLE_TEXT and page.inner_text("#battle-intro-title") == "Bring Nureen home!" and page.inner_text("#btn-battle-intro") == "OK")
     intro_shot(page, "firstbattle.png")
     page.click("[data-testid=battle-intro-ok]")
     page.wait_for_timeout(300)

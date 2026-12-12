@@ -112,7 +112,7 @@ const tutorialWords = () => {
   const title = $("tut-title").textContent.trim();
   return `${title}${/[.!?]$/.test(title) ? "" : "."} ${$("tut-text").textContent}`;
 };
-for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["battle-intro-text"], ["toast"]]) {
+for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWords], ["pick-title"], ["recite-status"], ["win-text"], ["manage-intro"], ["battle-intro-title"], ["battle-intro-text"], ["toast"]]) {
   const el = $(id);
   el.classList.add("read-aloud");
   el.addEventListener("click", () => {
@@ -671,6 +671,7 @@ function startBattle() {
   // the first time the darkness attacks, a panel says what to do (Bayan, 11 December); once a game, not on the judge link
   if (!DEMO && !window.__noHints && !state.world.battleIntroSeen) {
     stopReading();
+    $("battle-intro-title").textContent = FIRST_BATTLE.title;
     $("battle-intro-text").textContent = FIRST_BATTLE.text;
     $("btn-battle-intro").textContent = FIRST_BATTLE.ok;
     $("battle-intro").hidden = false;
