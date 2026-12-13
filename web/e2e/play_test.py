@@ -2786,7 +2786,7 @@ def worlds_tabs(browser, ok, size, phone, tag):
     page.wait_for_timeout(200)
     st = page.evaluate(WORLDS_STATE)
     ok(f"worlds ({tag}): the Mushroom tab shows the mushroom world's own things ({st['items']})",
-       st["shopWorld"] == "mushroom" and st["items"] and all(i.startswith("item-m_") for i in st["items"]))
+       st["shopWorld"] == "mushroom" and st["items"] and all(i.startswith("item-m_") or i == "item-rug_mushroom" for i in st["items"]))
     page.screenshot(path=SHOTS / f"w_{tag}_shop_three_tabs.png")
     # put a mushroom house on mushroom land
     spot = page.evaluate(FIND_SPOT, ["m_house_small", "mushroom", 20, -2])
