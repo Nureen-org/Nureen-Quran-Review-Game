@@ -822,6 +822,18 @@ FLAME_NOW = """(() => { const s = window.__game.city(), it = window.__game.state
   return { alpha: x.flame.alpha, dx: (x.flame.x - img.x) / img.displayHeight, dy: (img.y - x.flame.y) / img.displayHeight, w: img.displayWidth / img.displayHeight }; })()"""
 
 
+# The middle of the campfire's ring of stones (its opaque pixels; the grey shadow is see-through) and the flame's
+# middle (the mean of its 25 frames), each as a share of the picture's width, measured from the pictures themselves.
+FIRE_ART = """(async () => { const px = async (url) => { const im = await createImageBitmap(await (await fetch(url)).blob());
+    const c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height); };
+  const fire = await px('/assets/props/campfire.png'); let x0 = 1e9, x1 = -1;
+  for (let y = 0; y < fire.height; y++) for (let x = 0; x < fire.width; x++) if (fire.data[(y * fire.width + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const fl = await px('/assets/fx/campfire_flame.png'), fw = fl.width / 5, fh = fl.height / 5; let sum = 0;
+  for (let k = 0; k < 25; k++) { let n = 0, sx = 0; const ox = (k % 5) * fw, oy = Math.floor(k / 5) * fh;
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (fl.data[((oy + y) * fl.width + ox + x) * 4 + 3] > 20) { n++; sx += x; }
+    sum += sx / n; }
+  return { ring: (x0 + x1 + 1) / 2 / fire.width, flame: (sum / 25 + 0.5) / fw }; })()"""
+
 def eve9_2(browser, ok):
     # 2: the campfire's flame a little see-through, a pixel to the right and lower than at first, in the town and in the bar
     # (game doc 10 December: 87% opaque, and a tenth of the campfire lower where it was a fifth, so the flames are above the rocks)
@@ -834,10 +846,12 @@ def eve9_2(browser, ok):
         page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items.push({{ id: w.nextId++, kind: 'campfire', col: {spot[0]}, row: {spot[1]} }}); window.__game.bus.emit('world-changed'); }})()""")
         page.wait_for_timeout(200)
         f = page.evaluate(FLAME_NOW)
-        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower
+        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower.
+        # Bayan, 13 December 15:13: the town's fire is fine as it is, only the shop's was off centre
         want_dx = -0.02 * f["w"] + 1 / 50
         ok(f"2 ({tag}): the campfire's flame has alpha 0.87, sits 1/50 of the campfire's height to the right and a tenth of its height lower than at first ({f})",
            abs(f["alpha"] - 0.87) < 0.01 and abs(f["dx"] - want_dx) < 0.003 and abs(f["dy"] - 0.26) < 0.003)
+        art = page.evaluate(FIRE_ART)
         # picked up and put back where it was, it is see-through again, not fully solid
         page.evaluate(f"window.__game.bus.emit('item-picked', window.__game.state.world.items.find(i => i.kind === 'campfire').id)")
         page.wait_for_timeout(100)
@@ -850,11 +864,14 @@ def eve9_2(browser, ok):
             page.tap("[data-testid=tab-props]")
         else:
             page.click("[data-testid=tab-props]")
-        icon = page.evaluate("""(() => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
+        icon = page.evaluate("""(art) => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
           const fb = f.getBoundingClientRect(), bb = b.getBoundingClientRect(), ib = img.getBoundingClientRect();
-          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, left: fb.left - (bb.left + bb.width / 2), imgH: ib.height }; })()""")
-        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a pixel right and a tenth of the campfire picture lower than at first ({icon})",
-           abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["left"] - (-20 + icon["imgH"] / 50)) < 1.2 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
+          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, imgH: ib.height,
+                   off: (fb.left + art.flame * fb.width) - (ib.left + art.ring * ib.width) }; }""", art)
+        # Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; its middle now on the middle of the
+        # ring of stones, both measured from the pictures themselves
+        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a tenth of the campfire picture lower than at first, its middle on the stones' middle within a pixel ({icon}, art {art})",
+           0.53 < art["ring"] < 0.545 and 0.5 < art["flame"] < 0.515 and abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["off"]) <= 1 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
         page.evaluate("window.__game.camera().setZoom(window.__game.camera().zoom * 1.6)")
         page.wait_for_timeout(300)

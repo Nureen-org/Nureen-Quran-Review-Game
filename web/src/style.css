@@ -115,8 +115,10 @@ body.battle-mode .town-only { display: none !important; }
 /* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
 .item { position: relative; }
 .item { --fire-h: 50px; } /* the campfire picture's height in the bar */
-/* a pixel to the right of where it first was (Bayan, 9 December evening); a tenth of the campfire's height lower and 87% opaque, so the flames sit above the rocks (game doc, 10 December) */
-.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
+/* a tenth of the campfire's height lower than at first and 87% opaque, so the flames sit above the rocks (game doc, 10 December);
+   its middle (x 65 of the 128 pixel frame, 18.3 of these 36 px) over the middle of the stones, x 107.5 of the picture's 200,
+   the picture 1.25 times as wide as high (Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; the town's is fine) */
+.item .flame { position: absolute; left: calc(50% - 18.3px + 0.0469 * var(--fire-h)); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
   background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
 @keyframes flame-x { to { background-position-x: 125%; } }
 @keyframes flame-y { to { background-position-y: 125%; } }
