@@ -126,12 +126,19 @@ body.battle-mode .town-only { display: none !important; }
 .item .price { display: flex; align-items: center; gap: 2px; font-weight: 800; font-size: 0.85rem; }
 .item .price img { width: 16px; height: 16px; }
 .item.dear { opacity: 0.55; }
-.item.selected, #btn-shovel.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
-#btn-shovel, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
+.item.selected, #btn-shovel.selected, #btn-hand.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
+#btn-shovel, #btn-hand, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
 #btn-undo { align-content: center; gap: 1px; font-size: 0.75rem; font-weight: 800; color: var(--ink); }
 #btn-undo svg { width: 22px; height: 22px; }
 #btn-undo:disabled { opacity: 0.45; cursor: default; }
-.shovel-icon { width: 40px; height: 40px; }
+.shovel-icon, .hand-icon { width: 40px; height: 40px; }
+/* the hand sits under the shovel, Undo beside the two (Bayan, 13 December 14:58) */
+#btn-shovel { grid-column: 1; grid-row: 1; }
+#btn-hand { grid-column: 1; grid-row: 2; }
+#btn-undo { grid-column: 2; grid-row: 1 / span 2; }
+/* with the hand on the pointer over the world is an open hand, closed while it carries something */
+body.hand-mode #game, body.hand-mode #game canvas { cursor: grab; }
+body.hand-holding #game, body.hand-holding #game canvas { cursor: grabbing; }
 /* While the shovel is in use the pointer over the world is a shovel; its hotspot is the blade tip. */
 body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/shovel.svg") 3 29, crosshair; }
 
@@ -258,7 +265,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #prayer-pray { min-height: 40px; margin-left: 6px; padding: 2px 10px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; font-size: 0.85rem; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 3px 0 var(--bar-shadow); }
 #prayer-pray.on { background: var(--tick); border-color: var(--tick); color: var(--button-bg); }
 /* while the Nureens pray: building, the shovel, Undo and Start battle greyed out (Bayan, 11 December evening) */
-body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-hand, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
 /* on a middle-sized screen (up to 1100 pixels: with 50 stars to start, the shop row had no room at 1024) the countdown tops the column of buttons at the right of the bar */
 @media (min-width: 701px) and (max-width: 1100px) {
   .bar-buttons #prayer-slot { display: flex; }
@@ -306,9 +313,12 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   .item > img { max-width: 52px; max-height: 42px; }
   .item { --fire-h: 41.6px; }
   #minimap { order: 2; width: 92px !important; height: 64px !important; border-width: 2px; }
-  .bar-tools { order: 3; display: flex; width: auto; flex: 1 1 auto; align-items: stretch; }
-  .bar-tools { justify-content: flex-end; }
-  #btn-shovel, #btn-undo { flex: 0 0 52px; }
+  /* How to play, the shovel with the hand under it, and Undo, at the right of the minimap */
+  .bar-tools { order: 3; display: grid; width: auto; flex: 1 1 auto; grid-template-columns: repeat(3, 52px); grid-template-rows: 44px 44px; gap: 4px; justify-content: end; }
+  #btn-help-tile { grid-column: 1; grid-row: 1 / span 2; }
+  #btn-shovel { grid-column: 2; }
+  #btn-hand { grid-column: 2; }
+  #btn-undo { grid-column: 3; }
   .bar-buttons { order: 4; flex: 1 1 100%; width: auto; grid-template-columns: 1fr; grid-auto-rows: 44px; }
   .bar-buttons button { min-height: 44px; font-size: 0.85rem; padding: 2px 4px; }
   #battle-panel { left: 6px; right: 6px !important; bottom: calc(6px + env(safe-area-inset-bottom)); height: min(56vh, 470px); padding: 8px 10px; touch-action: pan-y; }

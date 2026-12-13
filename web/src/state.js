@@ -27,7 +27,8 @@ export const bus = new Phaser.Events.EventEmitter();
 export const state = {
   world: start(),
   mode: "city", // "city" | "capture" | "battle"
-  tool: null, // null | { type: "place", kind } | { type: "shovel" }
+  tool: null, // null | { type: "place", kind } | { type: "shovel" } | { type: "move", id, kind }
+  edit: false, // the hand is on: placed things can be picked up and moved (logic/edit.js)
   captive: null, // tint of the captured lantern during a battle
 };
 

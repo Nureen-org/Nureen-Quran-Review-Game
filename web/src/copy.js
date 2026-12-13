@@ -10,7 +10,7 @@ export const HOW_TO_PLAY = [
   {
     img: "/assets/props/house2.png",
     title: "Building",
-    text: "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!",
+    text: "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Use the hand to pick things up and move them. Start by digging up a few rocks and trees to make space to build your town!",
   },
   {
     img: "/assets/props/water1.png",
@@ -63,6 +63,8 @@ export const MSG = {
   nothingToDig: "Nothing to dig up there.",
   refund: (n) => `+${n} ${n === 1 ? "star" : "stars"}`,
   shovelOn: "Tap a thing to dig it up.",
+  // the first tap on a placed thing with the hand off (Bayan, 13 December 14:58)
+  handOff: "Tap the hand to move things.",
   moveOn: (name) => `Tap where the ${name.toLowerCase()} goes.`,
   undone: "Undone.",
   undoTaken: "Something is in the way.",
@@ -205,10 +207,10 @@ export const TUTORIAL = {
     text: (n) => `You just earned ${n} ${n === 1 ? "star" : "stars"} and cleared space to build! You can also earn stars with a Quran challenge.`,
     button: "OK",
   },
-  // the first time a tree or a rock is tapped without the shovel
+  // the first time a tree or a rock is tapped without the shovel or the hand (the hand blinks)
   move: {
     title: "",
-    text: "Trees and rocks can move! Hold one and drag it to a new spot.",
+    text: "Trees and rocks can move! Tap the hand, then drag one to a new spot.",
     button: "OK",
   },
   // the first time a lantern is lost in the fog
