@@ -2993,6 +2993,63 @@ def worlds_border(browser, ok):
 
 
 
+# Where the mushroom ground meets the desert along the desert's top, column by column of the screen: the ground's own
+# colours alone (everything standing, the lanterns, the fog and the dark seam hidden), and the true line (worlds.js).
+EDGE_LINE = """([x0, x1, y0, y1]) => { const g = window.__game, s = g.city(), cam = s.cameras.main, k = cam.zoom / g.res;
+  return { worldView: [cam.worldView.x, cam.worldView.y], k,
+           line: Array.from({ length: x1 - x0 }, (_, i) => { const sx = x0 + i + 0.5, wx = cam.worldView.x + sx / k;
+             return (g.edges.top(wx / 64) * 64 - cam.worldView.y) * k; }) }; }"""
+GROUND_ONLY = """(() => { const s = window.__game.city();
+  for (const o of s.children.list) if (o !== s.groundLayer) o.setVisible(false);
+  for (const o of s.groundLayer.list) if (o.type === 'Graphics') o.setVisible(false); })()"""
+
+
+def worlds_smooth(browser, ok):
+    # Bayan, 13 December 14:58: "The edges are jagged, please smooth the edges to look more polished." The ground
+    # along an edge between two worlds was cut in steps (whole cells, then eighths of a cell); now it follows the
+    # true line. In pictures of the ground alone, the line between the mushroom's teal and the sand is found in each
+    # column of pixels and held against the line worlds.js draws, at normal size and enlarged, on a computer and a phone.
+    import io
+    import numpy as np
+    teal, sand = np.array([92, 147, 148]), np.array([239, 189, 104])
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.goto(URL + "?worlds=open")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1500)
+        if page.is_visible("[data-testid=welcome-start]"):
+            page.click("[data-testid=welcome-start]")
+        page.evaluate("window.__game.city().calm = true")
+        for zoom in (1, 2.5):
+            # the middle of the desert's top, where the line wanders most and no other world comes near
+            look_at(page, 19.5, 0, zoom=zoom)
+            page.evaluate(GROUND_ONLY)
+            page.wait_for_timeout(300)
+            w, h = size["width"], size["height"]
+            # columns across the middle of the screen, rows down to the bar
+            band = [int(w * 0.1), int(w * 0.9), 0, int(page.evaluate("document.getElementById('bar').getBoundingClientRect().top")) - 4]
+            px = np.asarray(Image.open(io.BytesIO(page.screenshot(clip={"x": 0, "y": 0, "width": w, "height": h}, scale="css"))).convert("RGB")).astype(int)
+            px = px[band[2]:band[3], band[0]:band[1]]
+            # each pixel is teal or sand, whichever it is nearer; the line lies where the teal above ends
+            is_teal = np.abs(px - teal).sum(2) < np.abs(px - sand).sum(2)
+            found = is_teal.sum(0) + band[2]
+            line = np.array(page.evaluate(EDGE_LINE, band)["line"])
+            # only where the line is on screen, a few pixels clear of the top and of the bar
+            seen = (line > band[2] + 4) & (line < band[3] - 4)
+            off = np.abs(found - line)[seen]
+            jumps = np.abs(np.diff(found))[seen[1:] & seen[:-1]]
+            ok(f"worlds smooth ({tag}, x{zoom}): the line is on screen in most of the columns looked at ({seen.sum()} of {len(seen)})", seen.sum() > 0.8 * len(seen))
+            # the edges are painted a pixel of paint for each world pixel, so zoomed in a pixel of paint is k screen pixels:
+            # within 2.5 screen pixels or one and a half of those. The old steps were an eighth of a cell, 8 world pixels.
+            near = max(2.5, 1.5 * zoom)
+            ok(f"worlds smooth ({tag}, x{zoom}): the edge between the mushroom ground and the sand follows the true line in every column, "
+               f"within {near} px (worst {off.max():.1f} px), with no step of 4 px or more from one column to the next (biggest {jumps.max()})",
+               off.max() <= near and jumps.max() < 4)
+            page.screenshot(path=SHOTS / f"w_smooth_{tag}_x{zoom}.png")
+        ok(f"worlds smooth ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
 # a column of cells that runs from `top` into `bottom` (worlds) with every cell free to take path, and the row where it changes
 FIND_BORDER_COLUMN = """([top, bottom, span]) => { const g = window.__game;
   for (let c = 6; c < 34; c++) for (let r = -12; r < 40; r++) {
@@ -3244,6 +3301,8 @@ def worlds_bridge_own(browser, ok):
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "smooth":
+        return worlds_smooth(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "cross":
         return worlds_cross_path(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "hop":
@@ -3258,6 +3317,7 @@ def worlds_run(browser, ok):
     worlds_bridge_own(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
+    worlds_smooth(browser, ok)
     worlds_cross_path(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)

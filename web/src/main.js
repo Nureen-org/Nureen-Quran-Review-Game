@@ -8,7 +8,7 @@ import { bus, state, persist, layout, RES, DEMO } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
-import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
+import { WORLDS, worldAt, newWorldsOpen, EDGES } from "./logic/worlds.js";
 import { battleWorld, ownShore } from "./logic/bridge.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
@@ -1580,6 +1580,8 @@ window.__game = {
   items: ITEMS,
   land: { openRect, isOpen },
   worldAt,
+  // the four lines between the worlds, for the browser test of their smooth edges
+  edges: EDGES,
   newWorldsOpen: () => newWorldsOpen(state.world.land),
   worldsSeen: () => worldsSeen,
   shopWorld: () => shopWorld,
