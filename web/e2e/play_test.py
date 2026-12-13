@@ -4868,6 +4868,55 @@ def prayer_run(browser, ok):
             run(browser, ok)
 
 
+# ---------- Bayan, 13 December 15:53: a chest in the desert, the shipwreck pack's chest (E2E_ONLY=chest) ----------
+
+CHEST_ICON = """(() => { const b = document.querySelector('[data-testid=item-chest]'); if (!b) return null;
+  const img = b.querySelector(':scope > img'), price = b.querySelector('.price'), r = x => x.getBoundingClientRect();
+  const c = r(b), i = r(img), p = r(price);
+  return { card: [c.left, c.top, c.right, c.bottom], img: [i.left, i.top, i.right, i.bottom], price: [p.left, p.top, p.right, p.bottom],
+    loaded: img.complete && img.naturalWidth > 0, src: img.getAttribute('src'), label: b.getAttribute('aria-label') }; })()"""
+
+
+def chest_part(browser, ok, size, phone, tag):
+    ctx, page, errors = fresh_page(browser, size, phone=phone)
+    seed_land(page, {"rects": [[12, 8, 28, 20]]}, stars=200)
+    press(page, phone, "[data-testid=tab-props]")
+    page.wait_for_timeout(200)
+    kinds = page.evaluate("[...document.querySelectorAll('#inventory .items .item:not(.help-tile)')].map(b => b.dataset.testid.slice(5))")
+    ok(f"chest ({tag}): the desert's Props shop has the treasure chest, between the campfire and the well ({kinds})",
+       kinds == ["path", "jar2", "jar1", "campfire", "chest", "well"])
+    page.locator("[data-testid=item-chest]").scroll_into_view_if_needed()
+    icon = page.evaluate(CHEST_ICON)
+    card, img, price = icon["card"], icon["img"], icon["price"]
+    inside = card[0] <= img[0] and img[2] <= card[2] and card[1] <= img[1] and img[3] <= price[1] + 0.5
+    mid = abs((img[0] + img[2]) / 2 - (card[0] + card[2]) / 2)
+    ok(f"chest ({tag}): its picture loads and sits inside its card, above the price, centred across it ({icon}, off by {mid:.1f} px)",
+       icon["loaded"] and icon["src"] == "/assets/props/chest.png" and inside and mid <= 1.5 and icon["label"] == "Treasure chest, 14 stars")
+    ok(f"chest ({tag}): it costs 14 stars like the other worlds' chests and has their footprint",
+       page.evaluate("(() => { const d = window.__game.items; return [d.chest.price, d.chest.w, d.chest.h, d.chest.scale].join() === [d.s_chest.price, d.s_chest.w, d.s_chest.h, d.s_chest.scale].join() && d.m_chest.price === 14; })()"))
+    spot = page.evaluate(FIND_SPOT, ["chest", "desert", 20, 14])
+    s0 = stars(page)
+    press(page, phone, "[data-testid=item-chest]")
+    page.wait_for_timeout(150)
+    page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
+    page.wait_for_timeout(400)
+    placed = page.evaluate(f"window.__game.state.world.items.find(i => i.kind === 'chest' && i.col === {spot[0]} && i.row === {spot[1]}) || null")
+    ok(f"chest ({tag}): bought for 14 stars and put down on the sand ({spot}, {s0} -> {stars(page)})", placed and stars(page) == s0 - 14)
+    drawn = page.evaluate(f"""(() => {{ const s = window.__game.city(), spr = s.itemSprites.get({placed['id'] if placed else -1});
+      return spr ? {{ key: spr.texture.key, w: spr.width, shown: spr.visible, cells: spr.displayWidth / 64 }} : null; }})()""")
+    ok(f"chest ({tag}): the town draws it with the chest picture, about 1.6 cells wide ({drawn})",
+       drawn and drawn["key"] == "chest" and drawn["w"] == 146 and drawn["shown"] and 1.3 <= drawn["cells"] <= 1.9)
+    look_at(page, spot[0] + 1, spot[1])
+    page.screenshot(path=SHOTS / f"chest_{tag}.png")
+    ok(f"chest ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def chest_run(browser, ok):
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
+        chest_part(browser, ok, size, phone, tag)
+
+
 # ---------- Bayan, 11 December: the judge link ?worlds=open, every button with real pointer events (E2E_ONLY=judge) ----------
 # Its own browser, with the computer's graphics when there are any (headless
 # Chromium otherwise draws in software, where every frame of the town is slow),
@@ -5942,9 +5991,9 @@ def main() -> int:
             ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
-        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes", "rugs"):
+        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes", "rugs", "chest"):
             {"tutorial": tutorial_run, "judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run, "rugs": rugs_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run, "rugs": rugs_run, "chest": chest_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")

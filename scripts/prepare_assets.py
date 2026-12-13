@@ -11,6 +11,7 @@ Run: python3 -I scripts/prepare_assets.py [unzipped_dir] [nureen_art_dir]
      python3 -I scripts/prepare_assets.py --world-paths worlds2_dir   (their path tiles only)
      python3 -I scripts/prepare_assets.py --lamp worlds2_dir          (the flower lamp without its dots only)
      python3 -I scripts/prepare_assets.py --autumn autumn_dir song.mp3 (the autumn world, the third world, only)
+     python3 -I scripts/prepare_assets.py --ship-chest worlds2_dir    (the desert's treasure chest only)
 Needs Pillow.
 """
 
@@ -27,7 +28,8 @@ ONLY_WORLDS = len(sys.argv) > 1 and sys.argv[1] == "--worlds"
 ONLY_WORLD_PATHS = len(sys.argv) > 1 and sys.argv[1] == "--world-paths"
 ONLY_LAMP = len(sys.argv) > 1 and sys.argv[1] == "--lamp"
 ONLY_AUTUMN = len(sys.argv) > 1 and sys.argv[1] == "--autumn"
-SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not (ONLY_LANTERN or ONLY_WORLDS or ONLY_WORLD_PATHS or ONLY_LAMP or ONLY_AUTUMN) else Path.home() / "projects/lantern-game-assets/x")
+ONLY_SHIP_CHEST = len(sys.argv) > 1 and sys.argv[1] == "--ship-chest"
+SRC = Path(sys.argv[1] if len(sys.argv) > 1 and not (ONLY_LANTERN or ONLY_WORLDS or ONLY_WORLD_PATHS or ONLY_LAMP or ONLY_AUTUMN or ONLY_SHIP_CHEST) else Path.home() / "projects/lantern-game-assets/x")
 ART = Path(sys.argv[2]) if len(sys.argv) > 2 and not ONLY_LANTERN else None
 SOUND_SRC = SRC.parent / "raw" / "sound"
 
@@ -382,8 +384,22 @@ def lamp(src: Path) -> None:
     print("flower lamp written to", OUT / "props" / "mushroom")
 
 
+# The desert's treasure chest (Bayan, 13 December 15:53: "Put a chest in the
+# desert world. Use the chest from the shipwreck theme"): the chest of the ship
+# graveyard pack (821343), the third world's pack before autumn took its place.
+# Cut to what is drawn in it, so it sits in the middle of its shop card, and
+# kept at about 1.8 times the 1.6 cells it is drawn at, never wider than the pack's PNG.
+def ship_chest(src: Path) -> None:
+    im = rgba(src / "ship-graveyard" / "PNG" / "Top-Down Ship Graveyard_Prop - Treasure Chest.png")
+    im = im.crop(im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
+    save(im, "props/chest.png", min(im.width, round(1.6 * 0.95 * 64 * 1.8)))
+    print("desert chest written to", OUT / "props" / "chest.png")
+
+
 if __name__ == "__main__":
-    if ONLY_WORLD_PATHS:
+    if ONLY_SHIP_CHEST:
+        ship_chest(Path(sys.argv[2]))
+    elif ONLY_WORLD_PATHS:
         world_paths(Path(sys.argv[2]))
     elif ONLY_AUTUMN:
         autumn(Path(sys.argv[2]), Path(sys.argv[3]))

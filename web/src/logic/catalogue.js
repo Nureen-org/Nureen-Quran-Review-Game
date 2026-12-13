@@ -66,6 +66,8 @@ export const ITEMS = {
   jar2: { tab: "props", name: "Vase", price: 4, w: 1, h: 1, sprite: "jar2", base: [0.25, 0.74] },
   jar1: { tab: "props", name: "Pot", price: 6, w: 1, h: 1, sprite: "jar1", base: [0.21, 0.77] },
   campfire: { tab: "props", name: "Campfire", price: 10, w: 2, h: 2, sprite: "campfire", base: [0.29, 0.82] },
+  // the shipwreck pack's chest (Bayan, 13 December 15:53), at the price and size of the other worlds' chests
+  chest: { tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "chest", scale: 0.8, base: [0.05, 0.95] },
   well: { tab: "props", name: "Well", price: 26, w: 2, h: 2, sprite: "well", base: [0.23, 0.78] },
   // The prayer space (Bayan, 13 December 10:46, Karim's idea, 12:02 and 12:16):
   // one item on 5 x 5 cells of free ground, with a rug for every lantern of the
