@@ -1589,7 +1589,8 @@ export class CityScene extends Phaser.Scene {
 
   /** The lanterns in a building or on their way in, other than `except`. */
   occupants(id, except = null) {
-    return this.lanterns.filter((o) => o !== except && (o.inside?.id === id || o.visiting === id)).length;
+    // while the town is first made the lanterns list does not exist yet (an old save sends some walking at once)
+    return (this.lanterns ?? []).filter((o) => o !== except && (o.inside?.id === id || o.visiting === id)).length;
   }
 
   /** Whether a building has a place for her now: a house only while it holds fewer than its room. */
