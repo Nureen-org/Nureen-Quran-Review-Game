@@ -12,6 +12,7 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { lanternSize } from "../logic/lanterns.js";
+import { assignHomes, roomOf } from "../logic/homes.js";
 import { pathCells, pathLook } from "../logic/paths.js";
 import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
@@ -195,6 +196,8 @@ export class CityScene extends Phaser.Scene {
     const safe = free.filter((cell) => room(cell) >= 10);
     const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : free.length ? free : this.freeCells());
     // one for each lantern the town has earned (logic/lanterns.js); a young one is smaller
+    // each has a home with room for her, or none when the houses are full (logic/homes.js)
+    this.homes = assignHomes(state.world.items, state.world.lanterns.length);
     this.lanterns = state.world.lanterns.map((rec, i) => {
       const [c, r] = spots[i % spots.length];
       const l = this.addLantern(i, c, r);
@@ -242,6 +245,7 @@ export class CityScene extends Phaser.Scene {
   addLantern(i, c, r) {
     const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint: LANTERN_TINTS[i % LANTERN_TINTS.length], height: LANTERN_H, turns: true });
     l.phase = i * 1.7;
+    l.index = i;
     l.born = state.world.lanterns[i]?.born ?? null;
     l.setScale(this.fullScale(l));
     return l;
@@ -321,6 +325,8 @@ export class CityScene extends Phaser.Scene {
     // the view goes to where the first is born (her spot once she is out)
     this.centreOnWorld(taken[0][0], taken[0][1] - 40);
     this.newborn = born; // read by the browser test
+    // a baby takes a free place in a house, if there is one
+    this.updateHomes();
     return n;
   }
 
@@ -1077,6 +1083,15 @@ export class CityScene extends Phaser.Scene {
       const it = state.world.items.find((x) => x.id === l.inside.id);
       if (!it || it.col !== l.inside.col || it.row !== l.inside.row) this.comeOut(l);
     }
+    // a house dug up or built: homes are worked out again, and a house holding
+    // more than its room lets out those who do not live there, then the last in
+    this.updateHomes();
+    for (const it of state.world.items) {
+      const room = roomOf(it.kind);
+      if (!room) continue;
+      const inside = this.lanterns.filter((l) => l.inside?.id === it.id).sort((a, b) => (this.homeOf(a) === it.id) - (this.homeOf(b) === it.id));
+      for (const l of inside.slice(0, Math.max(0, inside.length - room))) this.comeOut(l);
+    }
     // a pool or a building put down, moved or dug up: every lantern out walking plans a new route
     // A pool or a building put down or moved: each lantern whose walk now runs
     // into it, or who stands where it went, plans a new route. Only those: on
@@ -1561,6 +1576,28 @@ export class CityScene extends Phaser.Scene {
     return area;
   }
 
+  // ---- homes (logic/homes.js) ----
+  /** The id of the house a lantern lives in, or null when the town has no room for her. */
+  homeOf(l) {
+    return this.homes?.[l.index] ?? null;
+  }
+
+  /** Homes worked out again for the town as it is now; each lantern keeps hers while it has room. */
+  updateHomes() {
+    this.homes = assignHomes(state.world.items, this.lanterns.length, this.homes ?? []);
+  }
+
+  /** The lanterns in a building or on their way in, other than `except`. */
+  occupants(id, except = null) {
+    return this.lanterns.filter((o) => o !== except && (o.inside?.id === id || o.visiting === id)).length;
+  }
+
+  /** Whether a building has a place for her now: a house only while it holds fewer than its room. */
+  hasRoom(item, l) {
+    const room = roomOf(item.kind);
+    return !room || this.occupants(item.id, l) < room;
+  }
+
   // A lantern picks a free cell it can reach and walks there round any water
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
@@ -1569,6 +1606,8 @@ export class CityScene extends Phaser.Scene {
     if (this.praying && this.prayer?.claim(l)) return;
     if (!l.active || l.captured || l.inside || l.praying) return;
     this.stopWalk(l);
+    // a walk to a door cut short: she is no longer on her way in (homes count her there)
+    l.visiting = null;
     l.toDark = false;
     const world = state.world;
     const sets = this.walkSets();
@@ -1608,8 +1647,11 @@ export class CityScene extends Phaser.Scene {
     const area = this.areaOf(graph, here);
     const near = area.near;
     if (Math.random() < VISIT_CHANCE) {
+      // a house only if it is her own home; one with no home stays out and walks on
+      const home = this.homeOf(l);
       const doors = world.items.filter((it) => {
         const d = doorOf(it);
+        if (roomOf(it.kind) && (it.id !== home || !this.hasRoom(it, l))) return false;
         return d && area.reach.has(`${d.front[0]},${d.front[1]}`);
       });
       if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay, avoid);
@@ -1640,6 +1682,7 @@ export class CityScene extends Phaser.Scene {
     const route = this.routeToEdge(l, near);
     if (!route) return false;
     this.stopWalk(l);
+    l.visiting = null;
     l.toDark = true;
     this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, delay, toDark: true, done: () => this.wander(l) });
     return true;
@@ -1724,6 +1767,8 @@ export class CityScene extends Phaser.Scene {
   visit(l, item, graph = blockedCells(state.world), delay = 0, avoid = null) {
     const world = state.world;
     const d = doorOf(item);
+    // a house that already holds as many lanterns as it has room for takes no more
+    if (!this.hasRoom(item, l)) return false;
     const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world), avoid);
     if (!path) return false;
     this.stopWalk(l);
@@ -1741,7 +1786,7 @@ export class CityScene extends Phaser.Scene {
     const goIn = (at) => {
       l.visiting = null;
       const it = still();
-      if (!it) return this.wander(l);
+      if (!it || !this.hasRoom(it, l)) return this.wander(l);
       l.inside = { id: it.id, col: it.col, row: it.row, door: at, front: d.front, stairs };
       l.lastDoor = d.door; // read by the browser test
       // the door opens, she goes in, and it shuts behind her

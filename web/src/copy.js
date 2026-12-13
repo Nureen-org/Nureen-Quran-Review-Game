@@ -76,6 +76,10 @@ export const MSG = {
   noLanterns: "Every lantern is safe at home.",
   // the land grew and the town has a new lantern (Bayan, game doc 10 December)
   newLantern: (n) => (n === 1 ? "A new lantern!" : "New lanterns!"),
+  // more Nureens than room in the houses (Karim and Bayan, 13 December 15:47)
+  needHouse: (n) => `${n === 1 ? "A Nureen needs" : `${n} Nureens need`} a home. Build a house!`,
+  // how many can live in a house, in its name on hover
+  roomFor: (n) => `Room for ${n} ${n === 1 ? "Nureen" : "Nureens"}`,
 };
 
 export const BATTLE = {

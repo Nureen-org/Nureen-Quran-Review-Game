@@ -126,6 +126,11 @@ body.battle-mode .town-only { display: none !important; }
 .item .price { display: flex; align-items: center; gap: 2px; font-weight: 800; font-size: 0.85rem; }
 .item .price img { width: 16px; height: 16px; }
 .item.dear { opacity: 0.55; }
+/* how many Nureens a house has room for: a small lantern and the number in the card's top right corner (Karim and Bayan, 13 December) */
+.item .room { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 1px; padding: 0 4px; border-radius: 8px;
+  background: inherit; border: 1px solid; border-color: inherit; color: var(--ink); font-weight: 800; font-size: 0.75rem; line-height: 1; pointer-events: none; }
+.item .room::after { content: attr(data-room); }
+.item .room-lantern { width: 8px; height: 12px; background: url(/assets/ui/lantern_icon.png) center / contain no-repeat; }
 .item.selected, #btn-shovel.selected, #btn-hand.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
 #btn-shovel, #btn-hand, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
 #btn-undo { align-content: center; gap: 1px; font-size: 0.75rem; font-weight: 800; color: var(--ink); }
