@@ -31,6 +31,7 @@ import { HANDOVER, Relay } from "./logic/handover.js";
 import { WELCOME, STARS_HINT, FIRST_BATTLE, TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 import { HOW_TO_PLAY } from "./copy.js";
 import { newQueue, askTip, nextTip, putBack, markTip, tipSeen, treeOrRock } from "./logic/tips.js";
+import { pressHand, editWithTool, letGo } from "./logic/edit.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
@@ -266,8 +267,9 @@ function starsHint() {
 // pressing it closes the panel and does what it always does.
 const tips = newQueue();
 let tipOpen = null;
-const TIP_IMG = { full: "/cursors/shovel.svg", cleared: "/assets/ui/star.png", move: "/assets/props/tree1.png" };
-const TIP_BUTTON = { full: "btn-shovel", cleared: "btn-battle" };
+const TIP_IMG = { full: "/cursors/shovel.svg", cleared: "/assets/ui/star.png", move: "/cursors/hand.svg" };
+// the panel about moving trees and rocks lifts the hand (Bayan, 13 December 14:58)
+const TIP_BUTTON = { full: "btn-shovel", cleared: "btn-battle", move: "btn-hand" };
 // the shovel blinks until she picks it up, at most this long; the challenge button this long after OK
 const SHOVEL_BLINK_MS = 30000;
 const BATTLE_BLINK_MS = 6000;
@@ -305,6 +307,7 @@ function showNextTip() {
   if (lift) $(lift).classList.add("hint-lift");
   document.body.classList.toggle("tip-bar", Boolean(lift));
   if (t.key === "full") blink("btn-shovel", SHOVEL_BLINK_MS);
+  if (t.key === "move") blink("btn-hand", SHOVEL_BLINK_MS);
   if (t.key === "cleared") blink("btn-battle");
 }
 /** Close the panel: read (OK, or its blinking button), or put back to show later (a capture or prayer came). */
@@ -336,10 +339,12 @@ setInterval(() => {
 }, 400);
 // the shovel picked up: it has done its job
 bus.on("tool-changed", () => state.tool?.type === "shovel" && unblink("btn-shovel"));
+bus.on("tool-changed", () => state.edit && unblink("btn-hand"));
 
 function setTool(tool, { quiet = false } = {}) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
+  state.edit = editWithTool(tool, state.edit); // the shovel or a shop item turns the hand off
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel" && firstTime("shovel")) toast("shovelOn");
   else if (tool?.type === "move" && !quiet && firstTime("move")) toast(MSG.moveOn(ITEMS[tool.kind].name));
@@ -399,12 +404,17 @@ function renderInventory() {
   }
   $("btn-shovel").classList.toggle("selected", state.tool?.type === "shovel");
   $("btn-shovel").setAttribute("aria-pressed", String(state.tool?.type === "shovel"));
+  $("btn-hand").classList.toggle("selected", state.edit);
+  $("btn-hand").setAttribute("aria-pressed", String(state.edit));
 }
 
 // The shovel pointer follows the tool, however it was cleared (Esc, a right
 // click, the shovel button, or a capture taking the tool away).
 function showShovelCursor() {
   document.body.classList.toggle("shovel-mode", state.tool?.type === "shovel");
+  // with the hand on the pointer over the world is an open hand, and a closed one while something is carried
+  document.body.classList.toggle("hand-mode", state.edit);
+  document.body.classList.toggle("hand-holding", state.edit && state.tool?.type === "move");
 }
 bus.on("tool-changed", showShovelCursor);
 bus.on("tool-changed", renderInventory);
@@ -413,13 +423,20 @@ bus.on("tool-changed", renderInventory);
 // few seconds, and an item or the shovel picked up then went into the battle
 // and was still in her hand back in the town (12 December).
 $("btn-shovel").onclick = () => !prayingNow() && state.mode === "city" && setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
+// The hand (Bayan, 13 December 14:58): placed things move only while it is on (logic/edit.js).
+// Pressed again, or Esc, turns it off.
+function setEdit({ tool, edit }) {
+  state.edit = edit;
+  setTool(tool);
+}
+$("btn-hand").onclick = () => !prayingNow() && state.mode === "city" && setEdit(pressHand(state.edit));
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && state.tool) setTool(null);
+  if (e.key === "Escape" && (state.tool || state.edit)) setEdit(letGo());
 });
 window.addEventListener("contextmenu", (e) => {
-  if (state.tool) {
+  if (state.tool || state.edit) {
     e.preventDefault();
-    setTool(null);
+    setEdit(letGo());
   }
 });
 
@@ -531,19 +548,21 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// A tap on something already placed picks it up; it follows the pointer and a
-// second tap puts it down. Esc, a right click or a capture leaves it where it was.
+// With the hand on, a tap on something already placed picks it up; it follows the
+// pointer and a second tap puts it down. Esc, a right click or a capture leaves it
+// where it was. With the hand off a tap picks nothing up (Bayan, 13 December 14:58).
 bus.on("item-picked", (id, dragged = false) => {
   if (prayingNow()) return;
   const it = state.world.items.find((x) => x.id === id);
-  // the first tap on a tree or a rock with nothing in hand: the panel that says they move (a drag just moves it)
-  if (it && !state.tool && !dragged && treeOrRock(ITEMS[it.kind]) && tipsOn() && !tipSeen(state.world, "move")) {
-    const now = canShowTip();
-    tip("move");
-    if (now) return;
+  if (!it || state.tool) return;
+  if (!state.edit) {
+    // the first tap on a tree or a rock: the panel that says they move, and the hand blinks
+    if (treeOrRock(ITEMS[it.kind]) && tipsOn() && !tipSeen(state.world, "move")) tip("move");
+    else if (firstTime("hand")) toast("handOff");
+    return;
   }
   // carried by a drag it goes down where it is let go, so the "tap where it goes" line is not needed
-  if (it && !state.tool) setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
+  setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
 });
 
 bus.on("world-changed", () => {
@@ -651,14 +670,14 @@ function prayingNow() {
   return Boolean(game.scene.getScene("city")?.praying);
 }
 bus.on("prayer-start", () => {
-  if (state.tool) setTool(null);
+  if (state.tool || state.edit) setEdit(letGo());
   document.body.classList.add("praying");
-  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
+  for (const id of ["btn-shovel", "btn-hand", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
   sound.pray(true);
 });
 bus.on("prayer-end", () => {
   document.body.classList.remove("praying");
-  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).removeAttribute("aria-disabled");
+  for (const id of ["btn-shovel", "btn-hand", "btn-undo", "btn-battle"]) $(id).removeAttribute("aria-disabled");
   sound.pray(false);
 });
 
@@ -675,6 +694,7 @@ let rec = null;
 recorder.onLost = () => rec && abortRecording(rec, BATTLE.noMic);
 
 bus.on("capture-begun", () => {
+  if (state.edit) setEdit(letGo());
   sound.quiet();
   $("btn-battle").hidden = true;
 });

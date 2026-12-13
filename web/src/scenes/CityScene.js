@@ -17,6 +17,7 @@ import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, stairLanding, smoothRoute, stopSpot, pathToDark, pebbleCells, PEBBLE_SLOW, PEBBLE_GLIDE } from "../logic/wander.js";
+import { canGrab } from "../logic/edit.js";
 
 // The part of the map in play, in cells: the desert's map, or once the land
 // has grown past the desert, the whole map with the mushroom and shipwreck worlds.
@@ -1051,9 +1052,9 @@ export class CityScene extends Phaser.Scene {
         down.paint = true;
         down.startCell = this.plainCell(p);
       }
-      // with nothing in hand, a press on something already placed may become a
-      // drag that carries it (Bayan, 11 December: moving items by dragging them)
-      if (!state.tool && state.mode === "city" && !this.praying) {
+      // with the hand on and nothing held, a press on something already placed may become a
+      // drag that carries it (Bayan, 11 December); with the hand off the drag pans (13 December)
+      if (canGrab({ tool: state.tool, edit: state.edit, mode: state.mode, praying: this.praying })) {
         const [c, r] = this.plainCell(p);
         const it = itemAt(state.world, c, r);
         if (it) down.grab = { id: it.id, off: [it.col - c, it.row - r] };
@@ -1179,7 +1180,7 @@ export class CityScene extends Phaser.Scene {
     if (this.praying) return; // nothing is built, moved or dug while the Nureens pray
     const tool = state.tool;
     if (!tool) {
-      // a tap on something already placed picks it up to move it
+      // a tap on something already placed: with the hand on it picks it up to move it (main.js)
       const item = this.itemAtPoint(p);
       if (item) bus.emit("item-picked", item.id);
       return;
