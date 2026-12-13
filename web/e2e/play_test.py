@@ -871,8 +871,9 @@ def eve9_2(browser, ok):
                    off: (fb.left + art.flame * fb.width) - (ib.left + art.ring * ib.width) }; }""", art)
         # Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; its middle now on the middle of the
         # ring of stones, both measured from the pictures themselves
-        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a tenth of the campfire picture lower than at first, its middle on the stones' middle within a pixel ({icon}, art {art})",
-           0.53 < art["ring"] < 0.545 and 0.5 < art["flame"] < 0.515 and abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["off"]) <= 1 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
+        # Bayan, 13 December 18:57 and 18:59 (a picture with her mark): the flame 5 px higher than that
+        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, 5 px higher than a tenth of the campfire picture lower than at first, its middle on the stones' middle within a pixel ({icon}, art {art})",
+           0.53 < art["ring"] < 0.545 and 0.5 < art["flame"] < 0.515 and abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["off"]) <= 1 and abs(icon["top"] - (-11 + 0.1 * icon["imgH"]) - 2) < 1.6)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
         page.evaluate("window.__game.camera().setZoom(window.__game.camera().zoom * 1.6)")
         page.wait_for_timeout(300)
