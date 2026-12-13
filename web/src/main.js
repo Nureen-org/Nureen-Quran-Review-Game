@@ -8,7 +8,7 @@ import { bus, state, persist, layout, RES, DEMO } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
-import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
+import { WORLDS, worldAt, newWorldsOpen, EDGES } from "./logic/worlds.js";
 import { battleWorld, ownShore } from "./logic/bridge.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
@@ -584,31 +584,27 @@ function showSoundButton() {
 // Bayan's drawing in the game doc (10 December), on a phone and on a computer:
 // in the town the stars and the sound symbol sit at the top right of the shop,
 // in its tab row after Buildings, Nature and Props; in a battle they sit in a
-// small box at the top left of the screen, above the lantern.
+// small box in the battle panel.
 const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
 const SPEAKER_ON = `${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `${SPEAKER}<path d="M16 9l5 6M21 9l-5 6"/></svg>`;
 
-// On a phone (up to 700 px wide) the box leaves the top left, where it covered
-// the lantern, and sits in the battle panel at the right end of the line under
-// the Darkness bar, where the text wraps round it (Bayan, 10 December).
-const PHONE = window.matchMedia("(max-width: 700px)");
+// The box sits in the battle panel at the right end of the line under the Fog
+// bar, where the text wraps round it: on a phone since Bayan, 10 December, and
+// on every screen since 13 December 14:58, as at the top left it covered the house.
 function placeHud() {
   const box = $("hud"), battleOn = state.mode === "battle";
   const parts = [$("stars"), $("btn-sound")];
   if (battleOn) {
     box.append(...parts);
     box.hidden = false;
-    const panel = $("battle-panel");
-    if (PHONE.matches) panel.querySelector(".meter").after(box);
-    else if (box.parentElement !== document.body) document.body.append(box);
+    $("battle-panel").querySelector(".meter").after(box);
   } else {
     $("hud-town").append(...parts);
     box.hidden = true;
     if (box.parentElement !== document.body) document.body.append(box);
   }
 }
-PHONE.addEventListener?.("change", () => placeHud());
 document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
 // All sound stops when the child leaves the page (another tab, another app,
@@ -1584,6 +1580,8 @@ window.__game = {
   items: ITEMS,
   land: { openRect, isOpen },
   worldAt,
+  // the four lines between the worlds, for the browser test of their smooth edges
+  edges: EDGES,
   newWorldsOpen: () => newWorldsOpen(state.world.land),
   worldsSeen: () => worldsSeen,
   shopWorld: () => shopWorld,

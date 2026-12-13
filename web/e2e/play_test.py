@@ -822,6 +822,18 @@ FLAME_NOW = """(() => { const s = window.__game.city(), it = window.__game.state
   return { alpha: x.flame.alpha, dx: (x.flame.x - img.x) / img.displayHeight, dy: (img.y - x.flame.y) / img.displayHeight, w: img.displayWidth / img.displayHeight }; })()"""
 
 
+# The middle of the campfire's ring of stones (its opaque pixels; the grey shadow is see-through) and the flame's
+# middle (the mean of its 25 frames), each as a share of the picture's width, measured from the pictures themselves.
+FIRE_ART = """(async () => { const px = async (url) => { const im = await createImageBitmap(await (await fetch(url)).blob());
+    const c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height); };
+  const fire = await px('/assets/props/campfire.png'); let x0 = 1e9, x1 = -1;
+  for (let y = 0; y < fire.height; y++) for (let x = 0; x < fire.width; x++) if (fire.data[(y * fire.width + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const fl = await px('/assets/fx/campfire_flame.png'), fw = fl.width / 5, fh = fl.height / 5; let sum = 0;
+  for (let k = 0; k < 25; k++) { let n = 0, sx = 0; const ox = (k % 5) * fw, oy = Math.floor(k / 5) * fh;
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (fl.data[((oy + y) * fl.width + ox + x) * 4 + 3] > 20) { n++; sx += x; }
+    sum += sx / n; }
+  return { ring: (x0 + x1 + 1) / 2 / fire.width, flame: (sum / 25 + 0.5) / fw }; })()"""
+
 def eve9_2(browser, ok):
     # 2: the campfire's flame a little see-through, a pixel to the right and lower than at first, in the town and in the bar
     # (game doc 10 December: 87% opaque, and a tenth of the campfire lower where it was a fifth, so the flames are above the rocks)
@@ -834,10 +846,12 @@ def eve9_2(browser, ok):
         page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items.push({{ id: w.nextId++, kind: 'campfire', col: {spot[0]}, row: {spot[1]} }}); window.__game.bus.emit('world-changed'); }})()""")
         page.wait_for_timeout(200)
         f = page.evaluate(FLAME_NOW)
-        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower
+        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower.
+        # Bayan, 13 December 15:13: the town's fire is fine as it is, only the shop's was off centre
         want_dx = -0.02 * f["w"] + 1 / 50
         ok(f"2 ({tag}): the campfire's flame has alpha 0.87, sits 1/50 of the campfire's height to the right and a tenth of its height lower than at first ({f})",
            abs(f["alpha"] - 0.87) < 0.01 and abs(f["dx"] - want_dx) < 0.003 and abs(f["dy"] - 0.26) < 0.003)
+        art = page.evaluate(FIRE_ART)
         # picked up and put back where it was, it is see-through again, not fully solid
         page.evaluate(f"window.__game.bus.emit('item-picked', window.__game.state.world.items.find(i => i.kind === 'campfire').id)")
         page.wait_for_timeout(100)
@@ -850,11 +864,14 @@ def eve9_2(browser, ok):
             page.tap("[data-testid=tab-props]")
         else:
             page.click("[data-testid=tab-props]")
-        icon = page.evaluate("""(() => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
+        icon = page.evaluate("""(art) => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
           const fb = f.getBoundingClientRect(), bb = b.getBoundingClientRect(), ib = img.getBoundingClientRect();
-          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, left: fb.left - (bb.left + bb.width / 2), imgH: ib.height }; })()""")
-        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a pixel right and a tenth of the campfire picture lower than at first ({icon})",
-           abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["left"] - (-20 + icon["imgH"] / 50)) < 1.2 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
+          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, imgH: ib.height,
+                   off: (fb.left + art.flame * fb.width) - (ib.left + art.ring * ib.width) }; }""", art)
+        # Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; its middle now on the middle of the
+        # ring of stones, both measured from the pictures themselves
+        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a tenth of the campfire picture lower than at first, its middle on the stones' middle within a pixel ({icon}, art {art})",
+           0.53 < art["ring"] < 0.545 and 0.5 < art["flame"] < 0.515 and abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["off"]) <= 1 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
         page.evaluate("window.__game.camera().setZoom(window.__game.camera().zoom * 1.6)")
         page.wait_for_timeout(300)
@@ -1280,15 +1297,18 @@ def eve9_10(browser, ok):
 
 HUD_CHECK = """(() => { const box = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: b.width > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
   return { stars: box('#stars'), sound: box('#btn-sound'), help: box('#btn-help'), panel: box('#battle-panel'), bar: box('#bar'), tile: box('[data-testid=help-tile]'),
-           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight }; })()"""
+           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight,
+           fog: box('#battle-panel .meter .bar'), house: (() => { const s = window.__game.game.scene.getScene('battle'), h = s && s.sys.isActive() && s.house;
+             if (!h) return null; const b = h.getBounds(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: h.visible && h.alpha > 0 }; })() }; })()"""
 
 
 def eve9_11(browser, ok):
     # 11: the stars and a sound symbol. The five ?hud options gave way to Bayan's drawing (game doc, 10 December):
-    # in the town at the top right of the shop, in its tab row; in a battle at the top left of the screen. Phone and computer.
+    # in the town at the top right of the shop, in its tab row. In a battle, since Bayan 13 December 14:58 ("the money
+    # and sound is covering the house"), inside the panel at the upper right under the Fog bar on every screen.
     overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] - 0.5 and b["l"] < a["r"] - 0.5 and a["t"] < b["b"] - 0.5 and b["t"] < a["b"] - 0.5
     fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
-    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False)):
+    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False), ({"width": 1024, "height": 768}, False)):
         tag = f"{size['width']}x{size['height']}"
         ctx, page, errors = fresh_page(browser, size, phone=phone)
         page.evaluate("window.__game.city().calm = true")
@@ -1318,18 +1338,19 @@ def eve9_11(browser, ok):
         page.wait_for_timeout(500)
         fight = page.evaluate(HUD_CHECK)
         page.screenshot(path=SHOTS / f"hud_{tag}_battle.png")
-        if size["width"] <= 700:
-            # Bayan, 10 December: on a phone the money is in the way at the top left, so it sits in the battle panel at the right end of the line under the Darkness bar
-            ok(f"11 ({tag}): on a phone in a battle the stars and the sound symbol sit inside the panel at the right end of the line under the Darkness bar, 32 px or more ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
-               and all(x and x["shown"] and x["w"] >= 32 and x["h"] >= 32 for x in (fight["stars"], fight["sound"]))
-               and fight["stars"]["r"] <= fight["panel"]["r"] and fight["panel"]["r"] - fight["sound"]["r"] < 20
-               and fight["stars"]["t"] > fight["panel"]["t"] and fight["sound"]["b"] <= fight["panel"]["b"])
-        else:
-            ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
-               and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
-        if size["width"] <= 700:
+        # Bayan, 10 December (phone) and 13 December 14:58 (every screen): the stars and the sound sit inside the battle panel
+        # at its upper right, under the Fog bar, so they cover neither the house on the shore nor the Fog bar
+        least = 32 if phone else 40
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol sit inside the panel at the upper right, under the Fog bar, {least} px or more "
+           f"({fight['stars']}, {fight['sound']}, panel {fight['panel']}, fog {fight['fog']})",
+           page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
+           and all(x and x["shown"] and x["w"] >= least and x["h"] >= least for x in (fight["stars"], fight["sound"]))
+           and fight["stars"]["l"] >= fight["panel"]["l"] + fight["panel"]["w"] / 2 and fight["panel"]["r"] - fight["sound"]["r"] < 24
+           and fight["stars"]["t"] >= fight["fog"]["b"] - 0.5 and fight["sound"]["t"] >= fight["fog"]["b"] - 0.5
+           and fight["stars"]["t"] - fight["fog"]["b"] < 16 and fight["sound"]["b"] <= fight["panel"]["b"])
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol overlap neither the house on the shore nor the Fog bar (house {fight['house']})",
+           fight["house"] and fight["house"]["shown"] and not any(overlap(x, y) for x in (fight["stars"], fight["sound"]) for y in (fight["house"], fight["fog"])))
+        if True:
             # the text wraps round the box and never runs under it, short or long, and the list below starts under it
             for label, text in (("short", "Pick a surah"), ("long", "The darkness is weaker. One more surah finishes it! Pick any surah you know well and recite it from the start.")):
                 page.evaluate("document.getElementById('btn-other-surah').click()")
@@ -2972,6 +2993,63 @@ def worlds_border(browser, ok):
 
 
 
+# Where the mushroom ground meets the desert along the desert's top, column by column of the screen: the ground's own
+# colours alone (everything standing, the lanterns, the fog and the dark seam hidden), and the true line (worlds.js).
+EDGE_LINE = """([x0, x1, y0, y1]) => { const g = window.__game, s = g.city(), cam = s.cameras.main, k = cam.zoom / g.res;
+  return { worldView: [cam.worldView.x, cam.worldView.y], k,
+           line: Array.from({ length: x1 - x0 }, (_, i) => { const sx = x0 + i + 0.5, wx = cam.worldView.x + sx / k;
+             return (g.edges.top(wx / 64) * 64 - cam.worldView.y) * k; }) }; }"""
+GROUND_ONLY = """(() => { const s = window.__game.city();
+  for (const o of s.children.list) if (o !== s.groundLayer) o.setVisible(false);
+  for (const o of s.groundLayer.list) if (o.type === 'Graphics') o.setVisible(false); })()"""
+
+
+def worlds_smooth(browser, ok):
+    # Bayan, 13 December 14:58: "The edges are jagged, please smooth the edges to look more polished." The ground
+    # along an edge between two worlds was cut in steps (whole cells, then eighths of a cell); now it follows the
+    # true line. In pictures of the ground alone, the line between the mushroom's teal and the sand is found in each
+    # column of pixels and held against the line worlds.js draws, at normal size and enlarged, on a computer and a phone.
+    import io
+    import numpy as np
+    teal, sand = np.array([92, 147, 148]), np.array([239, 189, 104])
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.goto(URL + "?worlds=open")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1500)
+        if page.is_visible("[data-testid=welcome-start]"):
+            page.click("[data-testid=welcome-start]")
+        page.evaluate("window.__game.city().calm = true")
+        for zoom in (1, 2.5):
+            # the middle of the desert's top, where the line wanders most and no other world comes near
+            look_at(page, 19.5, 0, zoom=zoom)
+            page.evaluate(GROUND_ONLY)
+            page.wait_for_timeout(300)
+            w, h = size["width"], size["height"]
+            # columns across the middle of the screen, rows down to the bar
+            band = [int(w * 0.1), int(w * 0.9), 0, int(page.evaluate("document.getElementById('bar').getBoundingClientRect().top")) - 4]
+            px = np.asarray(Image.open(io.BytesIO(page.screenshot(clip={"x": 0, "y": 0, "width": w, "height": h}, scale="css"))).convert("RGB")).astype(int)
+            px = px[band[2]:band[3], band[0]:band[1]]
+            # each pixel is teal or sand, whichever it is nearer; the line lies where the teal above ends
+            is_teal = np.abs(px - teal).sum(2) < np.abs(px - sand).sum(2)
+            found = is_teal.sum(0) + band[2]
+            line = np.array(page.evaluate(EDGE_LINE, band)["line"])
+            # only where the line is on screen, a few pixels clear of the top and of the bar
+            seen = (line > band[2] + 4) & (line < band[3] - 4)
+            off = np.abs(found - line)[seen]
+            jumps = np.abs(np.diff(found))[seen[1:] & seen[:-1]]
+            ok(f"worlds smooth ({tag}, x{zoom}): the line is on screen in most of the columns looked at ({seen.sum()} of {len(seen)})", seen.sum() > 0.8 * len(seen))
+            # the edges are painted a pixel of paint for each world pixel, so zoomed in a pixel of paint is k screen pixels:
+            # within 2.5 screen pixels or one and a half of those. The old steps were an eighth of a cell, 8 world pixels.
+            near = max(2.5, 1.5 * zoom)
+            ok(f"worlds smooth ({tag}, x{zoom}): the edge between the mushroom ground and the sand follows the true line in every column, "
+               f"within {near} px (worst {off.max():.1f} px), with no step of 4 px or more from one column to the next (biggest {jumps.max()})",
+               off.max() <= near and jumps.max() < 4)
+            page.screenshot(path=SHOTS / f"w_smooth_{tag}_x{zoom}.png")
+        ok(f"worlds smooth ({tag}): no page errors {errors}", not errors)
+        ctx.close()
+
+
 # a column of cells that runs from `top` into `bottom` (worlds) with every cell free to take path, and the row where it changes
 FIND_BORDER_COLUMN = """([top, bottom, span]) => { const g = window.__game;
   for (let c = 6; c < 34; c++) for (let r = -12; r < 40; r++) {
@@ -3223,6 +3301,8 @@ def worlds_bridge_own(browser, ok):
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "smooth":
+        return worlds_smooth(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "cross":
         return worlds_cross_path(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "hop":
@@ -3237,6 +3317,7 @@ def worlds_run(browser, ok):
     worlds_bridge_own(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
+    worlds_smooth(browser, ok)
     worlds_cross_path(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
@@ -5487,12 +5568,15 @@ def main() -> int:
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
-          const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
-          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top,
+          const stars = box('[data-testid=stars]'), panel = box('#battle-panel'), fog = box('#battle-panel .meter .bar');
+          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top, panelMid: panel.left + panel.width / 2,
+                   panelRight: panel.right, fogBottom: fog.bottom,
                    build: getComputedStyle(document.getElementById('inventory')).display, minimap: getComputedStyle(document.getElementById('minimap')).display };
         }""")
-        ok(f"battle: the stars sit at the top left, above the battle panel (Bayan's drawing, 10 December) ({layout})",
-           page.is_visible("[data-testid=stars]") and layout["starsLeft"] < 40 and layout["starsTop"] < 40 and layout["starsBottom"] <= layout["panelTop"])
+        # Bayan, 13 December 14:58: at the top left they covered the house, so they sit in the panel under the Fog bar
+        ok(f"battle: the stars sit in the battle panel at its upper right, under the Fog bar ({layout})",
+           page.is_visible("[data-testid=stars]") and layout["starsLeft"] >= layout["panelMid"] and layout["starsLeft"] < layout["panelRight"]
+           and layout["starsTop"] >= layout["fogBottom"] - 0.5 and layout["starsTop"] - layout["fogBottom"] < 16)
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         # the side each won battle's lantern was taken from, kept at the win (the next capture sets a new one)
         page.evaluate("window.__game.bus.on('battle-won', () => (window.__sides ??= []).push(window.__game.state.world.captureSide))")

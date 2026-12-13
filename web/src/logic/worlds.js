@@ -63,6 +63,48 @@ export function worldAtPoint(x, y) {
   return "desert";
 }
 
+// The shapes each world covers in a cell on the edge between worlds, in cells:
+// for each world, a list of polygons, all turning the same way. The cell is cut
+// into k steps each way (marching squares); where a step's corners lie
+// in different worlds, the point where the world changes along its side is found
+// by halving, so the shapes follow the true, smooth line and not the steps.
+export function edgeShapes(c, r, k = 8) {
+  const at = [];
+  for (let j = 0; j <= k; j++) {
+    at.push([]);
+    for (let i = 0; i <= k; i++) at[j].push(worldAtPoint(c + i / k, r + j / k));
+  }
+  // from a point in world w to one outside it: where the world changes, found the same from either side
+  const cross = (a, b, w) => {
+    let [ix, iy] = a, [ox, oy] = b;
+    for (let n = 0; n < 12; n++) {
+      const mx = (ix + ox) / 2, my = (iy + oy) / 2;
+      if (worldAtPoint(mx, my) === w) [ix, iy] = [mx, my];
+      else [ox, oy] = [mx, my];
+    }
+    return [(ix + ox) / 2, (iy + oy) / 2];
+  };
+  const out = {};
+  for (const w of new Set(at.flat())) {
+    const polys = (out[w] = []);
+    for (let j = 0; j < k; j++) {
+      for (let i = 0; i < k; i++) {
+        // the step's corners in turn: top left, top right, bottom right, bottom left
+        const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => ({ p: [c + a / k, r + b / k], in: at[b][a] === w }));
+        if (!corners.some((q) => q.in)) continue;
+        const poly = [];
+        for (let n = 0; n < 4; n++) {
+          const q = corners[n], next = corners[(n + 1) % 4];
+          if (q.in) poly.push(q.p);
+          if (q.in !== next.in) poly.push(q.in ? cross(q.p, next.p, w) : cross(next.p, q.p, w));
+        }
+        polys.push(poly);
+      }
+    }
+  }
+  return out;
+}
+
 // The world of every cell of the map, worked out once: a cell is in the world its middle is in.
 const MAP_W = MAP.c1 - MAP.c0, MAP_H = MAP.r1 - MAP.r0;
 const CODE = { desert: 0, mushroom: 1, shipwreck: 2 };

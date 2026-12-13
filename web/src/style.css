@@ -104,7 +104,7 @@ button { font: inherit; cursor: pointer; }
 .bar-buttons button { min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; padding: 4px 8px; font-weight: 700; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #btn-battle { background: #3a2550; color: #fff3d6; border-color: #120b1c; }
 #btn-battle:hover { background: #4b3166; }
-/* In a battle the bar goes; the stars and the sound symbol move to the top left (#hud). */
+/* In a battle the bar goes; the stars and the sound symbol move into the battle panel (#hud). */
 body.battle-mode #bar { display: none !important; }
 body.battle-mode .town-only { display: none !important; }
 /* How to play: a button in the bar on a computer, a round ? beside the shovel on an upright phone */
@@ -115,8 +115,10 @@ body.battle-mode .town-only { display: none !important; }
 /* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
 .item { position: relative; }
 .item { --fire-h: 50px; } /* the campfire picture's height in the bar */
-/* a pixel to the right of where it first was (Bayan, 9 December evening); a tenth of the campfire's height lower and 87% opaque, so the flames sit above the rocks (game doc, 10 December) */
-.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
+/* a tenth of the campfire's height lower than at first and 87% opaque, so the flames sit above the rocks (game doc, 10 December);
+   its middle (x 65 of the 128 pixel frame, 18.3 of these 36 px) over the middle of the stones, x 107.5 of the picture's 200,
+   the picture 1.25 times as wide as high (Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; the town's is fine) */
+.item .flame { position: absolute; left: calc(50% - 18.3px + 0.0469 * var(--fire-h)); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
   background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
 @keyframes flame-x { to { background-position-x: 125%; } }
 @keyframes flame-y { to { background-position-y: 125%; } }
@@ -144,6 +146,15 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #dark-bar { height: 100%; background: linear-gradient(90deg, #7f95a6, #b4c4cf); transition: width 0.8s; }
 #surah-pick h2 { margin: 10px 0 8px; font-size: 1.15rem; }
 #surah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+/* in a battle the stars and the sound symbol sit in the panel, at the right end of the line under the Fog bar,
+   on every screen (Bayan, 13 December 14:58: at the top left they covered the house); the text wraps round
+   them, and whatever comes after clears them */
+#battle-panel #hud { position: static; float: right; margin: 6px 0 2px 8px; padding: 0 2px; gap: 0; z-index: auto; box-shadow: 0 2px 0 var(--bar-shadow); }
+#battle-panel #hud #stars { min-height: 40px; font-size: 1.1rem; padding: 0 6px 0 4px; }
+#battle-panel #hud #stars img { width: 22px; height: 22px; }
+#battle-panel #hud #btn-sound { min-width: 40px; min-height: 40px; }
+#battle-panel #hud #btn-sound svg { width: 24px; height: 24px; }
+#surah-list, #ayah-words, .recite-row { clear: both; }
 .surah { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid #e2d3b8; border-radius: 12px; padding: 6px 10px; }
 .surah:hover { border-color: #4b3166; }
 /* a new surah (double power) has a gold rim round its name */
@@ -304,14 +315,11 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   #surah-list { grid-template-columns: 1fr; }
   .surah { min-height: 48px; }
   .recite-head { flex-wrap: wrap; gap: 4px 12px; }
-  /* in a battle the stars and the sound symbol sit in the panel, at the right end of the line under the Darkness bar;
-     the text wraps round them, and whatever comes after clears them */
-  #battle-panel #hud { position: static; float: right; margin: 6px 0 2px 8px; padding: 0 2px; gap: 0; z-index: auto; box-shadow: 0 2px 0 var(--bar-shadow); }
+  /* in a battle the box in the panel is smaller on a phone */
   #battle-panel #hud #stars { min-height: 32px; font-size: 0.95rem; padding: 0 4px 0 2px; }
   #battle-panel #hud #stars img { width: 18px; height: 18px; }
   #battle-panel #hud #btn-sound { min-width: 32px; min-height: 32px; }
   #battle-panel #hud #btn-sound svg { width: 20px; height: 20px; }
-  #surah-list, #ayah-words, .recite-row { clear: both; }
   #recite .recite-head { display: block; }
   #recite .recite-head > * { margin-right: 12px; }
   #ayah-words { font-size: 1.55rem; }
@@ -349,11 +357,9 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   #tut-img { height: 60px; }
 }
 
-/* In a battle the stars and the sound symbol sit in one small box at the top left of the screen (Bayan's drawing, game doc 10 December). */
+/* In a battle the stars and the sound symbol sit in one small box (#hud), placed in the battle panel above. */
 #hud { position: fixed; z-index: 5; display: flex; gap: 4px; align-items: center; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
 #hud #btn-sound, #hud #stars { border: 0; box-shadow: none; background: transparent; }
-/* a message in a battle shows below that box */
-body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .help-tile .q { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--sand); font-size: 1.5rem; font-weight: 800; }
 
 /* Texts that read themselves out when tapped (game doc, 10 December): a small speaker after them */
