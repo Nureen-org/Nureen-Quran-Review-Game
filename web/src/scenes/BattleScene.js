@@ -68,7 +68,10 @@ export class BattleScene extends Phaser.Scene {
     // the world she was taken from (Bayan, 12 December 16:06): its ground, house
     // and plants on the shore and the island, and its path leading home
     this.world = start.world || "desert";
-    this.look = shoreLook(this.world);
+    // with the child's own house, tree and plants from that world when she has
+    // built there (Bayan, 12 December 22:41), else the world's fixed look
+    this.shore = start.shore ?? null;
+    this.look = shoreLook(this.world, this.shore);
     this.makeTextures();
 
     // calm water under soft light
@@ -229,11 +232,16 @@ export class BattleScene extends Phaser.Scene {
     const tex = this.textures.exists(hs.key) ? this.textures.get(hs.key).getSourceImage() : null;
     // its right wall ends at the water's edge, and its roof stays on screen
     const fitW = (sx + 8 - door[0]) / (1 - hs.door);
-    const houseH = tex ? Math.min(unit * hs.h, (fitW * tex.height) / tex.width, (door[1] - T * 0.45 - 4) / hs.base) : 0;
+    // and the child's own house keeps its left wall on screen, for one whose door is far to its right (the house with stairs)
+    const fitLeft = hs.own ? (door[0] + 4) / Math.max(0.05, hs.door) : Infinity;
+    const houseH = tex ? Math.min(unit * hs.h, (Math.min(fitW, fitLeft) * tex.height) / tex.width, (door[1] - T * 0.45 - 4) / hs.base) : 0;
     this.house = this.prop(hs.key, door[0], door[1] - T * 0.45, Math.max(24, houseH), 2.6, hs.door, hs.base);
     // a tree behind the house, a little to its left
     const tr = look.tree;
-    this.prop(tr.key, Math.max(T * 0.4, door[0] - T * 1.6), door[1] - T * 1.1, Math.min(unit * tr.h, sx * 1.3), 2.5);
+    // her own house with no tree of hers in that world: no tree
+    const tree = tr && this.prop(tr.key, Math.max(T * 0.4, door[0] - T * 1.6), door[1] - T * 1.1, Math.min(unit * tr.h, sx * 1.3), 2.5);
+    // a wide one of hers is made smaller, so it does not reach out over the water
+    if (tree && tree.displayWidth > sx * 1.3) tree.setScale((tree.scaleX * sx * 1.3) / tree.displayWidth);
     // and something small by the path, below the deck
     for (const ex of look.shoreExtra) this.prop(ex.key, Math.max(T * 0.6, sx - T * 2.4), deckY + T * 2.2, Math.max(16, unit * ex.h), 2.55);
   }

@@ -1058,13 +1058,22 @@ def eve9_6(browser, ok):
           return {{ sill: sill / 64, top: top / 64 }}; }})()""")
         ok(f"6 ({kind}): the path runs up to the foot of the door or stairs, no sand between ({reach})", reach["top"] <= reach["sill"])
         if kind == "house2":
-            # 19:30 ("make the path reach to the far edge of the stairs"): a piece of path over the wall strip, above the
-            # house, from the ground line up to the bottom step
+            # 19:30 ("make the path reach to the far edge of the stairs") and 22:41 ("Don't cover the house, just the floor"):
+            # the path runs on up beside the bottom step to its top, drawn under the house, so it shows only on the sand to the
+            # right of the step and never over the wall strip under the stairs; the pieces of path in the column join with no gap
             up = page.evaluate(f"""(() => {{ const s = window.__game.city(), d = window.__game.items['house2'], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
-              const foot = spr.y - spr.displayHeight + d.stairs[0][1] * spr.displayHeight;
-              return (s.stairPaths || []).map(p => ({{ top: p.y, over: p.depth > spr.depth, foot }})); }})()""")
-            ok(f"6 (house2): the path is carried over the wall up to the bottom step, drawn above the house ({up})",
-               len(up) == 1 and up[0]["over"] and abs(up[0]["top"] - up[0]["foot"]) < 1)
+              const left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
+              const stepTop = top + d.stepTop * spr.displayHeight, stepRight = left + 0.791 * spr.displayWidth;
+              const col = s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => [i.y, i.y + i.displayHeight]).sort((a, b) => a[0] - b[0]);
+              const gaps = col.slice(1).filter((t, k) => t[0] > col[k][1] + 0.01).length;
+              return {{ pieces: (s.stairPaths || []).map(p => ({{ x0: p.x, x1: p.x + p.displayWidth, top: p.y, under: s.pathLayer.depth < spr.depth && !s.children.list.includes(p) }})),
+                        stepTop, stepRight, colTop: col[0][0], gaps, cellTop: {dr + 1} * 64 }}; }})()""")
+            pc = up["pieces"][0] if up["pieces"] else {}
+            ok(f"6 (house2): one piece of path runs up beside the bottom step, drawn under the house ({up})",
+               len(up["pieces"]) == 1 and pc["under"] and pc["x0"] < up["stepRight"] < pc["x1"] - 8)
+            ok(f"6 (house2): its top is level with the top of the bottom step, within 1 px ({pc.get('top')} vs {up['stepTop']:.1f})",
+               abs(pc["top"] - up["stepTop"]) <= 1 and abs(up["colTop"] - up["stepTop"]) <= 1)
+            ok(f"6 (house2): it joins the path below with no gap, down to the cell in front of the stairs ({up['gaps']} gaps)", up["gaps"] == 0)
         if kind != "house2":
             ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
@@ -1082,6 +1091,19 @@ def eve9_6(browser, ok):
             page.evaluate(f"(() => {{ const s = window.__game.city(); s.centreOnCell({dc}, {dr}); s.cameras.main.setZoom(s.cameras.main.zoom * 1.2); }})()")
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / f"eve9_06_path_to_door_{kind}.png")
+            if kind == "house2":
+                # on screen: right of the bottom step the ground shows path, the wall strip under the steps shows wall
+                pts = page.evaluate(f"""(() => {{ const s = window.__game.city(), cam = s.cameras.main, v = cam.worldView, k = cam.zoom / window.__game.res;
+                  const it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id), left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
+                  const at = (fx, fy) => [(left + fx * spr.displayWidth - v.x) * k, (top + fy * spr.displayHeight - v.y) * k];
+                  const wx = (x, y) => [(x - v.x) * k, (y - v.y) * k];
+                  return {{ beside: at(0.805, 0.80), wall: at(0.76, 0.893), path: wx(({dc} + 0.5) * 64, spr.y + 32), sand: wx(({dc} + 2.5) * 64, spr.y + 32) }}; }})()""")
+                with Image.open(SHOTS / f"eve9_06_path_to_door_{kind}.png") as im:
+                    rgb = im.convert("RGB")
+                    px = {n: rgb.getpixel((round(x), round(y))) for n, (x, y) in pts.items()}
+                dist = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
+                ok(f"6 (house2): on screen the sand right of the bottom step is path and the wall strip under the steps is wall ({px})",
+                   dist(px["beside"], px["path"]) < 40 and dist(px["beside"], px["sand"]) > 40 and dist(px["wall"], px["path"]) > 40)
         ok(f"6 ({kind}): no page errors {errors}", not errors)
         ctx.close()
 
@@ -3055,6 +3077,87 @@ def worlds_bridge(browser, ok):
     ctx.close()
 
 
+# Bayan, 12 December 22:41 ("just make sure the child has these items built in their game"): the shore shows the house,
+# tree and plants the child has put down in that world, the house nearest the cell she was taken from.
+# BRIDGE_OUT names a folder for the pictures sent to Bayan (the shots folder when not given).
+OWN_SHORE = {
+    "desert": ((20, 14), [("house2", 14, 6), ("house1", 27, 2), ("tree2", 13, 10), ("cactus1", 16, 12), ("cactus1", 17, 12)]),
+    "mushroom": ((20, -20), [("m_house_big", 14, -26), ("m_giant1", 10, -24), ("m_glow1", 12, -21), ("m_glow1", 13, -21), ("m_mush1", 14, -21), ("m_lamp", 16, -21)]),
+    "shipwreck": ((20, 47), [("s_house", 13, 41), ("s_tree2", 10, 42), ("s_mush1", 12, 45), ("s_mush1", 13, 45), ("s_bush2", 14, 45), ("s_hay", 16, 44)]),
+}
+OWN_LOOK = """(() => { const b = window.__game.game.scene.getScene('battle'), h = b.house;
+  const keys = b.children.list.filter(o => o.texture).map(o => o.texture.key);
+  return { house: h && h.texture.key, left: h && h.x - h.displayWidth * h.originX, right: h && h.x + h.displayWidth * (1 - h.originX), top: h && h.y - h.displayHeight * h.originY,
+           shoreX: b.shoreX, keys, shore: window.__game.battle().shore }; })()"""
+
+
+def worlds_bridge_own(browser, ok):
+    out = Path(os.environ.get("BRIDGE_OUT") or SHOTS)
+    out.mkdir(parents=True, exist_ok=True)
+    names = {"desert": "desert", "mushroom": "mushroom", "shipwreck": "autumn"}
+    sprite = lambda k: page.evaluate(f"window.__game.items['{k}'].sprite")
+    for world, ((c, r), things) in OWN_SHORE.items():
+        for size, tag in (({"width": 1280, "height": 800}, ""), ({"width": 390, "height": 844}, "_phone")):
+            if tag and world != "desert":
+                continue
+            ctx, page, errors = fresh_page(browser, size, phone=bool(tag))
+            seed_land(page, ALL_OPEN)
+            page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, s = g.city();
+              s.calm = false; if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {{}}; s.retryStray = () => {{}}; s.catchAfter = Infinity;
+              for (const [kind, col, row] of {json.dumps(things)}) w.items.push({{ id: w.nextId++, kind, col, row }});
+              g.bus.emit('world-changed'); }})()""")
+            take_from(page, c, r)
+            st = page.evaluate(OWN_LOOK)
+            want = sprite(things[0][0])
+            ok(f"bridge own {world}{tag}: the house is her own building nearest the cell she was taken from ({st['house']}, chosen {st['shore']})",
+               st["house"] == want and st["shore"]["house"] == things[0][0])
+            ok(f"bridge own {world}{tag}: the tree and plants are her own from that world ({st['shore']}, {sorted(set(st['keys']))})",
+               st["shore"]["tree"] == things[2 if world == "desert" else 1][0] and len(st["shore"]["island"]) >= 1
+               and all(sprite(k) in st["keys"] for k in [st["shore"]["tree"], *st["shore"]["island"], *st["shore"]["shoreExtra"]]))
+            ok(f"bridge own {world}{tag}: the house stands whole on the shore ({st['left']:.0f} to {st['right']:.0f}, top {st['top']:.0f}, shore edge {st['shoreX']:.0f})",
+               st["left"] >= -5 and st["right"] <= st["shoreX"] + 10 and st["top"] >= -2)
+            page.screenshot(path=out / f"bridge_{names[world]}_own{tag}.png")
+            if not tag:
+                # left part way and taken up again: the same house, tree and plants
+                page.click("[data-testid=surah-113]")
+                FAKE["stop_after"] = 2
+                recite_surah(page, 1000, "Keep going")
+                page.wait_for_timeout(1500)
+                leave_part_way(page)
+                page.evaluate("(() => { const w = window.__game.state.world; w.items = w.items.filter(it => !/house/.test(it.kind)); window.__game.bus.emit('world-changed'); })()")
+                page.click("[data-testid=start-battle]")
+                page.wait_for_selector("#battle-panel:not([hidden])", timeout=20000)
+                page.wait_for_timeout(1200)
+                again = page.evaluate(OWN_LOOK)
+                ok(f"bridge own {world}: the challenge taken up again shows the same house and plants ({again['house']}, {again['shore']})",
+                   again["house"] == want and again["shore"] == st["shore"])
+                # the win: the mist clears and she walks home to her own house
+                page.click("#btn-other-surah")
+                page.click("[data-testid=surah-112]")
+                recite_surah(page, 1000, "Well done")
+                page.wait_for_function("window.__game.game.scene.getScene('battle').walked === true", timeout=15000)
+                page.wait_for_timeout(800)
+                home = page.evaluate(BRIDGE_WORLD)
+                ok(f"bridge own {world}: after the win she walks home to the door of her own house ({home['lantern']} vs {home['way'][-1]}, {home['house']})",
+                   home["house"] == want and abs(home["lantern"][0] - home["way"][-1][0]) < 2 and abs(home["lantern"][1] - home["way"][-1][1]) < 8)
+                page.screenshot(path=out / f"bridge_{names[world]}_own_home.png")
+            ok(f"bridge own {world}{tag}: no page errors {errors}", not errors)
+            ctx.close()
+    # no building of hers in that world (only one in the desert): the mushroom world's fixed look
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    seed_land(page, ALL_OPEN)
+    page.evaluate("""(() => { const g = window.__game, w = g.state.world, s = g.city();
+      s.calm = false; if (s.captureTimer) s.captureTimer.remove(); s.scheduleCapture = () => {}; s.retryStray = () => {}; s.catchAfter = Infinity;
+      w.items.push({ id: w.nextId++, kind: 'house1', col: 14, row: 6 }, { id: w.nextId++, kind: 'm_glow1', col: 14, row: -21 }); g.bus.emit('world-changed'); })()""")
+    take_from(page, 20, -20)
+    st = page.evaluate(OWN_LOOK)
+    ok(f"bridge own fallback: with no building of hers in the mushroom world the shore keeps its fixed look ({st['house']}, {st['shore']})",
+       st["house"] == "mushroom/house2" and st["shore"] is None and "mushroom/giant2" in st["keys"])
+    page.screenshot(path=out / "bridge_mushroom_fallback.png")
+    ok(f"bridge own fallback: no page errors {errors}", not errors)
+    ctx.close()
+
+
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
@@ -3062,10 +3165,14 @@ def worlds_run(browser, ok):
         return worlds_cross_path(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "hop":
         return worlds_hop(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "own":
+        return worlds_bridge_own(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "bridge":
-        return worlds_bridge(browser, ok)
+        worlds_bridge(browser, ok)
+        return worlds_bridge_own(browser, ok)
     worlds_hop(browser, ok)
     worlds_bridge(browser, ok)
+    worlds_bridge_own(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
     worlds_cross_path(browser, ok)
