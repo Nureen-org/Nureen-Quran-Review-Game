@@ -2743,7 +2743,7 @@ def worlds_desert(browser, ok, size, phone, tag):
     ok(f"worlds ({tag}): a new town has no world tabs and the shop's three tabs as before ({st['rowHidden']}, {st['shopTabs']})",
        st["rowHidden"] and st["tabs"] == [] and st["shopTabs"] == ["Buildings", "Nature", "Props"] and st["shopWorld"] == "desert")
     ok(f"worlds ({tag}): the camera keeps to the desert's map ({st['bounds']})", st["bounds"][0] == -192 and st["bounds"][1] == -192 and st["bounds"][2] == 40 * 64 + 384)
-    ok(f"worlds ({tag}): the desert's shop shows only desert things ({st['items'][:8]})", st["items"][:6] == ["item-tent", "item-castle_square", "item-castle_round", "item-house3", "item-house2", "item-house1"]
+    ok(f"worlds ({tag}): the desert's shop shows only desert things ({st['items'][:8]})", st["items"][:7] == ["item-rug_desert", "item-tent", "item-castle_square", "item-castle_round", "item-house3", "item-house2", "item-house1"]
        and not any(i.startswith("item-m_") or i.startswith("item-s_") for i in st["items"]))
     first = st
     page.screenshot(path=SHOTS / f"w_{tag}_desert_as_before.png")
@@ -4667,11 +4667,11 @@ def rugs_desert(browser, ok):
     page.wait_for_timeout(500)
     box = page.evaluate("""(() => { const b = document.querySelector('[data-testid=space-tip]'), it = document.querySelector('[data-testid=item-rug_desert]');
       return { shown: !!b && !b.hidden, text: b && b.querySelector('p').textContent, tab: document.querySelector('#inventory .tabs [aria-selected=true]').dataset.testid,
-        flash: !!it && it.classList.contains('hint-pulse'), last: [...document.querySelectorAll('#inventory .items .item')].at(-1).dataset.testid,
+        flash: !!it && it.classList.contains('hint-pulse'), first: document.querySelector('#inventory .items .item').dataset.testid,
         saved: JSON.parse(localStorage.getItem('lantern-game-world')).spaceTips }; })()""")
-    ok(f"rugs: the first prayer with no prayer space shows the box, opens Buildings and flashes the Prayer space at the end of the row ({box})",
+    ok(f"rugs: the first prayer with no prayer space shows the box, opens Buildings and flashes the Prayer space, first in the row before the tent (Bayan 13 December 22:20) ({box})",
        box["shown"] and box["text"] == "Nureen would love a prayer space! Clear a space from trees and rocks and buy a prayer space." and box["tab"] == "tab-buildings"
-       and box["flash"] and box["last"] == "item-rug_desert" and box["saved"] == ["desert"])
+       and box["flash"] and box["first"] == "item-rug_desert" and box["saved"] == ["desert"])
     page.screenshot(path=rugs_out() / "space_box_first_prayer.png")
     page.click("[data-testid=space-tip-ok]")
     page.wait_for_timeout(200)
