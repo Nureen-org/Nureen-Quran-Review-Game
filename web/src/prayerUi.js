@@ -12,7 +12,7 @@
 
 import { PRAYER } from "./copy.js";
 import { prepare, search } from "./logic/places.js";
-import { GRACE_MS, MAKKAH, PRAYER_ARABIC, PRAYER_NAMES, countdown, lastPrayer, loadLocation, nextPrayer, placeFromZone, prayerDue, recentPrayer, saveLocation } from "./logic/prayer.js";
+import { GRACE_MS, MAKKAH, PRAYER_ARABIC, PRAYER_NAMES, SHURUQ, SHURUQ_ARABIC, SHURUQ_NAME, VOLUNTARY, countdown, freeTime, lastPrayer, loadLocation, nextMark, nextPrayer, placeFromZone, prayerDue, prayerOver, recentPrayer, saveLocation } from "./logic/prayer.js";
 
 const ASKED_KEY = "lantern-game-location-asked";
 // the time (ms) of the last prayer the Nureens prayed or put off, so a reload does not start it again
@@ -67,16 +67,22 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     prayBtn.textContent = on ? PRAYER.finished : PRAYER.nowNamed(PRAYER_NAMES[thisPrayer()?.name] ?? "");
     prayBtn.classList.toggle("on", on);
   }
-  // the prayer of this time of day: the last one whose time has come
+  // the prayer of this time of day: the last one whose time has come. Between
+  // Shuruq and Dhuhr there is none, so the button says just Pray now (Bayan,
+  // 13 December 09:10, after Karim)
+  function where() {
+    return loc ?? placeFromZone(new Date().getTimezoneOffset());
+  }
   function thisPrayer() {
-    return lastPrayer(loc ?? placeFromZone(new Date().getTimezoneOffset()), new Date());
+    return lastPrayer(where(), new Date());
   }
   prayBtn.onclick = () => {
     sound.unlock();
     if (praying()) return finish();
     const p = thisPrayer();
     // prayed now, so one waiting for the town to be quiet does not start again after
-    if (quiet() && begin(p?.name ?? "dhuhr", p?.at ?? new Date(), true)) pending = null;
+    // with no prayer of this time (between Shuruq and Dhuhr, or the far north) they pray a voluntary prayer, no prayer named
+    if (quiet() && begin(p?.name ?? VOLUNTARY, p?.at ?? new Date(), true)) pending = null;
     renderButton();
   };
   /** Finished praying: the panel goes, the call to prayer stops, and the Nureens stand up and walk off. */
@@ -87,19 +93,21 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
   }
 
   function render() {
-    const next = loc ? nextPrayer(loc, new Date()) : null;
+    // after Fajr it counts down to Shuruq, when the time of Fajr ends (Bayan, 13 December 09:10, after Karim)
+    const next = loc ? nextMark(loc, new Date()) : null;
     renderButton();
     slot.hidden = !(next || (!loc && canLocate) || !prayBtn.hidden);
     $("prayer-clock").hidden = !next;
     $("prayer-find").hidden = Boolean(loc) || !canLocate;
     $("prayer-find").textContent = PRAYER.find;
     if (!next) return;
-    const text = `${PRAYER_NAMES[next.name]} ${countdown(next.at.getTime() - Date.now())}`;
+    const name = next.name === SHURUQ ? SHURUQ_NAME : PRAYER_NAMES[next.name];
+    const text = `${name} ${countdown(next.at.getTime() - Date.now())}`;
     if (text === shown) return;
     shown = text;
-    $("prayer-name").textContent = PRAYER_NAMES[next.name];
+    $("prayer-name").textContent = name;
     $("prayer-left").textContent = countdown(next.at.getTime() - Date.now());
-    $("prayer-clock").title = `${PRAYER.clock(PRAYER_NAMES[next.name])}. ${PRAYER.place.change}`;
+    $("prayer-clock").title = `${next.name === SHURUQ ? PRAYER.shuruq(`${SHURUQ_NAME} ${SHURUQ_ARABIC}`) : PRAYER.clock(name)}. ${PRAYER.place.change}`;
   }
 
   // the call to prayer can start with no tap only if its audio was started inside one
@@ -217,13 +225,18 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
   // ---- at prayer time ----
   const panel = $("prayer-panel");
   function showPanel(name) {
-    const key = name; // "fajr", "dhuhr", "asr", "maghrib" or "isha"
-    $("prayer-title").replaceChildren(PRAYER.panel.title(PRAYER_NAMES[key] ?? key));
-    const ar = document.createElement("span");
-    ar.className = "ar";
-    ar.lang = "ar";
-    ar.textContent = PRAYER_ARABIC[key] ?? "";
-    $("prayer-title").append(ar);
+    const key = name; // "fajr", "dhuhr", "asr", "maghrib" or "isha", or VOLUNTARY
+    if (!PRAYER_NAMES[key]) {
+      // a voluntary prayer between Shuruq and Dhuhr: no prayer named, no Arabic name
+      $("prayer-title").replaceChildren(PRAYER.panel.free);
+    } else {
+      $("prayer-title").replaceChildren(PRAYER.panel.title(PRAYER_NAMES[key]));
+        const ar = document.createElement("span");
+      ar.className = "ar";
+      ar.lang = "ar";
+      ar.textContent = PRAYER_ARABIC[key] ?? "";
+      $("prayer-title").append(ar);
+    }
     $("prayer-text").textContent = PRAYER.panel.text;
     $("prayer-ask").hidden = true;
     panel.hidden = false;
@@ -244,7 +257,12 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     const scene = city();
     if (!scene?.prayer || !scene.prayer.start(name, { adhanMs: 1 })) return false;
     store.setItem(DONE_KEY, String(at.getTime()));
-    // Pray now plays the short call, as ?prayer=now does, so the rows begin soon
+    // Pray now plays the short call, as ?prayer=now does, so the rows begin soon;
+    // a voluntary prayer has no call to prayer, so the rows begin at once
+    if (name === VOLUNTARY) {
+      scene.prayer.adhanEnded();
+      return true;
+    }
     const played = sound.adhan({ maxMs: demo || short ? DEMO_ADHAN_MS : 0, onEnd: () => scene.prayer.adhanEnded() });
     if (!played) scene.prayer.adhanEnded();
     return true;
@@ -266,6 +284,8 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     }
     last = now;
     if (pending && now.getTime() - pending.at.getTime() > PENDING_MS) pending = null;
+    // a Fajr still waiting for the town to be quiet is not started once Shuruq has come
+    if (pending && loc && prayerOver(loc, pending, now)) pending = null;
     if (pending && quiet() && begin(pending.name, pending.at)) pending = null;
     render();
     maybeAsk();
@@ -294,6 +314,8 @@ export function initPrayer({ bus, state, sound, city, toast, judge = false }) {
     trigger: (name = "asr") => (pending = { name, at: new Date() }),
     finish,
     button: () => (prayBtn.hidden ? "" : prayBtn.textContent),
+    /** Between Shuruq and Dhuhr at the place used for the button: it then says just Pray now. */
+    freeTime: () => freeTime(where(), new Date()),
     GRACE_MS,
   };
 }

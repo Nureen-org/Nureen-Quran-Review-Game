@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Coordinates, CalculationMethod, Madhab, PrayerTimes } from "adhan";
-import { PRAYERS, MAKKAH, GRACE_MS, RECENT_MS, PRAYER_STEPS, TURN_MS, prayerTimes, lastPrayer, recentPrayer, placeFromZone, nextPrayer, prayerDue, countdown, cleanLocation, loadLocation, saveLocation, prayerSpots } from "../src/logic/prayer.js";
+import { PRAYERS, MAKKAH, GRACE_MS, RECENT_MS, PRAYER_STEPS, TURN_MS, PRAYER_NAMES, SHURUQ, prayerTimes, lastPrayer, recentPrayer, placeFromZone, nextPrayer, nextMark, freeTime, prayerOver, prayerDue, countdown, cleanLocation, loadLocation, saveLocation, prayerSpots } from "../src/logic/prayer.js";
+import { PRAYER } from "../src/copy.js";
 
 const LONDON = { lat: 51.51, lon: -0.13 };
 const DAY = new Date(2026, 11, 11, 12, 0, 0); // 11 December 2026, noon by the clock of the machine
@@ -274,4 +275,71 @@ test("one Nureen leads as imam: alone, centred, one row in front of the full row
     checkRows(rest, n - 1, `n = ${n} behind the imam`);
   }
   assert.ok(!prayerSpots([10, 10], 1, () => true)[0].imam, "a single Nureen just prays");
+});
+
+// Bayan, 13 December 09:10, after Karim: no prayer is due between Shuruq and Dhuhr.
+// Makkah, 13 December 2026; the times are adhan's own, so the test does not depend on the machine's time zone.
+const DEC13 = new Date(2026, 11, 13, 12, 0, 0);
+const label = (loc, now) => PRAYER.nowNamed(PRAYER_NAMES[lastPrayer(loc, now)?.name] ?? "");
+
+test("between Fajr and Shuruq the countdown counts down to Shuruq, and the button still names Fajr", () => {
+  const own = adhanOwn(MAKKAH, DEC13);
+  const mid = new Date((own.fajr.getTime() + own.sunrise.getTime()) / 2);
+  const m = nextMark(MAKKAH, mid);
+  assert.equal(m.name, SHURUQ);
+  assert.equal(m.at.getTime(), own.sunrise.getTime());
+  assert.equal(label(MAKKAH, mid), "Pray Fajr now");
+  assert.equal(freeTime(MAKKAH, mid), false);
+  // Shuruq is not a prayer: the next prayer is still Dhuhr, and nothing is due at Shuruq itself
+  assert.equal(nextPrayer(MAKKAH, mid).name, "dhuhr");
+  const sr = own.sunrise.getTime();
+  assert.equal(prayerDue(MAKKAH, new Date(sr - 1000), new Date(sr + 1000)), null);
+  // just before Fajr the countdown is to Fajr; just after Shuruq it is to Dhuhr
+  assert.equal(nextMark(MAKKAH, new Date(own.fajr.getTime() - 1000)).name, "fajr");
+  assert.equal(nextMark(MAKKAH, new Date(sr + 1000)).name, "dhuhr");
+});
+
+test("between Shuruq and Dhuhr no prayer is named: the button says just Pray now; from Dhuhr it names Dhuhr", () => {
+  const own = adhanOwn(MAKKAH, DEC13);
+  for (const at of [own.sunrise.getTime(), own.sunrise.getTime() + 60000, (own.sunrise.getTime() + own.dhuhr.getTime()) / 2, own.dhuhr.getTime() - 1000]) {
+    const now = new Date(at);
+    assert.equal(lastPrayer(MAKKAH, now), null);
+    assert.equal(label(MAKKAH, now), "Pray now");
+    assert.equal(freeTime(MAKKAH, now), true);
+    assert.equal(nextMark(MAKKAH, now).name, "dhuhr");
+  }
+  const after = new Date(own.dhuhr.getTime() + 1000);
+  assert.equal(lastPrayer(MAKKAH, after).name, "dhuhr");
+  assert.equal(label(MAKKAH, after), "Pray Dhuhr now");
+  assert.equal(freeTime(MAKKAH, after), false);
+  // before Fajr, after midnight, it is still Isha as before
+  const night = new Date(own.fajr.getTime() - 2 * 3600000);
+  assert.equal(label(MAKKAH, night), "Pray Isha now");
+  assert.equal(freeTime(MAKKAH, night), false);
+});
+
+test("a Fajr never starts by itself once Shuruq has come", () => {
+  // Amsterdam far enough north that a long grace would reach past Shuruq
+  const AMS = { lat: 52.37, lon: 4.9 };
+  for (const loc of [MAKKAH, AMS]) {
+    const own = adhanOwn(loc, DEC13);
+    const fajr = own.fajr.getTime(), sr = own.sunrise.getTime();
+    // within the usual grace it still starts
+    assert.equal(prayerDue(loc, new Date(fajr - 1000), new Date(fajr + 1000)).name, "fajr");
+    // with a grace long enough to pass Shuruq, it stops at Shuruq
+    const long = sr - fajr + 10 * 60000;
+    assert.equal(prayerDue(loc, new Date(fajr - 1000), new Date(sr - 1000), long).name, "fajr");
+    assert.equal(prayerDue(loc, new Date(fajr - 1000), new Date(sr), long), null);
+    assert.equal(prayerDue(loc, new Date(fajr - 1000), new Date(sr + 60000), long), null);
+    // on opening the game: Fajr counts only before Shuruq, however long the window
+    assert.equal(recentPrayer(loc, new Date(sr - 60000), long).name, "fajr");
+    assert.equal(recentPrayer(loc, new Date(sr + 60000), long), null);
+    // a Fajr waiting for the town to be quiet is over at Shuruq; other prayers have no end here
+    assert.equal(prayerOver(loc, { name: "fajr", at: own.fajr }, new Date(sr - 1)), false);
+    assert.equal(prayerOver(loc, { name: "fajr", at: own.fajr }, new Date(sr)), true);
+    assert.equal(prayerOver(loc, { name: "dhuhr", at: own.dhuhr }, new Date(own.dhuhr.getTime() + 3 * 3600000)), false);
+    // a Fajr started by hand in the evening (the demo link) is not over: its Shuruq is tomorrow's
+    const eve = new Date(own.isha.getTime() + 3600000);
+    assert.equal(prayerOver(loc, { name: "fajr", at: eve }, new Date(eve.getTime() + 5000)), false);
+  }
 });

@@ -172,9 +172,13 @@ export const PRAYER = {
   finished: "Finished praying",
   panel: {
     title: (name) => `Time for ${name}`,
+    // a voluntary prayer, between Shuruq and Dhuhr, when no prayer is due (Bayan, 13 December 09:10, after Karim)
+    free: "Time to pray",
     text: "It is time to pray. Pray along with Nureen.",
   },
   clock: (name) => `Next prayer: ${name}`,
+  // after Fajr the countdown is to Shuruq, which is not a prayer
+  shuruq: (name) => `Fajr ends at ${name}`,
 };
 
 // The tutorial, every panel's words in one place (Bayan's text of 12 December,

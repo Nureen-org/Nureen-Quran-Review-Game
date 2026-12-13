@@ -13,6 +13,16 @@ import { Coordinates, CalculationMethod, Madhab, HighLatitudeRule, PrayerTimes }
 export const PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
 export const PRAYER_NAMES = { fajr: "Fajr", dhuhr: "Dhuhr", asr: "Asr", maghrib: "Maghrib", isha: "Isha" };
 export const PRAYER_ARABIC = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
+/**
+ * Shuruq (sunrise) ends the time of Fajr, and no prayer is due between it and
+ * Dhuhr (Bayan, 13 December 09:10, after Karim). The countdown counts down to
+ * it after Fajr, but it has no call to prayer, no notice and no rows.
+ */
+export const SHURUQ = "sunrise";
+export const SHURUQ_NAME = "Shuruq";
+export const SHURUQ_ARABIC = "الشروق";
+/** The name a prayer is started under between Shuruq and Dhuhr, when the child presses Pray now: a voluntary prayer, no prayer named. */
+export const VOLUNTARY = "voluntary";
 
 /** Makkah, for the demo link ?prayer=now when there is no location. */
 export const MAKKAH = { lat: 21.42, lon: 39.83 };
@@ -33,14 +43,50 @@ export const round2 = (x) => Math.round(x * 100) / 100;
 
 /** The times of the day's five prayers at a place, as Dates (an invalid one, far north in summer, is left out). */
 export function prayerTimes(loc, date) {
+  const t = dayTimes(loc, date);
+  const out = {};
+  for (const p of PRAYERS) if (t[p]) out[p] = t[p];
+  return out;
+}
+
+/** The day's five prayers and Shuruq between Fajr and Dhuhr, in the order of the day; an invalid time is left out. */
+function dayTimes(loc, date) {
   const coords = new Coordinates(loc.lat, loc.lon);
   const params = CalculationMethod.MuslimWorldLeague();
   params.madhab = Madhab.Shafi;
   params.highLatitudeRule = HighLatitudeRule.recommended(coords);
   const t = new PrayerTimes(coords, date, params);
   const out = {};
-  for (const p of PRAYERS) if (t[p] instanceof Date && !Number.isNaN(t[p].getTime())) out[p] = t[p];
+  for (const p of ["fajr", SHURUQ, "dhuhr", "asr", "maghrib", "isha"]) if (t[p] instanceof Date && !Number.isNaN(t[p].getTime())) out[p] = t[p];
   return out;
+}
+
+/**
+ * What the countdown in the bar counts down to: the next prayer, or Shuruq
+ * when it comes first (between Fajr and Shuruq). { name, at }; null in the far north.
+ */
+export function nextMark(loc, now) {
+  for (let day = 0; day <= 2; day++) {
+    const times = dayTimes(loc, new Date(now.getTime() + day * 86400000));
+    for (const [name, at] of Object.entries(times)) if (at.getTime() > now.getTime()) return { name, at };
+  }
+  return null;
+}
+
+/**
+ * Whether the time of a prayer { name, at } has ended by `now`: only Fajr's has
+ * an end here, at the first Shuruq after `at` (so a Fajr started by hand in the
+ * evening, for the demo link, ends at tomorrow's Shuruq).
+ */
+export function prayerOver(loc, p, now) {
+  if (p?.name !== "fajr") return false;
+  const atMs = p.at.getTime();
+  let sunrise = null;
+  for (let day = -1; day <= 1; day++) {
+    const sr = dayTimes(loc, new Date(atMs + day * 86400000))[SHURUQ]?.getTime();
+    if (sr !== undefined && sr > atMs && (sunrise === null || sr < sunrise)) sunrise = sr;
+  }
+  return sunrise !== null && now.getTime() >= sunrise;
 }
 
 /**
@@ -62,24 +108,34 @@ export function prayerDue(loc, last, now, grace = GRACE_MS) {
     const times = prayerTimes(loc, new Date(nowMs + day * 86400000));
     for (const name of PRAYERS) {
       const at = times[name]?.getTime();
-      if (at !== undefined && at > lastMs && at <= nowMs && nowMs - at <= grace) return { name, at: times[name] };
+      // a Fajr is not started once Shuruq has come, however short the wait (Bayan, 13 December 09:10, after Karim)
+      if (at !== undefined && at > lastMs && at <= nowMs && nowMs - at <= grace && !prayerOver(loc, { name, at: times[name] }, now)) return { name, at: times[name] };
     }
   }
   return null;
 }
 
-/** The prayer whose time came last, at or before `now`: { name, at }; null in the far north. */
+/**
+ * The prayer of this time of day: the one whose time came last, at or before
+ * `now`: { name, at }. Null between Shuruq and Dhuhr, when no prayer is due
+ * (Bayan, 13 December 09:10, after Karim), and in the far north.
+ */
 export function lastPrayer(loc, now) {
   const nowMs = now.getTime();
   let best = null;
   for (let day = -1; day <= 0; day++) {
-    const times = prayerTimes(loc, new Date(nowMs + day * 86400000));
-    for (const name of PRAYERS) {
-      const at = times[name];
-      if (at && at.getTime() <= nowMs && (!best || at.getTime() > best.at.getTime())) best = { name, at };
+    const times = dayTimes(loc, new Date(nowMs + day * 86400000));
+    for (const [name, at] of Object.entries(times)) {
+      if (at.getTime() <= nowMs && (!best || at.getTime() > best.at.getTime())) best = { name, at };
     }
   }
-  return best;
+  return best?.name === SHURUQ ? null : best;
+}
+
+/** Between Shuruq and Dhuhr: no prayer is due, and Pray now names none. */
+export function freeTime(loc, now) {
+  const m = nextMark(loc, now);
+  return m?.name === "dhuhr" && lastPrayer(loc, now) === null;
 }
 
 /**
