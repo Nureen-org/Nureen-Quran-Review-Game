@@ -7,6 +7,7 @@ import { CELL, COLS, ROWS, START_RECT, MAP, ARM, openRect, boundRect, hasOuter, 
 import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld, edgeShapes } from "../logic/worlds.js";
 import { captureWorld } from "../logic/bridge.js";
 import { itemAt, placeProblem, moveProblem, pathKindAt } from "../logic/grid.js";
+import { spaceRugs, rugsAt, lanternsOf } from "../logic/space.js";
 import { bus, state, visibleHeight, RES } from "../state.js";
 import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, CAMPFIRE_FRAME } from "./preload.js";
@@ -28,6 +29,8 @@ function extent() {
 // Standing things and lanterns sort by their feet; the map reaches ARM cells
 // above the desert's top, so every such depth is raised past the layers below.
 const Y_DEPTH = 10 + (ARM + 8) * CELL;
+// A prayer space's rug is drawn centred this far down its cell (a Nureen's feet stand at 0.8).
+const RUG_Y = 0.72;
 // The flower lamp's floating dots: drawn this share of the picture's width
 // across, each rising this share of its height and swaying this share of its
 // width over about MS milliseconds.
@@ -179,6 +182,7 @@ export class CityScene extends Phaser.Scene {
 
     this.ghost = this.add.image(0, 0, "tent").setAlpha(0.7).setVisible(false).setDepth(9000);
     this.ghostBox = this.add.graphics().setDepth(8999);
+    this.rugGhosts = []; // a prayer space being placed shows each of its rugs (updateGhost)
 
     const unsafe = unsafeCells(state.world.land, WALK_GAP);
     // start somewhere with room to walk, never shut in by trees and rocks
@@ -1071,6 +1075,29 @@ export class CityScene extends Phaser.Scene {
       this.itemAtSpot.set(it.id, at);
     }
     this.drawPaths();
+    this.drawSpaces();
+  }
+
+  /**
+   * The rugs of each prayer space, a rug for every lantern of the town (drawPaths
+   * lays only the space's clear ground tile). Each is drawn where a Nureen stands
+   * on it to pray, a little above her feet, so its arch shows below her (the art
+   * card's measures, 13 December). Each lies under any Nureen whose feet are
+   * below its top edge, so one walking over it or standing on it is never
+   * covered; the prayer's group glow goes under them all (spaceGlowDepth), so it
+   * does not pale them.
+   */
+  drawSpaces() {
+    for (const img of this.spaceRugImages ?? []) img.destroy();
+    this.spaceGlowDepth = null;
+    this.spaceRugImages = [];
+    for (const [id, rugs] of spaceRugs(state.world)) {
+      const it = state.world.items.find((x) => x.id === id);
+      const key = `tile_${ITEMS[it.kind].rugTile}`;
+      const top = Math.min(...rugs.map((g) => g.row));
+      this.spaceGlowDepth = Math.min(this.spaceGlowDepth ?? Infinity, Y_DEPTH + (top + RUG_Y - 0.5) * CELL - 1);
+      for (const g of rugs) this.spaceRugImages.push(this.add.image((g.col + g.dx + 0.5) * CELL, (g.row + RUG_Y) * CELL, key).setDisplaySize(CELL, CELL).setDepth(Y_DEPTH + (g.row + RUG_Y - 0.5) * CELL));
+    }
   }
 
   onWorldChanged() {
@@ -1384,6 +1411,8 @@ export class CityScene extends Phaser.Scene {
   updateGhost() {
     const tool = state.tool;
     this.ghostBox.clear();
+    for (const g of this.rugGhosts) g.setVisible(false);
+    if (tool?.type === "place" && ITEMS[tool.kind].rug && this.pointerCell && state.mode === "city" && !this.painting) return this.rugGhost(tool.kind);
     if (!tool || !this.pointerCell || state.mode !== "city" || this.painting) {
       this.ghost.setVisible(false);
       return;
@@ -1412,6 +1441,25 @@ export class CityScene extends Phaser.Scene {
     this.ghost.setVisible(true).setTint(ok ? 0xffffff : 0xff8080);
   }
 
+  /**
+   * The placing square for a prayer space: its 5 x 5 ground, green where it
+   * fits and red where it does not, with each of its rugs for the lanterns the
+   * town has now drawn where it will lie.
+   */
+  rugGhost(kind) {
+    this.ghost.setVisible(false);
+    const [c0, r0] = this.pointerCell;
+    const def = ITEMS[kind];
+    const ok = !placeProblem(state.world, kind, c0, r0);
+    rugsAt(c0, r0, lanternsOf(state.world)).forEach((g, k) => {
+      const spr = (this.rugGhosts[k] ??= this.add.image(0, 0, `tile_${def.rugTile}`).setOrigin(0).setAlpha(0.75).setDepth(9000));
+      spr.setTexture(`tile_${def.rugTile}`).setOrigin(0.5).setPosition((g.col + g.dx + 0.5) * CELL, (g.row + RUG_Y) * CELL).setDisplaySize(CELL, CELL).setTint(ok ? 0xffffff : 0xff8080).setVisible(true);
+    });
+    this.ghostRect = { x: c0 * CELL, y: r0 * CELL, w: def.w * CELL, h: def.h * CELL, ok }; // read by the browser test
+    this.ghostBox.fillStyle(ok ? 0x5cd65c : 0xe04848, 0.25).fillRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
+    this.ghostBox.lineStyle(2, ok ? 0x2e8b2e : 0xa02020, 0.9).strokeRect(this.ghostRect.x, this.ghostRect.y, this.ghostRect.w, this.ghostRect.h);
+  }
+
   // ---- lanterns ----
   cellOf(l) {
     return [Math.floor(l.x / CELL), Math.floor(l.y / CELL)];
@@ -1433,7 +1481,7 @@ export class CityScene extends Phaser.Scene {
   // rounded (smoothRoute) and the whole route is one tween, easing in at the
   // start and out at the end, gliding faster along a path. speed is world
   // pixels a second; delay is a pause before she sets off.
-  walkRoute(l, pts, { speed, delay = 0, done, toDark = false }) {
+  walkRoute(l, pts, { speed, delay = 0, done, toDark = false, hopOver = null }) {
     const smooth = smoothRoute([[l.x / CELL, l.y / CELL], ...pts.slice(1)]);
     if (smooth.length < 2) smooth.push([...smooth[0]]); // already there: a walk of no length
     // cut into steps of at most a quarter cell, so the pace of each cell crossed (path, sand or pebble) counts for that cell alone
@@ -1451,7 +1499,8 @@ export class CityScene extends Phaser.Scene {
     for (let i = 1; i < route.length; i++) {
       const [ax, ay] = route[i - 1], [bx, by] = route[i];
       const cell = `${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`;
-      const pace = paths.has(cell) ? PATH_GLIDE : pebbles.has(cell) ? 1 / PEBBLE_SLOW : 1;
+      // hopOver: cells she hops over on her way to the prayer, slowly, as over a pebble
+      const pace = paths.has(cell) ? PATH_GLIDE : pebbles.has(cell) || hopOver?.has(cell) ? 1 / PEBBLE_SLOW : 1;
       at.push(at[i - 1] + (Math.hypot(bx - ax, by - ay) * CELL) / pace);
     }
     const total = at.at(-1);
@@ -1460,7 +1509,8 @@ export class CityScene extends Phaser.Scene {
     const hops = [];
     for (let k = 1; k < route.length; k++) {
       const [ax, ay] = route[k - 1], [bx, by] = route[k];
-      if (!pebbles.has(`${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`)) continue;
+      const mid = `${Math.floor((ax + bx) / 2)},${Math.floor((ay + by) / 2)}`;
+      if (!pebbles.has(mid) && !hopOver?.has(mid)) continue;
       const last = hops.at(-1);
       if (last && last[1] === at[k - 1]) last[1] = at[k];
       else hops.push([at[k - 1], at[k]]);

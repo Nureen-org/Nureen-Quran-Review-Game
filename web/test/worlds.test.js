@@ -186,7 +186,7 @@ test("an item goes only on its own world's land; elsewhere it is refused like da
 });
 
 test("each world's shop has its own buildings, nature and props; the desert's shop is as it was", () => {
-  assert.deepEqual(itemsInTab("buildings").map((i) => i.kind), ["tent", "castle_square", "castle_round", "house3", "house2", "house1"]);
+  assert.deepEqual(itemsInTab("buildings").map((i) => i.kind), ["tent", "castle_square", "castle_round", "house3", "house2", "house1", "rug_desert"]);
   assert.equal(itemsInTab("nature").length, 16);
   assert.deepEqual(itemsInTab("props").map((i) => i.kind), ["path", "jar2", "jar1", "campfire", "well"]);
   for (const w of ["mushroom", "shipwreck"]) {
@@ -198,7 +198,8 @@ test("each world's shop has its own buildings, nature and props; the desert's sh
       n += items.length;
     }
     assert.ok(n >= 20 && n <= 30, `${w} has ${n} items`);
-    const buildings = itemsInTab("buildings", w).map((i) => i.price);
+    // the prayer space ends the row whatever its price (Bayan, 13 December 14:58)
+    const buildings = itemsInTab("buildings", w).filter((i) => !i.rug).map((i) => i.price);
     assert.deepEqual(buildings, [...buildings].sort((a, b) => a - b));
     assert.ok(Math.min(...buildings) >= 30 && Math.max(...buildings) <= 100);
   }

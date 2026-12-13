@@ -20,15 +20,16 @@ test("each house has the room from Karim and Bayan's list of 13 December", () =>
     s_hut: 1, s_cabin: 2, s_house_tall: 4, s_house: 6,
   };
   for (const [kind, room] of Object.entries(want)) assert.equal(roomOf(kind), room, kind);
-  // every building has room, and nothing else does
-  for (const [kind, it] of Object.entries(ITEMS)) assert.equal(roomOf(kind) > 0, it.tab === "buildings", kind);
+  // every building has room, and nothing else does; the prayer space in the Buildings tab is no house
+  for (const [kind, it] of Object.entries(ITEMS)) assert.equal(roomOf(kind) > 0, it.tab === "buildings" && !it.rug, kind);
   assert.equal(roomOf("nothing"), 0);
 });
 
 test("the mushroom houses cost 30, 50 and 80 now; the desert and autumn prices stay", () => {
-  assert.deepEqual(itemsInTab("buildings", "mushroom").map((i) => [i.kind, i.price]), [["m_house_small", 30], ["m_house", 50], ["m_house_big", 80]]);
-  assert.deepEqual(itemsInTab("buildings", "desert").map((i) => i.price), [30, 50, 60, 80, 90, 100]);
-  assert.deepEqual(itemsInTab("buildings", "shipwreck").map((i) => i.price), [30, 50, 80, 100]);
+  const houses = (world) => itemsInTab("buildings", world).filter((i) => !i.rug);
+  assert.deepEqual(houses("mushroom").map((i) => [i.kind, i.price]), [["m_house_small", 30], ["m_house", 50], ["m_house_big", 80]]);
+  assert.deepEqual(houses("desert").map((i) => i.price), [30, 50, 60, 80, 90, 100]);
+  assert.deepEqual(houses("shipwreck").map((i) => i.price), [30, 50, 80, 100]);
 });
 
 test("no house is given more lanterns than its room, and the rest have no home", () => {

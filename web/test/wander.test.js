@@ -171,7 +171,8 @@ test("buildings block walking along their bottom row only; each has a door on it
   assert.ok(!cells.has(key(...d.front)));
   for (const kind of Object.keys(ITEMS)) {
     const def = ITEMS[kind];
-    if (def.tab !== "buildings") assert.equal(doorOf({ kind, col: 0, row: 0 }), null, kind);
+    // the prayer space is in Buildings (Bayan, 13 December 14:58) but has no door
+    if (def.tab !== "buildings" || def.rug) assert.equal(doorOf({ kind, col: 0, row: 0 }), null, kind);
     else {
       const dd = doorOf({ kind, col: 0, row: 0 });
       assert.ok(dd.door[0] >= 0 && dd.door[0] < def.w && dd.door[1] === def.h - 1, kind);

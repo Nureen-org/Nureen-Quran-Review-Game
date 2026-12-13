@@ -405,3 +405,12 @@ body.tip-bar #bar .hint-lift { position: relative; z-index: 1; pointer-events: a
 @media (max-width: 420px) {
   body.praying .bar-buttons #btn-battle { display: none; }
 }
+
+/* the box at the first prayer in a world with no prayer space (Bayan, 13 December 14:58), under the prayer panel */
+#space-tip { position: fixed; left: 50%; top: calc(146px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: min(560px, 92vw); padding: 12px 14px; background: var(--panel); color: var(--ink); border: 2px solid var(--sand-deep); border-radius: 14px; box-shadow: 0 4px 0 var(--bar-shadow); }
+#space-tip[hidden] { display: none; }
+#space-tip img { width: 48px; height: 48px; flex: 0 0 auto; }
+/* left: 50% leaves the box only half the screen to shrink into, so it takes its width outright; the words fill it */
+#space-tip { width: min(560px, 92vw); box-sizing: border-box; }
+#space-tip p { flex: 1 1 auto; margin: 0; font-weight: 700; line-height: 1.35; }
+#space-tip button { flex: 0 0 auto; min-width: 64px; min-height: 44px; padding: 0 14px; font-weight: 800; color: var(--ink); background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); cursor: pointer; }

@@ -1,6 +1,7 @@
 // Placing and removing items on the grid. Pure functions over the world object.
 
 import { ITEMS, refund, baseRows, worldOf } from "./catalogue.js";
+import { spaceCells } from "./space.js";
 import { isOpen } from "./land.js";
 import { worldAt } from "./worlds.js";
 
@@ -77,6 +78,12 @@ export function fitProblem(world, kind, col, row, ignore) {
   const home = worldOf(kind);
   // only the base box must lie in the item's own world: a tall tower's top may reach over a border (Bayan, 11 December)
   for (const [c, r] of baseCells(kind, col, row)) if (worldAt(c, r) !== home) return "world";
+  if (def.rug) {
+    // a prayer space needs its 5 x 5 ground clear (Bayan, 13 December 12:16): nothing
+    // standing on it or over it (not even a palm's crown), no path, no other space
+    for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { ignore })) return "taken";
+    return null;
+  }
   if (def.flat) {
     for (const [c, r] of cellsOf(kind, col, row)) if (itemAt(world, c, r, { flat: true, ignore })) return "taken";
     return null;
@@ -84,6 +91,9 @@ export function fitProblem(world, kind, col, row, ignore) {
   // only the bases may not overlap: a palm's top may lean over a pool or a rock
   const taken = baseSet(world, ignore);
   for (const [c, r] of baseCells(kind, col, row)) if (taken.has(`${c},${r}`)) return "taken";
+  // and nothing stands on a prayer space's ground
+  const rugs = spaceCells(world, ignore);
+  for (const [c, r] of baseCells(kind, col, row)) if (rugs.has(`${c},${r}`)) return "taken";
   return null;
 }
 

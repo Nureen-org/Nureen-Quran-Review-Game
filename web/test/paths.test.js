@@ -9,7 +9,9 @@ const look = (cells, c, r) => pathShape(pathLook(pathCells(world(cells)), c, r).
 test("one Path block in the bar, in the Props tab, and no Paths tab", () => {
   assert.ok(!TABS.includes("paths"));
   const flat = TABS.flatMap((t) => itemsInTab(t)).filter((it) => it.flat);
-  assert.deepEqual(flat.map((it) => [it.kind, it.tab]), [["path", "props"]]);
+  // the prayer space lies flat too, in Buildings (Bayan, 13 December 14:58), but it is no path
+  assert.deepEqual(flat.map((it) => [it.kind, it.tab]), [["rug_desert", "buildings"], ["path", "props"]]);
+  assert.deepEqual(flat.filter((it) => it.path).map((it) => it.kind), ["path"]);
 });
 
 test("each path cell looks like an end, straight, corner, T or crossing from its neighbours", () => {

@@ -292,6 +292,29 @@ export function prayerSpots(centre, n, free, { perRow = 6, reach = 14, imam = tr
 }
 
 /**
+ * The prayer spaces in the order a prayer tries them (Bayan, 13 December 10:46:
+ * with several prayer sites "the Nureens would go each time to a different
+ * one"): `areas` are [{ key, cells }] in the town's order (key a "col,row"
+ * cell, cells a Set of them). The one after the area that holds `last` (the key
+ * of the one used last time) comes first, round to the start. If no area holds
+ * it any more, the first area after it in the town's order comes first.
+ */
+export function rugTurn(areas, last) {
+  if (!areas.length) return [];
+  let i = last ? areas.findIndex((a) => a.cells.has(last)) : -1;
+  if (i >= 0) i = (i + 1) % areas.length;
+  else if (last) {
+    const [lc, lr] = last.split(",").map(Number);
+    i = areas.findIndex((a) => {
+      const [c, r] = a.key.split(",").map(Number);
+      return r > lr || (r === lr && c > lc);
+    });
+    if (i < 0) i = 0;
+  } else i = 0;
+  return [...areas.slice(i), ...areas.slice(0, i)];
+}
+
+/**
  * One turn of the prayer, as steps a lantern moves through (angle in degrees,
  * the lean towards the way she faces; squash is her height as a share of
  * standing; drop is how far she sinks, in her own heights; ms is how long the

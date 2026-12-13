@@ -6,11 +6,13 @@
 // Then they walk off again. One shared tween drives every lantern's pose, so the
 // rows move together.
 
-import { bus, state, visibleHeight, RES } from "../state.js";
+import { bus, state, visibleHeight, RES, saveOnly } from "../state.js";
 import { openRect } from "../logic/land.js";
-import { PRAYER_STEPS, prayerSpots } from "../logic/prayer.js";
-import { blockedCells, findPath, nearestWalkable, reachable, routePoints, unsafeCells } from "../logic/wander.js";
+import { PRAYER_STEPS, prayerSpots, rugTurn } from "../logic/prayer.js";
+import { blockedCells, nearestWalkable, reachable, routePoints, unsafeCells } from "../logic/wander.js";
 import { itemAt } from "../logic/grid.js";
+import { spaceAreas, spaceSpots, prayerRoute } from "../logic/space.js";
+import { isOpen } from "../logic/land.js";
 import { pathCells } from "../logic/paths.js";
 
 const ARRIVE_MAX_MS = 40000; // the rows start this long after the call at the latest, whoever is still on the way
@@ -48,8 +50,12 @@ export class Prayer {
     return this.active !== null;
   }
 
-  /** Where the rows go: open ground near the middle of the land that the lanterns can walk to and that is clear of the darkness. */
-  spots(n) {
+  /**
+   * Where the rows go: on the prayer space whose front rug is at `area` ("col,row")
+   * when one is given and the lanterns can reach it, else open ground near the middle of the land that the
+   * lanterns can walk to and that is clear of the darkness.
+   */
+  spots(n, area = null) {
     const world = state.world;
     const blocked = blockedCells(world);
     const r = openRect(world.land);
@@ -59,6 +65,17 @@ export class Prayer {
     // well clear of the darkness and out from under palms and roofs where there is room, else as far as there is
     // a palm's crown or a roof is wider than the cells it stands on, so a cell beside one counts as under it
     const covered = (c, rr) => [-1, 0, 1].some((dc) => itemAt(world, c + dc, rr, { flat: false }));
+    if (area) {
+      // the space as it is now: a lantern born during the prayer has a rug of her own
+      const space = spaceAreas(world).find((a) => a.key === area);
+      // her rug even where things built round the space wall it in: she slides or hops there (walkTo)
+      const free = (c, rr) => isOpen(world.land, c, rr) && !blocked.has(`${c},${rr}`);
+      const got = space ? spaceSpots(space.rugs, n, free) : [];
+      if (got.length) {
+        got.rug = area;
+        return { slots: got, blocked };
+      }
+    }
     let slots = [];
     // neat rows that leave one Nureen alone at the back are kept only if no looser ground
     // gives rows without that (Bayan, 12 December 23:03: "The back row should never be with just one")
@@ -85,6 +102,26 @@ export class Prayer {
   }
 
   /**
+   * The prayer space this prayer goes to (Bayan, 13 December 12:02): each prayer
+   * the next one in the town's order after the one used last (state.world.lastRug,
+   * the key of its front rug, kept in the save), so with several the Nureens go
+   * to a different one each time. With the spots for `n` lanterns on it, or null
+   * with no space they can reach.
+   */
+  rugArea(n) {
+    const world = state.world;
+    const last = typeof world.lastRug === "string" ? world.lastRug : null;
+    for (const space of rugTurn(spaceAreas(world), last)) {
+      const got = this.spots(n, space.key);
+      if (!got.slots.rug) continue;
+      world.lastRug = space.key;
+      saveOnly();
+      return { area: space.key, ...got };
+    }
+    return null;
+  }
+
+  /**
    * Begin: every lantern the darkness does not hold walks to the rows (Bayan,
    * 12 December 13:18: "please put all Nureens in the prayer"). One inside a
    * house comes out first and one still popping up as a new-born finishes; both
@@ -97,9 +134,12 @@ export class Prayer {
     const scene = this.scene;
     const who = scene.lanterns.filter((l) => l.active && !l.captured);
     if (!who.length) return false;
-    const { slots, blocked } = this.spots(who.length);
+    // on the next prayer space when the town has one, else on open ground
+    const onRug = this.rugArea(who.length);
+    const area = onRug?.area ?? null;
+    const { slots, blocked } = onRug ?? this.spots(who.length);
     if (!slots.length) return false;
-    const act = (this.active = { name, mine: [], neat: slots.neat === true, praying: false, timers: [], adhanOver: adhanMs <= 0, arrivedAll: false, blocked });
+    const act = (this.active = { name, mine: [], neat: slots.neat === true, praying: false, timers: [], adhanOver: adhanMs <= 0, arrivedAll: false, blocked, area });
     scene.praying = true;
     scene.holdDarkness?.(true);
     this.assign(who.map((l) => ({ l, slot: null, arrived: false })), slots);
@@ -152,12 +192,15 @@ export class Prayer {
     scene.stopWalk(l);
     m.walking = true;
     const here = scene.cellOf(l);
-    // routes keep off the cells beside the darkness where they can, as an ordinary walk does
-    const path = findPath(state.world, here, m.slot, act.blocked, pathCells(state.world), unsafeCells(state.world.land, 1)) ?? [here, m.slot];
+    // routes keep off the cells beside the darkness where they can, as an ordinary walk does;
+    // with things in the way she slides past them, or hops over a pool or a house (prayerRoute)
+    const way = prayerRoute(state.world, here, m.slot, act.blocked, pathCells(state.world), unsafeCells(state.world.land, 1));
+    const path = way?.path ?? [here, m.slot];
     // a spot in a back row centred between two cells stands half a cell over (slot.dx, prayerSpots)
     const pts = routePoints(path, [l.x / cell, l.y / cell], [m.slot[0] + 0.5 + (m.slot.dx ?? 0), m.slot[1] + 0.8]);
     scene.walkRoute(l, pts, {
       speed: this.walkSpeed * scene.walkSpeed * WALK_FACTOR,
+      hopOver: way?.hop ?? null,
       done: () => {
         m.walking = false;
         m.arrived = true;
@@ -188,7 +231,7 @@ export class Prayer {
     l.toDark = false;
     l.visiting = null;
     const members = [...act.mine, { l, slot: null, arrived: false }];
-    const { slots } = this.spots(members.length);
+    const { slots } = this.spots(members.length, act.area);
     const before = new Map(act.mine.map((x) => [x, x.slot]));
     act.neat = slots.neat === true;
     this.assign(members, slots);
@@ -279,7 +322,8 @@ export class Prayer {
     const h = Math.max(...ys) - Math.min(...ys) + this.lanternH * 2.4;
     const x = (Math.min(...xs) + Math.max(...xs)) / 2;
     const y = (Math.min(...ys) + Math.max(...ys)) / 2 - this.lanternH * 0.5;
-    const depth = Math.min(...here.map((m) => m.l.depth)) - 1;
+    // on a prayer space the glow goes under its rugs too, so they keep their colours
+    const depth = Math.min(...here.map((m) => m.l.depth), act.area ? scene.spaceGlowDepth ?? Infinity : Infinity) - 1;
     this.groupGlow = scene.add.image(x, y, "lantern_glow").setDisplaySize(w, h).setDepth(depth).setAlpha(GROUP_GLOW.hi);
     this.groupGlow.full = [w, h];
     act.glowing = [...new Set([...(act.glowing ?? []), ...here.map((m) => m.l)])];

@@ -57,6 +57,11 @@ export const MSG = {
   noStars: "Not enough stars.",
   dark: "That land is still in the fog.",
   taken: "Something is there.",
+  // more lanterns than a prayer space holds (Bayan, 13 December 12:14)
+  spaceFull: "The prayer space is full: clear room around it.",
+  // the box at the first prayer in a world with no prayer space (Bayan, 13 December 14:58)
+  spaceTip: "Nureen would love a prayer space! Clear a space from trees and rocks and buy a prayer space.",
+  spaceTipOk: "OK",
   // an item put on another world's land, and a world's tab while none of its land is in view
   wrongWorld: (name) => `This goes on ${name} land.`,
   worldLocked: (name) => `Look at the ${name} land to build there.`,

@@ -13,7 +13,8 @@ const r0 = { c0: o.c0 + 4, r0: o.r0 + 3, c1: o.c1, r1: o.r1 };
 
 test("every tab has items, the buildings in the bar cheapest first, paths the least", () => {
   for (const tab of TABS) assert.ok(itemsInTab(tab).length > 0, tab);
-  const prices = (tab) => itemsInTab(tab).map((i) => i.price);
+  // the prayer space ends the Buildings row whatever its price (Bayan, 13 December 14:58)
+  const prices = (tab) => itemsInTab(tab).filter((i) => !i.rug).map((i) => i.price);
   assert.deepEqual(prices("buildings"), [...prices("buildings")].sort((a, b) => a - b));
   // every house but the tent costs more than anything in the other tabs
   assert.ok(Math.min(...prices("buildings").slice(1)) > Math.max(...prices("nature"), ...prices("props")));

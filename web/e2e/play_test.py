@@ -4564,6 +4564,290 @@ def prayer_shuruq(browser, ok):
     ctx.close()
 
 
+# ---------- The prayer space (Bayan, 13 December 10:46, Karim's idea, and 12:02) (E2E_ONLY=rugs, RUGS_ONLY=desert,worlds runs some; RUGS_OUT names a folder for its pictures) ----------
+# One Prayer space from the Buildings tab for 20 stars: a rug for every lantern, one in front for the imam and rows
+# behind, growing as lanterns are born; the shovel takes it all up; the Nureens pray on its rugs, a different
+# space each prayer.
+
+RUG_SLOTS = """(() => { const g = window.__game, a = g.prayerScene().active; if (!a) return null;
+  const it = g.state.world.items.find(i => g.items[i.kind].rug && i.col + ',' + i.row === a.area);
+  const rugs = it && g.spaces().find(([id]) => id === it.id);
+  const on = new Set((rugs ? rugs[1] : []).map(r => r.col + ',' + r.row + ',' + r.dx));
+  const front = rugs && rugs[1][0];
+  const slots = a.mine.map(m => m.slot);
+  const imam = slots.find(s => s.imam);
+  return { n: slots.length, rugs: rugs ? rugs[1].length : 0, onRug: slots.filter(s => on.has(s[0] + ',' + s[1] + ',' + (s.dx || 0))).length,
+    arrived: a.mine.filter(m => m.arrived).length, area: a.area,
+    imamFront: !!imam && !!front && imam[0] === front.col && imam[1] === front.row && slots.every(s => s === imam || s[1] < imam[1]),
+    stood: a.mine.filter(m => m.arrived).map(m => [m.l.x / 64, m.l.y / 64]), last: g.state.world.lastRug,
+    saved: JSON.parse(localStorage.getItem(location.search.includes('worlds=open') ? 'lantern-game-world-demo' : 'lantern-game-world') || '{}').lastRug }; })()"""
+
+SPACE_RUGS = "window.__game.spaces().reduce((t, [, rs]) => t + rs.length, 0)"
+
+FIND_SPACE = """([world, avoid, edge = 1]) => { const g = window.__game, land = g.state.world.land, o = land.outer && land.outer.at(-1);
+  const r = world === 'desert' || !o ? g.land.openRect(land) : { c0: o[0], r0: o[1], c1: o[2], r1: o[3] };
+  const d = g.land.openRect(land), mid = [(d.c0 + d.c1) / 2 - 2.5, (d.r0 + d.r1) / 2 - 2.5];
+  const far = (c, rr) => avoid.every(([ac, ar]) => Math.abs(ac - c) > 5 || Math.abs(ar - rr) > 5);
+  const spots = [];
+  for (let c = r.c0; c < r.c1; c++) for (let rr = r.r0; rr < r.r1; rr++) {
+    if (!far(c, rr)) continue;
+    let fits = true;
+    for (let dc = -edge; dc < 5 + edge && fits; dc++) for (let dr = -edge; dr < 5 + edge && fits; dr++)
+      fits = g.worldAt(c + dc, rr + dr) === world && g.land.isOpen(land, c + dc, rr + dr) && !g.itemAt(c + dc, rr + dr);
+    if (fits) spots.push([c, rr, (c - mid[0]) ** 2 + (rr - mid[1]) ** 2]);
+  }
+  spots.sort((a, b) => a[2] - b[2]);
+  return spots.length ? spots[0].slice(0, 2) : null; }"""
+
+
+def put_space(page, c, r):
+    """With a prayer space in hand, click so its 5 x 5 ground has its top left cell at (c, r): the ground is centred on the pointer."""
+    click_cell(page, c + 2, r + 2)
+    page.wait_for_timeout(300)
+
+
+def rugs_out():
+    out = Path(os.environ.get("RUGS_OUT") or SHOTS)
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def rug_pray(page, shot=None):
+    """Start a prayer, wait until every lantern stands in her place; returns where they stand (RUG_SLOTS)."""
+    page.keyboard.press("Escape")
+    page.evaluate("(() => { const c = window.__game.city(); c.walkSpeed = 6; window.__game.prayer.trigger('asr'); })()")
+    page.wait_for_function("window.__game.prayerScene().on", timeout=15000)
+    page.wait_for_function("window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=90000)
+    st = page.evaluate(RUG_SLOTS)
+    if shot:
+        # the call to prayer cut short, so the picture shows them praying
+        page.evaluate("(() => { window.__game.city().walkSpeed = 1; window.__game.prayerScene().adhanEnded(); })()")
+        page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=60000)
+        xs = [x for x, _ in st["stood"]]
+        ys = [y for _, y in st["stood"]]
+        page.evaluate(f"window.__game.centreOnCell({(min(xs) + max(xs)) / 2 - 0.5:.2f}, {(min(ys) + max(ys)) / 2 - 0.3:.2f})")
+        page.wait_for_timeout(2200)
+        page.screenshot(path=rugs_out() / shot)
+    return st
+
+
+def rug_finish(page):
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    page.wait_for_timeout(500)
+
+
+def rug_births(page, to):
+    """Lanterns born until the town has `to`, as after the land grew."""
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, c = g.city();
+      while (w.lanterns.length < {to}) w.lanterns.push({{ born: Date.now() }});
+      c.bornLanterns(); g.bus.emit('world-changed'); }})()""")
+    page.wait_for_timeout(2500)
+
+
+def rug_open(page, url):
+    page.goto(url, wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+    page.wait_for_timeout(1500)
+    page.evaluate("window.__game.city().calm = true")
+
+
+def rugs_desert(browser, ok):
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    # the start town's pools only, 50 stars, a place saved so the question about it does not show
+    page.evaluate("""(() => { const w = window.__game.state.world; w.tutorialDone = true; w.items = []; w.stars = 50;
+      localStorage.setItem('lantern-game-world', JSON.stringify(w)); localStorage.setItem('lantern-game-location', JSON.stringify({ lat: 21.42, lon: 39.83 })); })()""")
+    ctx.add_init_script("window.__spaceTip = true")
+    rug_open(page, URL)
+    n = page.evaluate("window.__game.state.world.lanterns.length")
+    # the first prayer with no prayer space: a box says Nureen would love one, the Buildings tab opens and the space flashes
+    page.click("[data-testid=tab-props]")
+    page.evaluate("(() => { const c = window.__game.city(); c.walkSpeed = 6; window.__game.prayer.trigger('asr'); })()")
+    page.wait_for_function("window.__game.prayerScene().on", timeout=15000)
+    page.wait_for_timeout(500)
+    box = page.evaluate("""(() => { const b = document.querySelector('[data-testid=space-tip]'), it = document.querySelector('[data-testid=item-rug_desert]');
+      return { shown: !!b && !b.hidden, text: b && b.querySelector('p').textContent, tab: document.querySelector('#inventory .tabs [aria-selected=true]').dataset.testid,
+        flash: !!it && it.classList.contains('hint-pulse'), last: [...document.querySelectorAll('#inventory .items .item')].at(-1).dataset.testid,
+        saved: JSON.parse(localStorage.getItem('lantern-game-world')).spaceTips }; })()""")
+    ok(f"rugs: the first prayer with no prayer space shows the box, opens Buildings and flashes the Prayer space at the end of the row ({box})",
+       box["shown"] and box["text"] == "Nureen would love a prayer space! Clear a space from trees and rocks and buy a prayer space." and box["tab"] == "tab-buildings"
+       and box["flash"] and box["last"] == "item-rug_desert" and box["saved"] == ["desert"])
+    page.screenshot(path=rugs_out() / "space_box_first_prayer.png")
+    page.click("[data-testid=space-tip-ok]")
+    page.wait_for_timeout(200)
+    ok("rugs: OK closes the box", not page.is_visible("[data-testid=space-tip]"))
+    page.wait_for_function("window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=90000)
+    rug_finish(page)
+    page.evaluate("window.__game.prayer.trigger('asr')")
+    page.wait_for_function("window.__game.prayerScene().on", timeout=15000)
+    page.wait_for_timeout(500)
+    ok("rugs: the next prayer in the desert shows no box (once a world)", not page.is_visible("[data-testid=space-tip]"))
+    page.wait_for_function("window.__game.prayerScene().active.mine.every(m => m.arrived)", timeout=90000)
+    rug_finish(page)
+    still = page.evaluate("document.querySelector('[data-testid=item-rug_desert]').classList.contains('hint-pulse')")
+    label = page.get_attribute("[data-testid=item-rug_desert]", "aria-label")
+    price = page.inner_text("[data-testid=item-rug_desert] .price").strip()
+    ok(f"rugs: the Buildings tab ends with a Prayer space at 20 stars, still flashing until bought ({label!r}, shows {price!r}, flashing {still})", label == "Prayer space, 20 stars" and price == "20" and still)
+    page.click("[data-testid=item-rug_desert]")
+    page.wait_for_timeout(300)
+    bar = page.locator("#inventory").bounding_box()
+    page.screenshot(path=rugs_out() / "buildings_tab_prayer_space.png", clip={"x": bar["x"], "y": max(0, bar["y"] - 10), "width": bar["width"], "height": bar["height"] + 10})
+    spot = page.evaluate(FIND_SPACE, ["desert", []])
+    ok(f"rugs: 5 x 5 of open sand for a space ({spot})", spot is not None)
+    c, r = spot
+    put_space(page, c, r)
+    st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS}, front: window.__game.spaces()[0] && window.__game.spaces()[0][1][0] }})")
+    ok(f"rugs: a Prayer space takes 20 stars and has a rug for each of the {n} lanterns, its front rug where it was put ({st})",
+       st["stars"] == 30 and st["rugs"] == n and st["front"]["col"] == c + 2 and st["front"]["imam"] and r <= st["front"]["row"] <= r + 4)
+    ok("rugs: bought, it stops flashing", not page.evaluate("document.querySelector('[data-testid=item-rug_desert]').classList.contains('hint-pulse')"))
+    page.mouse.move(5, 5)
+    page.evaluate(f"window.__game.centreOnCell({c + 2}, {r + 2})")
+    page.wait_for_timeout(400)
+    page.screenshot(path=rugs_out() / "space_desert.png")
+    # the prayer on it, and again each time lanterns are born: one rug more for each, every lantern on her own rug
+    first = None
+    for count in (n, 6, 7, 12):
+        if count > page.evaluate("window.__game.state.world.lanterns.length"):
+            rug_births(page, count)
+        rugs = page.evaluate(SPACE_RUGS)
+        st = rug_pray(page, f"space_{count}.png" if count in (4, 6, 7, 12) else None)
+        ok(f"rugs: with {count} lanterns the space has {rugs} rugs and every Nureen prays on her own, the imam on the front rug ({ {k: st[k] for k in ('n', 'rugs', 'onRug', 'imamFront', 'area')} })",
+           rugs == count and st["n"] == count and st["onRug"] == count and st["imamFront"])
+        first = first or st["area"]
+        rug_finish(page)
+    ok(f"rugs: the space used is kept in the save ({page.evaluate('window.__game.state.world.lastRug')!r})",
+       page.evaluate("window.__game.state.world.lastRug") == first == f"{c},{r}" and json.loads(page.evaluate("localStorage.getItem('lantern-game-world')"))["lastRug"] == first)
+    # the shovel on its ground takes the whole space up for 16 stars; Undo puts it back
+    page.click("#btn-shovel")
+    click_cell(page, c + 1, r + 1)
+    page.wait_for_timeout(300)
+    st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS} }})")
+    ok(f"rugs: the shovel on it takes up the whole space and gives back 10 stars ({st})", st == {"stars": 40, "rugs": 0})
+    page.keyboard.press("Escape")
+    page.click("#btn-undo")
+    page.wait_for_timeout(300)
+    st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS} }})")
+    ok(f"rugs: Undo puts it back for its 10 stars ({st})", st == {"stars": 30, "rugs": 12})
+    # nothing goes on its ground, even a corner with no rug
+    problem = page.evaluate(f"[window.__game.placeProblem('rock1', {c}, {r}), window.__game.placeProblem('path', {c + 4}, {r})]")
+    ok(f"rugs: a rock or a path cannot go anywhere on its 5 x 5 ground ({problem})", problem == ["taken", "taken"])
+    # a second space further off: the next prayer goes there, the one after back to the first
+    page.evaluate("window.__game.state.world.stars = 100")
+    page.click("[data-testid=tab-buildings]")
+    page.click("[data-testid=item-rug_desert]")
+    page.wait_for_timeout(200)
+    far = page.evaluate(FIND_SPACE, ["desert", [[c, r]], 0])
+    ok(f"rugs: room for a second space ({far})", far is not None)
+    put_space(page, *far)
+    ok(f"rugs: two spaces, each with a rug for every lantern ({page.evaluate('window.__game.spaces().map(([, rs]) => rs.length)')})",
+       page.evaluate("window.__game.spaces().map(([, rs]) => rs.length)") == [12, 12])
+    areas = []
+    for k in range(2):
+        st = rug_pray(page, "prayer_desert_second_space.png" if k == 0 else None)
+        areas.append(st["area"])
+        ok(f"rugs: prayer on space {st['area']}: all {st['n']} on its rugs, the imam on the front one ({st['onRug']}, {st['imamFront']})", st["onRug"] == st["n"] and st["imamFront"])
+        rug_finish(page)
+    ok(f"rugs: with two spaces each prayer goes to the other one ({first} then {areas})", areas[0] != first and areas[1] == first)
+    # after a reload the turn goes on from the save
+    page.reload()
+    rug_open(page, URL)
+    st = rug_pray(page)
+    ok(f"rugs: after a reload the next prayer still goes to the other space ({st['area']}, last was {areas[1]})", st["area"] == areas[0] and st["onRug"] == st["n"])
+    rug_finish(page)
+    ok(f"rugs: no page errors {errors}", not errors)
+    ctx.close()
+
+
+def rugs_worlds(browser, ok):
+    # the judge link: a Prayer space from each world's shop, in that world's colours, and the Nureens praying on it
+    for world, kind in (("desert", "rug_desert"), ("mushroom", "rug_mushroom"), ("shipwreck", "rug_autumn")):
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(URL + "?worlds=open", wait_until="commit")
+        page.wait_for_function("window.__game && window.__game.city()")
+        page.evaluate("(() => { localStorage.setItem('lantern-game-location', JSON.stringify({ lat: 21.42, lon: 39.83 })); const w = window.__game.state.world; w.tutorialDone = true; localStorage.setItem('lantern-game-world-demo', JSON.stringify(w)); })()")
+        rug_open(page, URL + "?worlds=open")
+        n = page.evaluate("window.__game.state.world.lanterns.length")
+        spot = page.evaluate(FIND_SPACE, [world, []])
+        # a world's tab opens once its land is in view
+        page.evaluate(f"window.__game.centreOnCell({spot[0] + 2}, {spot[1] + 2})")
+        page.wait_for_timeout(800)
+        if page.is_visible(f"[data-testid=world-{world}]"):
+            page.click(f"[data-testid=world-{world}]")
+        page.click("[data-testid=tab-buildings]")
+        page.click(f"[data-testid=item-{kind}]")
+        page.wait_for_timeout(200)
+        before = page.evaluate("window.__game.state.world.stars")
+        put_space(page, *spot)
+        got = page.evaluate(f"window.__game.state.world.items.filter(i => i.kind === '{kind}').length")
+        rugs = page.evaluate(SPACE_RUGS)
+        spent = before - page.evaluate("window.__game.state.world.stars")
+        ok(f"rugs {world}: a Prayer space from the {world} shop for 20 stars, a rug for each of the {n} lanterns ({got}, {spent}, {rugs})", got == 1 and spent == 20 and rugs == min(n, 21))
+        page.mouse.move(5, 5)
+        page.evaluate(f"window.__game.centreOnCell({spot[0] + 2}, {spot[1] + 2})")
+        page.wait_for_timeout(400)
+        page.screenshot(path=rugs_out() / f"space_{world}.png")
+        st = rug_pray(page, f"prayer_{world}.png")
+        ok(f"rugs {world}: all {st['n']} Nureens pray, one on each of its {st['rugs']} rugs, the imam on the front one ({st['onRug']}, {st['imamFront']})", st["n"] == n and st["onRug"] == min(n, 21) and st["imamFront"])
+        rug_finish(page)
+        ok(f"rugs {world}: no page errors {errors}", not errors)
+        ctx.close()
+
+
+def rugs_walls(browser, ok):
+    # Karim (Bayan, 13 December 12:20): a space walled in by ponds still gets every lantern to her rug, by a short hop;
+    # Bayan 12:14: past 21 lanterns the space is full, it flashes red on the minimap and a short word says so once
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("""(() => { const w = window.__game.state.world; w.tutorialDone = true; w.items = []; w.stars = 100;
+      localStorage.setItem('lantern-game-world', JSON.stringify(w)); localStorage.setItem('lantern-game-location', JSON.stringify({ lat: 21.42, lon: 39.83 })); })()""")
+    rug_open(page, URL)
+    page.click("[data-testid=tab-buildings]")
+    page.click("[data-testid=item-rug_desert]")
+    page.wait_for_timeout(200)
+    c, r = page.evaluate("(() => { const o = window.__game.land.openRect(window.__game.state.world.land); return [Math.floor((o.c0 + o.c1) / 2) - 2, Math.floor((o.r0 + o.r1) / 2) - 2]; })()")
+    put_space(page, c, r)
+    walled = page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, C = {c}, R = {r}; let n = 0;
+      for (let x = C - 2; x < C + 7; x += 2) for (const y of [R - 2, R + 5]) {{ w.items.push({{ id: w.nextId++, kind: 'water2', col: x, row: y }}); n++; }}
+      for (let y = R; y < R + 5; y += 2) for (const x of [C - 2, C + 5]) {{ w.items.push({{ id: w.nextId++, kind: 'water2', col: x, row: y }}); n++; }}
+      g.bus.emit('world-changed');
+      // every lantern out of the ring before the call
+      const s = g.city(), o = g.land.openRect(w.land);
+      s.lanterns.forEach((l, k) => {{ s.stopWalk(l); l.setPosition((o.c0 + 1 + k * 2 + 0.5) * 64, (o.r1 - 1.2) * 64); }});
+      return {{ ponds: n, spaces: g.spaces().length }}; }})()""")
+    page.evaluate("window.__hops = 0; window.__game.city().events.on('postupdate', () => { for (const l of window.__game.city().lanterns) if (l.hopLift > 0) window.__hops++; })")
+    st = rug_pray(page, "space_walled_in.png")
+    ok(f"rugs walls: a space walled in by ponds ({walled}): every lantern reaches her rug, the imam on the front one ({ {k: st[k] for k in ('n', 'arrived', 'onRug', 'imamFront')} }, {page.evaluate('window.__hops')} frames hopping)",
+       walled["spaces"] == 1 and st["arrived"] == st["n"] and st["onRug"] == st["n"] and st["imamFront"] and page.evaluate("window.__hops") > 0)
+    near = page.evaluate("""(() => { const a = window.__game.prayerScene().active; return a.mine.every(m => Math.abs(m.l.x / 64 - (m.slot[0] + 0.5 + (m.slot.dx || 0))) < 0.05 && Math.abs(m.l.y / 64 - (m.slot[1] + 0.8)) < 0.05); })()""")
+    ok("rugs walls: each stands right on her rug, nobody left behind or stuck", near)
+    rug_finish(page)
+    # 23 lanterns: 21 on rugs, the space flashes red on the minimap, and the short word shows once
+    page.evaluate("window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true })")
+    rug_births(page, 23)
+    toast = " | ".join(page.evaluate("window.__toasts"))
+    flash = [page.evaluate("window.__game.minimap.spaceFlash") for _ in range(2)]
+    ok(f"rugs full: with 23 lanterns the space has 21 rugs, the minimap flashes it ({flash}) and the toast says so ({toast!r})",
+       page.evaluate(SPACE_RUGS) == 21 and all(f == 1 for f in flash) and "prayer space is full" in toast and page.evaluate("window.__game.state.world.spaceFullTold") is True)
+    page.locator("#minimap").screenshot(path=rugs_out() / "space_full_minimap.png")
+    st = rug_pray(page, "space_full_23.png")
+    ok(f"rugs full: all 23 pray, 21 on the rugs and the imam on the front one ({st['n']}, {st['onRug']}, {st['imamFront']})", st["n"] == 23 and st["onRug"] == 21 and st["imamFront"])
+    rug_finish(page)
+    ok(f"rugs walls: no page errors {errors}", not errors)
+    ctx.close()
+
+
+RUGS = {"desert": rugs_desert, "walls": rugs_walls, "worlds": rugs_worlds}
+
+
+def rugs_run(browser, ok):
+    only = os.environ.get("RUGS_ONLY")
+    for k, run in RUGS.items():
+        if not only or k in only.split(","):
+            run(browser, ok)
+
+
 PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
@@ -4689,6 +4973,20 @@ SPOT_IN_VIEW = """([kind, world]) => { const g = window.__game, d = g.items[kind
     if (p.x < 40 || p.x > innerWidth - 40 || p.y < 70 || p.y > top - 40) continue;
     const k = (c - mc) ** 2 + (r - mr) ** 2; if (!best || k < best[2]) best = [c, r, k]; }
   return best && best.slice(0, 2); }"""
+# clear the things standing on and over the open 5 x 5 patch in view nearest its middle, in one world, for a prayer space
+CLEAR_FOR_SPACE = """(world) => { const g = window.__game, w = g.state.world, v = g.city().viewCells();
+  const top = document.getElementById('bar').getBoundingClientRect().top;
+  const mc = (v.c0 + v.c1) / 2, mr = (v.r0 + v.r1) / 2; let best = null;
+  for (let c = Math.floor(v.c0); c < v.c1; c++) for (let r = Math.floor(v.r0); r < v.r1; r++) {
+    let ok = true;
+    for (let dc = 0; dc < 5 && ok; dc++) for (let dr = 0; dr < 5 && ok; dr++) ok = g.worldAt(c + dc, r + dr) === world && g.land.isOpen(w.land, c + dc, r + dr);
+    const p = g.cellToScreen(c + 2, r + 2);
+    if (!ok || p.x < 40 || p.x > innerWidth - 40 || p.y < 70 || p.y > top - 40) continue;
+    const k = (c - mc) ** 2 + (r - mr) ** 2; if (!best || k < best[2]) best = [c, r, k]; }
+  if (!best) return 0;
+  const [c, r] = best, hit = new Set();
+  for (let dc = 0; dc < 5; dc++) for (let dr = 0; dr < 5; dr++) { const it = g.itemAt(c + dc, r + dr); if (it) hit.add(it.id); }
+  w.items = w.items.filter(i => !hit.has(i.id)); g.bus.emit('world-changed'); return hit.size; }"""
 # where on the minimap to tap to look at cell (c, r)
 MINIMAP_POINT = """([c, r]) => { const m = window.__game.minimap, f = m.frame(), box = document.getElementById('minimap').getBoundingClientRect();
   const W = m.base.width, H = m.base.height;
@@ -4827,6 +5125,12 @@ def judge_shop(page, phone, ok, tag, cdp, every=True):
                     page.evaluate(f"window.__game.city().centreInView({WORLD_LOOK[world][0] + 3} * 64, {WORLD_LOOK[world][1] + 2} * 64)")
                     page.wait_for_timeout(300)
                     spot = page.evaluate(SPOT_IN_VIEW, [kind, world])
+                if not spot and page.evaluate(f"!!window.__game.items['{kind}'].rug"):
+                    # a prayer space needs 5 x 5 of free ground (Bayan, 13 December 12:16), rare on the judge
+                    # link's crowded map: the scattered nature on a 5 x 5 patch in view in this world is taken away
+                    page.evaluate(CLEAR_FOR_SPACE, world)
+                    page.wait_for_timeout(300)
+                    spot = page.evaluate(SPOT_IN_VIEW, [kind, world])
                 if not spot:
                     failed.append(f"{kind}: no free spot in view")
                     continue
@@ -4894,6 +5198,13 @@ def judge_town(browser, ok, phone, old_save, tag):
     ok(f"judge ({tag}): Pray now starts the prayer ({hit}, {now!r}) and Finished praying ends it ({page.evaluate('window.__game.prayer.button()')!r})",
        hit == "prayer-pray" and now == "Finished praying" and pray_now_ok(page))
     page.wait_for_timeout(1500)
+    # the first prayer with no prayer space shows the box once (Bayan, 13 December 14:58); a judge closes it with OK
+    if page.is_visible("[data-testid=space-tip]"):
+        box = page.evaluate("(() => { const b = document.getElementById('space-tip').getBoundingClientRect(), p = document.querySelector('#space-tip p').getBoundingClientRect(); return { w: b.width, pw: p.width, vw: innerWidth }; })()")
+        ok(f"judge ({tag}): the prayer space box is wide enough to read, its words not squeezed into a column ({box})", box["pw"] >= 0.5 * box["w"] and box["w"] >= min(560, 0.92 * box["vw"]) - 2)
+        hit = real_press(page, phone, "[data-testid=space-tip-ok]")
+        page.wait_for_timeout(400)
+        ok(f"judge ({tag}): OK closes the prayer space box ({hit})", not page.is_visible("[data-testid=space-tip]"))
     # pan by dragging the ground, and zoom
     s0 = scroll(page)
     w, h = (390, 844) if phone else (1280, 800)
@@ -5625,15 +5936,15 @@ def main() -> int:
             if only != "today":
                 ctx.add_init_script("window.__noToday = true")
             # no countdown, question or prayer in the other parts (the prayer part turns it on)
-            if only != "prayer":
+            if only not in ("prayer", "rugs"):
                 ctx.add_init_script("window.__noPrayer = true")
             # no stars line or first battle panel in the older parts (the main part turns them on for its own checks)
             ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
-        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes"):
+        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes", "rugs"):
             {"tutorial": tutorial_run, "judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run, "rugs": rugs_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")

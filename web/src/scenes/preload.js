@@ -13,6 +13,8 @@ const PATH_SIDES = ["0000", "0001", "0010", "0011", "0100", "0101", "0110", "011
 
 export function preloadAll(scene) {
   for (const t of ["sand", "sand2", "patch", "ash", "mushroom", "mushroom2", "autumn", "autumn2"]) scene.load.image(`tile_${t}`, `/assets/tiles/${t}.png`);
+  // the prayer spaces: the clear tile of their ground and each world's rug
+  for (const p of new Set(Object.values(ITEMS).filter((it) => it.rug).flatMap((it) => [it.sprite, it.rugTile]))) scene.load.image(`tile_${p}`, `/assets/tiles/${p}.png`);
   // each world's path: the full tile and one for each set of joined sides
   for (const p of new Set(Object.values(ITEMS).filter((it) => it.path).map((it) => it.sprite))) {
     scene.load.image(`tile_${p}`, `/assets/tiles/${p}.png`);
