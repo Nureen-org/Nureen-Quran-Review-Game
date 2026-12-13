@@ -9,7 +9,7 @@ import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
 import { spaceRugs, spaceFull, spaceTipFor, markSpaceTip } from "./logic/space.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
-import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
+import { WORLDS, worldAt, newWorldsOpen, EDGES } from "./logic/worlds.js";
 import { battleWorld, ownShore } from "./logic/bridge.js";
 import { newHistory, remember, undo } from "./logic/undo.js";
 import { stepSound } from "./logic/sounds.js";
@@ -22,6 +22,7 @@ import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChos
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
 import { bornLanterns, lanternProgress } from "./logic/lanterns.js";
+import { homelessCount } from "./logic/homes.js";
 import { speakable, pickVoice } from "./logic/speech.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
@@ -32,6 +33,7 @@ import { HANDOVER, Relay } from "./logic/handover.js";
 import { WELCOME, STARS_HINT, FIRST_BATTLE, TUTORIAL, TUTORIAL_NEXT, TUTORIAL_HELP, TABS, WORLD_TABS, MSG, BATTLE, BATTLE_BUTTON, SOUND, MANAGE } from "./copy.js";
 import { HOW_TO_PLAY } from "./copy.js";
 import { newQueue, askTip, nextTip, putBack, markTip, tipSeen, treeOrRock } from "./logic/tips.js";
+import { pressHand, editWithTool, letGo } from "./logic/edit.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = new Sound();
@@ -131,9 +133,14 @@ for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWo
     }
   });
 }
-// a new lantern is born when the land grows: a happy chime and a few words
+// a new lantern is born when the land grows: a happy chime and a few words;
+// with no room left in the houses, the words say a house is needed (Karim and
+// Bayan, 13 December 15:47: a house has room for so many Nureens, logic/homes.js)
+const homeless = () => homelessCount(state.world.items, state.world.lanterns.length);
 bus.on("lanterns-born", (n) => {
-  toast(MSG.newLantern(n));
+  const out = homeless();
+  if (out) toast(`${MSG.newLantern(n)} ${MSG.needHouse(out)}`, 5000);
+  else toast(MSG.newLantern(n));
   sound.effect("coin", 0.7);
 });
 
@@ -268,8 +275,9 @@ function starsHint() {
 // pressing it closes the panel and does what it always does.
 const tips = newQueue();
 let tipOpen = null;
-const TIP_IMG = { full: "/cursors/shovel.svg", cleared: "/assets/ui/star.png", move: "/assets/props/tree1.png" };
-const TIP_BUTTON = { full: "btn-shovel", cleared: "btn-battle" };
+const TIP_IMG = { full: "/cursors/shovel.svg", cleared: "/assets/ui/star.png", move: "/cursors/hand.svg" };
+// the panel about moving trees and rocks lifts the hand (Bayan, 13 December 14:58)
+const TIP_BUTTON = { full: "btn-shovel", cleared: "btn-battle", move: "btn-hand" };
 // the shovel blinks until she picks it up, at most this long; the challenge button this long after OK
 const SHOVEL_BLINK_MS = 30000;
 const BATTLE_BLINK_MS = 6000;
@@ -307,6 +315,7 @@ function showNextTip() {
   if (lift) $(lift).classList.add("hint-lift");
   document.body.classList.toggle("tip-bar", Boolean(lift));
   if (t.key === "full") blink("btn-shovel", SHOVEL_BLINK_MS);
+  if (t.key === "move") blink("btn-hand", SHOVEL_BLINK_MS);
   if (t.key === "cleared") blink("btn-battle");
 }
 /** Close the panel: read (OK, or its blinking button), or put back to show later (a capture or prayer came). */
@@ -338,10 +347,12 @@ setInterval(() => {
 }, 400);
 // the shovel picked up: it has done its job
 bus.on("tool-changed", () => state.tool?.type === "shovel" && unblink("btn-shovel"));
+bus.on("tool-changed", () => state.edit && unblink("btn-hand"));
 
 function setTool(tool, { quiet = false } = {}) {
   if (tool?.type === "shovel" && state.tool?.type !== "shovel") sound.effect("shovel", 0.8);
   state.tool = tool;
+  state.edit = editWithTool(tool, state.edit); // the shovel or a shop item turns the hand off
   bus.emit("tool-changed"); // redraws the bar and sets the pointer
   if (tool?.type === "shovel" && firstTime("shovel")) toast("shovelOn");
   else if (tool?.type === "move" && !quiet && firstTime("move")) toast(MSG.moveOn(ITEMS[tool.kind].name));
@@ -384,8 +395,11 @@ function renderInventory() {
     b.classList.toggle("dear", state.world.stars < it.price);
     // just the picture and the price, the name only for a screen reader and on hover (game doc, 10 December: the less text the better)
     b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
-    b.setAttribute("aria-label", `${it.name}, ${it.price} stars`);
-    b.title = it.name;
+    // a house shows how many Nureens can live in it: a small lantern and the number in its top corner
+    // (logic/homes.js); the number is drawn by the style sheet, so the card's text is still only its price
+    if (it.room) b.insertAdjacentHTML("beforeend", `<span class="room" data-testid="room-${it.kind}" data-room="${it.room}" aria-hidden="true"><span class="room-lantern"></span></span>`);
+    b.setAttribute("aria-label", `${it.name}, ${it.price} stars${it.room ? `, ${MSG.roomFor(it.room).toLowerCase()}` : ""}`);
+    b.title = it.room ? `${it.name}: ${MSG.roomFor(it.room)}` : it.name;
     // drawn smaller in the bar too, as in the town (the young palm); shopScale
     // when a picture already fills its square and would cover its price
     const shopScale = it.shopScale ?? it.scale;
@@ -405,12 +419,17 @@ function renderInventory() {
   }
   $("btn-shovel").classList.toggle("selected", state.tool?.type === "shovel");
   $("btn-shovel").setAttribute("aria-pressed", String(state.tool?.type === "shovel"));
+  $("btn-hand").classList.toggle("selected", state.edit);
+  $("btn-hand").setAttribute("aria-pressed", String(state.edit));
 }
 
 // The shovel pointer follows the tool, however it was cleared (Esc, a right
 // click, the shovel button, or a capture taking the tool away).
 function showShovelCursor() {
   document.body.classList.toggle("shovel-mode", state.tool?.type === "shovel");
+  // with the hand on the pointer over the world is an open hand, and a closed one while something is carried
+  document.body.classList.toggle("hand-mode", state.edit);
+  document.body.classList.toggle("hand-holding", state.edit && state.tool?.type === "move");
 }
 bus.on("tool-changed", showShovelCursor);
 bus.on("tool-changed", renderInventory);
@@ -419,13 +438,20 @@ bus.on("tool-changed", renderInventory);
 // few seconds, and an item or the shovel picked up then went into the battle
 // and was still in her hand back in the town (12 December).
 $("btn-shovel").onclick = () => !prayingNow() && state.mode === "city" && setTool(state.tool?.type === "shovel" ? null : { type: "shovel" });
+// The hand (Bayan, 13 December 14:58): placed things move only while it is on (logic/edit.js).
+// Pressed again, or Esc, turns it off.
+function setEdit({ tool, edit }) {
+  state.edit = edit;
+  setTool(tool);
+}
+$("btn-hand").onclick = () => !prayingNow() && state.mode === "city" && setEdit(pressHand(state.edit));
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && state.tool) setTool(null);
+  if (e.key === "Escape" && (state.tool || state.edit)) setEdit(letGo());
 });
 window.addEventListener("contextmenu", (e) => {
-  if (state.tool) {
+  if (state.tool || state.edit) {
     e.preventDefault();
-    setTool(null);
+    setEdit(letGo());
   }
 });
 
@@ -537,19 +563,21 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// A tap on something already placed picks it up; it follows the pointer and a
-// second tap puts it down. Esc, a right click or a capture leaves it where it was.
+// With the hand on, a tap on something already placed picks it up; it follows the
+// pointer and a second tap puts it down. Esc, a right click or a capture leaves it
+// where it was. With the hand off a tap picks nothing up (Bayan, 13 December 14:58).
 bus.on("item-picked", (id, dragged = false) => {
   if (prayingNow()) return;
   const it = state.world.items.find((x) => x.id === id);
-  // the first tap on a tree or a rock with nothing in hand: the panel that says they move (a drag just moves it)
-  if (it && !state.tool && !dragged && treeOrRock(ITEMS[it.kind]) && tipsOn() && !tipSeen(state.world, "move")) {
-    const now = canShowTip();
-    tip("move");
-    if (now) return;
+  if (!it || state.tool) return;
+  if (!state.edit) {
+    // the first tap on a tree or a rock: the panel that says they move, and the hand blinks
+    if (treeOrRock(ITEMS[it.kind]) && tipsOn() && !tipSeen(state.world, "move")) tip("move");
+    else if (firstTime("hand")) toast("handOff");
+    return;
   }
   // carried by a drag it goes down where it is let go, so the "tap where it goes" line is not needed
-  if (it && !state.tool) setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
+  setTool({ type: "move", id, kind: it.kind }, { quiet: dragged });
 });
 
 bus.on("world-changed", () => {
@@ -596,31 +624,27 @@ function showSoundButton() {
 // Bayan's drawing in the game doc (10 December), on a phone and on a computer:
 // in the town the stars and the sound symbol sit at the top right of the shop,
 // in its tab row after Buildings, Nature and Props; in a battle they sit in a
-// small box at the top left of the screen, above the lantern.
+// small box in the battle panel.
 const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
 const SPEAKER_ON = `${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `${SPEAKER}<path d="M16 9l5 6M21 9l-5 6"/></svg>`;
 
-// On a phone (up to 700 px wide) the box leaves the top left, where it covered
-// the lantern, and sits in the battle panel at the right end of the line under
-// the Darkness bar, where the text wraps round it (Bayan, 10 December).
-const PHONE = window.matchMedia("(max-width: 700px)");
+// The box sits in the battle panel at the right end of the line under the Fog
+// bar, where the text wraps round it: on a phone since Bayan, 10 December, and
+// on every screen since 13 December 14:58, as at the top left it covered the house.
 function placeHud() {
   const box = $("hud"), battleOn = state.mode === "battle";
   const parts = [$("stars"), $("btn-sound")];
   if (battleOn) {
     box.append(...parts);
     box.hidden = false;
-    const panel = $("battle-panel");
-    if (PHONE.matches) panel.querySelector(".meter").after(box);
-    else if (box.parentElement !== document.body) document.body.append(box);
+    $("battle-panel").querySelector(".meter").after(box);
   } else {
     $("hud-town").append(...parts);
     box.hidden = true;
     if (box.parentElement !== document.body) document.body.append(box);
   }
 }
-PHONE.addEventListener?.("change", () => placeHud());
 document.addEventListener("pointerdown", () => sound.unlock(), { once: true });
 
 // All sound stops when the child leaves the page (another tab, another app,
@@ -697,15 +721,15 @@ bus.on("world-changed", () => {
   }
 });
 bus.on("prayer-start", () => {
-  if (state.tool) setTool(null);
+  if (state.tool || state.edit) setEdit(letGo());
   spaceTip();
   document.body.classList.add("praying");
-  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
+  for (const id of ["btn-shovel", "btn-hand", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
   sound.pray(true);
 });
 bus.on("prayer-end", () => {
   document.body.classList.remove("praying");
-  for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).removeAttribute("aria-disabled");
+  for (const id of ["btn-shovel", "btn-hand", "btn-undo", "btn-battle"]) $(id).removeAttribute("aria-disabled");
   sound.pray(false);
 });
 
@@ -722,6 +746,7 @@ let rec = null;
 recorder.onLost = () => rec && abortRecording(rec, BATTLE.noMic);
 
 bus.on("capture-begun", () => {
+  if (state.edit) setEdit(letGo());
   sound.quiet();
   $("btn-battle").hidden = true;
 });
@@ -1602,6 +1627,11 @@ placeHud();
 renderInventory();
 showStars();
 if (!state.world.tutorialDone) openTutorial(true);
+// back in a town with more Nureens than room in its houses: a few words say a house is needed
+setTimeout(() => {
+  const out = homeless();
+  if (out && tipsOn() && canShowTip()) toast(MSG.needHouse(out), 4000);
+}, 2500);
 
 // Prayer times: the countdown in the bar, the call to prayer and the Nureens' rows (prayerUi.js)
 const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast, judge: DEMO });
@@ -1631,6 +1661,8 @@ window.__game = {
   items: ITEMS,
   land: { openRect, isOpen },
   worldAt,
+  // the four lines between the worlds, for the browser test of their smooth edges
+  edges: EDGES,
   newWorldsOpen: () => newWorldsOpen(state.world.land),
   worldsSeen: () => worldsSeen,
   shopWorld: () => shopWorld,

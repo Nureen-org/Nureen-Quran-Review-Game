@@ -4,7 +4,7 @@
 import Phaser from "phaser";
 import { ITEMS, baseBox, pictureWidth, pictureShift } from "../logic/catalogue.js";
 import { CELL, COLS, ROWS, START_RECT, MAP, ARM, openRect, boundRect, hasOuter, isOpen, openCells, hash2, sideOf } from "../logic/land.js";
-import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld } from "../logic/worlds.js";
+import { worldAtPoint, EDGES, newWorldsOpen, unlockedWorlds, mainWorld, edgeShapes } from "../logic/worlds.js";
 import { captureWorld } from "../logic/bridge.js";
 import { itemAt, placeProblem, moveProblem, pathKindAt } from "../logic/grid.js";
 import { spaceRugs, rugsAt, lanternsOf } from "../logic/space.js";
@@ -13,11 +13,13 @@ import { makeLantern, LANTERN_TINTS } from "../lantern.js";
 import { preloadAll, createAnims, makeGlow, CAMPFIRE_FRAME } from "./preload.js";
 import { TOWN_CENTRE } from "../logic/world.js";
 import { lanternSize } from "../logic/lanterns.js";
+import { assignHomes, roomOf } from "../logic/homes.js";
 import { pathCells, pathLook } from "../logic/paths.js";
 import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
 import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, stairLanding, smoothRoute, stopSpot, pathToDark, pebbleCells, PEBBLE_SLOW, PEBBLE_GLIDE } from "../logic/wander.js";
+import { canGrab } from "../logic/edit.js";
 
 // The part of the map in play, in cells: the desert's map, or once the land
 // has grown past the desert, the whole map with the mushroom and shipwreck worlds.
@@ -49,11 +51,12 @@ function makeMote(scene) {
 
 // Each world's ground (worlds.js says where each one lies); the desert keeps its sand.
 const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom", "tile_mushroom2"], shipwreck: ["tile_autumn", "tile_autumn2"] };
-// the plain colour of each world's ground tiles, for the small squares along an
-// edge, and how many such squares a cell is cut into each way
-const EDGE_SPLIT = 8;
+// the size the pictures of the edges between worlds are painted at, a share of the world's own
+// (at half size the steps of their pixels showed when zoomed in)
+const EDGE_SCALE = 1;
 // the landing pictures at the foot of outside stairs start this many tile pixels up and left of the door's cell
 const LANDING_FRAME = 32;
+// the plain colour of each world's ground tiles, where a picture of the tile cannot be had
 const GROUND_COLOUR = { desert: 0xefbd68, mushroom: 0x5c9394, shipwreck: 0x98a83a };
 
 // The cells from one cell to the next, joined side to side (never corner to
@@ -197,6 +200,8 @@ export class CityScene extends Phaser.Scene {
     const safe = free.filter((cell) => room(cell) >= 10);
     const spots = Phaser.Utils.Array.Shuffle(safe.length ? safe : free.length ? free : this.freeCells());
     // one for each lantern the town has earned (logic/lanterns.js); a young one is smaller
+    // each has a home with room for her, or none when the houses are full (logic/homes.js)
+    this.homes = assignHomes(state.world.items, state.world.lanterns.length);
     this.lanterns = state.world.lanterns.map((rec, i) => {
       const [c, r] = spots[i % spots.length];
       const l = this.addLantern(i, c, r);
@@ -244,6 +249,7 @@ export class CityScene extends Phaser.Scene {
   addLantern(i, c, r) {
     const l = makeLantern(this, (c + 0.5) * CELL, (r + 0.8) * CELL, { tint: LANTERN_TINTS[i % LANTERN_TINTS.length], height: LANTERN_H, turns: true });
     l.phase = i * 1.7;
+    l.index = i;
     l.born = state.world.lanterns[i]?.born ?? null;
     l.setScale(this.fullScale(l));
     return l;
@@ -323,6 +329,8 @@ export class CityScene extends Phaser.Scene {
     // the view goes to where the first is born (her spot once she is out)
     this.centreOnWorld(taken[0][0], taken[0][1] - 40);
     this.newborn = born; // read by the browser test
+    // a baby takes a free place in a house, if there is one
+    this.updateHomes();
     return n;
   }
 
@@ -558,6 +566,8 @@ export class CityScene extends Phaser.Scene {
     this.veilLayer.removeAll(true);
     for (const f of this.flames) f.destroy();
     this.flames = [];
+    for (const key of this.edgeKeys ?? []) this.textures.remove(key);
+    this.edgeKeys = [];
     this.chunks = new Map();
     this.chunkView = null;
     const level = state.world.land;
@@ -565,7 +575,7 @@ export class CityScene extends Phaser.Scene {
     const e = extent();
     // past the desert, each cell takes its world's ground; until then it is all sand, as it always was
     const worlds = hasOuter(level);
-    this.edgeGfx = worlds ? this.add.graphics() : null;
+    const edgeCells = [];
     for (let c = e.c0 - MARGIN; c < e.c1 + MARGIN; c++) {
       for (let r = e.r0 - MARGIN; r < e.r1 + MARGIN; r++) {
         // turn and flip each sand tile so its specks do not line up in a grid,
@@ -573,17 +583,20 @@ export class CityScene extends Phaser.Scene {
         const h = hash2(c + 101, r + 37);
         const second = hash2(c * 3 + 17, r * 5 + 211) < 0.35 ? 1 : 0;
         const world = worlds ? worldAtPoint(c + 0.5, r + 0.5) : "desert";
+        // a cell on an edge between worlds is painted over whole (drawEdges), so its tile keeps
+        // inside it: a pixel over its side would show as a line of its world next door
+        const edge = worlds && this.onEdge(c, r, world);
         const img = this.add.image((c + 0.5) * CELL, (r + 0.5) * CELL, GROUND[world][second])
-          .setDisplaySize(CELL + 2, CELL + 2)
+          .setDisplaySize(edge ? CELL : CELL + 2, edge ? CELL : CELL + 2)
           .setAngle(Math.floor(h * 4) * 90)
           .setFlipX(hash2(r + 5, c + 71) > 0.5);
         this.groundLayer.add(img);
         this.inChunk(img);
-        if (worlds) this.groundEdge(c, r, world);
+        if (edge) edgeCells.push([c, r]);
       }
     }
     if (worlds) {
-      this.groundLayer.add(this.edgeGfx);
+      this.drawEdges(edgeCells);
       this.drawSeams(e);
     }
     this.drawVeil(open);
@@ -624,23 +637,101 @@ export class CityScene extends Phaser.Scene {
     }
   }
 
-  // Where a cell lies across the edge between two worlds, the other world's
-  // ground colour is laid over the small squares of the cell that are in it, so
-  // the edge follows the worlds' curved, ragged line instead of the grid
-  // (Bayan, 10 December 23:08). The tiles are plain ground, so their own colour
-  // stands in for them in such small squares.
-  groundEdge(c, r, world) {
-    // a quick look at the corners and the middle first: most cells lie in one world
-    const k = EDGE_SPLIT;
+  // Whether a cell lies across the edge between two worlds: a quick look at its
+  // corners and the middles of its sides, as most cells lie in one world.
+  onEdge(c, r, world) {
     const probe = [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.02], [0.02, 0.5], [0.98, 0.5], [0.5, 0.98]];
-    if (probe.every(([x, y]) => worldAtPoint(c + x, r + y) === world)) return;
-    for (let i = 0; i < k; i++) {
-      for (let j = 0; j < k; j++) {
-        const w = worldAtPoint(c + (i + 0.5) / k, r + (j + 0.5) / k);
-        if (w === world) continue;
-        // a pixel over on every side, so the tile under it does not show at its edge
-        this.edgeGfx.fillStyle(GROUND_COLOUR[w], 1).fillRect(c * CELL + (i * CELL) / k - 1, r * CELL + (j * CELL) / k - 1, CELL / k + 2, CELL / k + 2);
+    return !probe.every(([x, y]) => worldAtPoint(c + x, r + y) === world);
+  }
+
+  // Each cell takes the ground of the world its middle is in, so along the edge
+  // between two worlds the tiles make steps of whole cells. Bayan, 10 December
+  // 23:08, wanted the edge to follow the worlds' curved, ragged line, and on
+  // 13 December 14:58: "The edges are jagged, please smooth the edges to look
+  // more polished." So every cell on an edge is painted over, world by world, in
+  // shapes that follow the true line (worlds.js), smooth and soft-edged. They are
+  // painted once into one picture for each square of CHUNK cells, as big as the
+  // edge cells in it, and shown and hidden with the tiles: no more work for each
+  // frame than a few more tiles. Each picture has a pixel more on every side,
+  // painted from the cells beyond it, and is never a power of two across, so its
+  // edge is drawn whole (a power of two picture wraps round, and its edge showed
+  // as a line).
+  // The cells next to the edge cells are painted too, in their one world, so
+  // the soft rim of the paint lies on ground of its own colour.
+  drawEdges(edgeCells) {
+    const PAD = 1, cs = CELL * EDGE_SCALE;
+    const pow2 = (n) => (n & (n - 1)) === 0;
+    const near = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    const onEdge = new Set(edgeCells.map(([c, r]) => `${c},${r}`));
+    const ring = new Map();
+    for (const [c, r] of edgeCells) for (const [dc, dr] of near) if (!onEdge.has(`${c + dc},${r + dr}`)) ring.set(`${c + dc},${r + dr}`, [c + dc, r + dr]);
+    const cells = [...edgeCells, ...ring.values()];
+    const shapes = (c, r) => (onEdge.has(`${c},${r}`) ? edgeShapes(c, r) : { [worldAtPoint(c + 0.5, r + 0.5)]: [[[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]]] });
+    const byChunk = new Map();
+    for (const [c, r] of cells) {
+      for (const [dc, dr] of [[0, 0], ...near]) {
+        // a cell goes in its own square's picture, and in a next square's when it lies along that square's side
+        const kx = Math.floor((c + dc) / CHUNK), ky = Math.floor((r + dr) / CHUNK);
+        if ((dc || dr) && kx === Math.floor(c / CHUNK) && ky === Math.floor(r / CHUNK)) continue;
+        const k = `${kx},${ky}`;
+        if (!byChunk.has(k)) byChunk.set(k, new Map());
+        byChunk.get(k).set(`${c},${r}`, [c, r]);
       }
+    }
+    // only the squares that have edge cells of their own get a picture
+    const own = new Set(edgeCells.map(([c, r]) => `${Math.floor(c / CHUNK)},${Math.floor(r / CHUNK)}`));
+    // each world's ground as a pattern of its tile, at the tiles' size in the town
+    const patterns = (ctx) => {
+      const out = {};
+      for (const w of Object.keys(GROUND)) {
+        const src = this.textures.get(GROUND[w][0])?.getSourceImage?.();
+        const pat = src && src.width ? ctx.createPattern(src, "repeat") : null;
+        if (pat && pat.setTransform) pat.setTransform(new DOMMatrix().scale((CELL / src.width) * EDGE_SCALE));
+        out[w] = pat || `#${GROUND_COLOUR[w].toString(16).padStart(6, "0")}`;
+      }
+      return out;
+    };
+    for (const [k, list] of byChunk) {
+      if (!own.has(k)) continue;
+      const [cx, cy] = k.split(",").map(Number);
+      const x0 = cx * CHUNK, y0 = cy * CHUNK, s = cs;
+      // the picture covers the square's own cells in the list, and a pixel round them
+      let c0 = Infinity, c1 = -Infinity, r0 = Infinity, r1 = -Infinity;
+      for (const [c, r] of list.values()) {
+        if (Math.floor(c / CHUNK) !== cx || Math.floor(r / CHUNK) !== cy) continue;
+        c0 = Math.min(c0, c); c1 = Math.max(c1, c + 1); r0 = Math.min(r0, r); r1 = Math.max(r1, r + 1);
+      }
+      const left = (c0 - x0) * cs - PAD, top = (r0 - y0) * cs - PAD;
+      let w = (c1 - c0) * cs + 2 * PAD, h = (r1 - r0) * cs + 2 * PAD;
+      if (pow2(w)) w += 1;
+      if (pow2(h)) h += 1;
+      const key = `ground_edge_${cx}_${cy}`;
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const tex = this.textures.createCanvas(key, w, h);
+      const ctx = tex.getContext();
+      const fill = patterns(ctx);
+      // every world's shapes in a chunk go in one path, filled once, so no hairline shows where two cells' shapes meet
+      const paths = {};
+      ctx.translate(-left, -top);
+      for (const [c, r] of list.values()) {
+        for (const [w, polys] of Object.entries(shapes(c, r))) {
+          const path = (paths[w] ??= new Path2D());
+          for (const poly of polys) {
+            poly.forEach(([x, y], i) => path[i ? "lineTo" : "moveTo"]((x - x0) * s, (y - y0) * s));
+            path.closePath();
+          }
+        }
+      }
+      for (const [w, path] of Object.entries(paths)) {
+        ctx.fillStyle = fill[w];
+        ctx.fill(path);
+      }
+      tex.refresh();
+      this.edgeKeys.push(key);
+      // placed by its middle, which lies in its own square (inChunk)
+      const img = this.add.image(x0 * CELL + (left + w / 2) / EDGE_SCALE, y0 * CELL + (top + h / 2) / EDGE_SCALE, key).setScale(1 / EDGE_SCALE);
+      this.groundLayer.add(img);
+      this.inChunk(img);
     }
   }
 
@@ -1019,6 +1110,15 @@ export class CityScene extends Phaser.Scene {
       const it = state.world.items.find((x) => x.id === l.inside.id);
       if (!it || it.col !== l.inside.col || it.row !== l.inside.row) this.comeOut(l);
     }
+    // a house dug up or built: homes are worked out again, and a house holding
+    // more than its room lets out those who do not live there, then the last in
+    this.updateHomes();
+    for (const it of state.world.items) {
+      const room = roomOf(it.kind);
+      if (!room) continue;
+      const inside = this.lanterns.filter((l) => l.inside?.id === it.id).sort((a, b) => (this.homeOf(a) === it.id) - (this.homeOf(b) === it.id));
+      for (const l of inside.slice(0, Math.max(0, inside.length - room))) this.comeOut(l);
+    }
     // a pool or a building put down, moved or dug up: every lantern out walking plans a new route
     // A pool or a building put down or moved: each lantern whose walk now runs
     // into it, or who stands where it went, plans a new route. Only those: on
@@ -1078,9 +1178,9 @@ export class CityScene extends Phaser.Scene {
         down.paint = true;
         down.startCell = this.plainCell(p);
       }
-      // with nothing in hand, a press on something already placed may become a
-      // drag that carries it (Bayan, 11 December: moving items by dragging them)
-      if (!state.tool && state.mode === "city" && !this.praying) {
+      // with the hand on and nothing held, a press on something already placed may become a
+      // drag that carries it (Bayan, 11 December); with the hand off the drag pans (13 December)
+      if (canGrab({ tool: state.tool, edit: state.edit, mode: state.mode, praying: this.praying })) {
         const [c, r] = this.plainCell(p);
         const it = itemAt(state.world, c, r);
         if (it) down.grab = { id: it.id, off: [it.col - c, it.row - r] };
@@ -1206,7 +1306,7 @@ export class CityScene extends Phaser.Scene {
     if (this.praying) return; // nothing is built, moved or dug while the Nureens pray
     const tool = state.tool;
     if (!tool) {
-      // a tap on something already placed picks it up to move it
+      // a tap on something already placed: with the hand on it picks it up to move it (main.js)
       const item = this.itemAtPoint(p);
       if (item) bus.emit("item-picked", item.id);
       return;
@@ -1526,6 +1626,29 @@ export class CityScene extends Phaser.Scene {
     return area;
   }
 
+  // ---- homes (logic/homes.js) ----
+  /** The id of the house a lantern lives in, or null when the town has no room for her. */
+  homeOf(l) {
+    return this.homes?.[l.index] ?? null;
+  }
+
+  /** Homes worked out again for the town as it is now; each lantern keeps hers while it has room. */
+  updateHomes() {
+    this.homes = assignHomes(state.world.items, this.lanterns.length, this.homes ?? []);
+  }
+
+  /** The lanterns in a building or on their way in, other than `except`. */
+  occupants(id, except = null) {
+    // while the town is first made the lanterns list does not exist yet (an old save sends some walking at once)
+    return (this.lanterns ?? []).filter((o) => o !== except && (o.inside?.id === id || o.visiting === id)).length;
+  }
+
+  /** Whether a building has a place for her now: a house only while it holds fewer than its room. */
+  hasRoom(item, l) {
+    const room = roomOf(item.kind);
+    return !room || this.occupants(item.id, l) < room;
+  }
+
   // A lantern picks a free cell it can reach and walks there round any water
   // and buildings, never across them; now and then she goes into a building
   // through its door instead. With nowhere to go she waits and tries again.
@@ -1534,6 +1657,8 @@ export class CityScene extends Phaser.Scene {
     if (this.praying && this.prayer?.claim(l)) return;
     if (!l.active || l.captured || l.inside || l.praying) return;
     this.stopWalk(l);
+    // a walk to a door cut short: she is no longer on her way in (homes count her there)
+    l.visiting = null;
     l.toDark = false;
     const world = state.world;
     const sets = this.walkSets();
@@ -1573,8 +1698,11 @@ export class CityScene extends Phaser.Scene {
     const area = this.areaOf(graph, here);
     const near = area.near;
     if (Math.random() < VISIT_CHANCE) {
+      // a house only if it is her own home; one with no home stays out and walks on
+      const home = this.homeOf(l);
       const doors = world.items.filter((it) => {
         const d = doorOf(it);
+        if (roomOf(it.kind) && (it.id !== home || !this.hasRoom(it, l))) return false;
         return d && area.reach.has(`${d.front[0]},${d.front[1]}`);
       });
       if (doors.length) return this.visit(l, Phaser.Utils.Array.GetRandom(doors), graph, delay, avoid);
@@ -1605,6 +1733,7 @@ export class CityScene extends Phaser.Scene {
     const route = this.routeToEdge(l, near);
     if (!route) return false;
     this.stopWalk(l);
+    l.visiting = null;
     l.toDark = true;
     this.walkRoute(l, route.pts, { speed: WALK_SPEED * this.walkSpeed, delay, toDark: true, done: () => this.wander(l) });
     return true;
@@ -1689,6 +1818,8 @@ export class CityScene extends Phaser.Scene {
   visit(l, item, graph = blockedCells(state.world), delay = 0, avoid = null) {
     const world = state.world;
     const d = doorOf(item);
+    // a house that already holds as many lanterns as it has room for takes no more
+    if (!this.hasRoom(item, l)) return false;
     const path = d && findPath(world, this.cellOf(l), d.front, graph, pathCells(world), avoid);
     if (!path) return false;
     this.stopWalk(l);
@@ -1706,7 +1837,7 @@ export class CityScene extends Phaser.Scene {
     const goIn = (at) => {
       l.visiting = null;
       const it = still();
-      if (!it) return this.wander(l);
+      if (!it || !this.hasRoom(it, l)) return this.wander(l);
       l.inside = { id: it.id, col: it.col, row: it.row, door: at, front: d.front, stairs };
       l.lastDoor = d.door; // read by the browser test
       // the door opens, she goes in, and it shuts behind her

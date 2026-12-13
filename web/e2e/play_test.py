@@ -98,7 +98,7 @@ def fake_check(route):
 # Bayan's How to play, from her Feedback doc as revised on 9 December at 13:50 ("surahs" for "surah's"); its first page her welcome of 11 December.
 HOW_TO_PLAY = [
     ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build it up into a town. Fog lies at the edge of the land, and a lantern that wanders too close gets lost in it. Recite surahs to build a bridge through the fog and bring her home. Each time she comes home, you earn stars and the fog lifts from more land to build on!"),
-    ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Start by digging up a few rocks and trees to make space to build your town!"),
+    ("Building", "Pick a building or item from the bar at the bottom and click on the ground to put it there. Each item costs stars. The shovel takes an item away and gives you back half of what it cost. Use the hand to pick things up and move them. Start by digging up a few rocks and trees to make space to build your town!"),
     ("The fog", "A lantern that wanders too near the edge gets lost in the fog and waits on a little island. Then it is time for a Quran challenge! Recite a whole surah, one ayah at a time. Each ayah you get right blows some fog away and lays a stone of a bridge to her island. When the bridge is finished, she walks home. Then you get stars, and the fog lifts from new land to build on. Want another round? You can press Start a Quran challenge whenever you like!"),
     ("Discover new surahs", "Two surahs you have recited before, or one new surah, finish the bridge. New surahs give double practice rewards: a longer stretch of bridge and twice the stars! You get stars for how long your surah is, whether it is new, and how well you recite it. Use the stars to build your village. Each time you recite a surah with 90% or more right, its practice rewards decrease: double, normal, half. Then its practice rewards will reset after 5 other surahs, or the next day."),
     ("Recitation", "The words of each ayah start hidden. Recite from memory, and see how well you do: green if you got it right, red if not, grey if you missed it. Stuck on a word? Ask for a Hint! It opens the next hidden word and shows it in Arabic, with the sounds written in English letters under it. An ayah only lays a stone if at least half its words are right without a Hint."),
@@ -124,7 +124,7 @@ def scroll(page):
 BAR_CHECK = """() => {
   const box = s => document.querySelector(s).getBoundingClientRect();
   const bar = box('#bar');
-  const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]', '[data-testid=stars]',
+  const controls = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=hand]', '[data-testid=undo]', '[data-testid=stars]',
     '[data-testid=start-battle]', '[data-testid=help]', '[data-testid=sound]'];
   return controls.map(s => { const b = box(s); return { s, inBar: b.top >= bar.top - 0.5 && b.bottom <= bar.bottom + 0.5 && b.left >= bar.left && b.right <= bar.right,
     big: b.width >= 40 && b.height >= 40 }; });
@@ -822,6 +822,18 @@ FLAME_NOW = """(() => { const s = window.__game.city(), it = window.__game.state
   return { alpha: x.flame.alpha, dx: (x.flame.x - img.x) / img.displayHeight, dy: (img.y - x.flame.y) / img.displayHeight, w: img.displayWidth / img.displayHeight }; })()"""
 
 
+# The middle of the campfire's ring of stones (its opaque pixels; the grey shadow is see-through) and the flame's
+# middle (the mean of its 25 frames), each as a share of the picture's width, measured from the pictures themselves.
+FIRE_ART = """(async () => { const px = async (url) => { const im = await createImageBitmap(await (await fetch(url)).blob());
+    const c = new OffscreenCanvas(im.width, im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height); };
+  const fire = await px('/assets/props/campfire.png'); let x0 = 1e9, x1 = -1;
+  for (let y = 0; y < fire.height; y++) for (let x = 0; x < fire.width; x++) if (fire.data[(y * fire.width + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const fl = await px('/assets/fx/campfire_flame.png'), fw = fl.width / 5, fh = fl.height / 5; let sum = 0;
+  for (let k = 0; k < 25; k++) { let n = 0, sx = 0; const ox = (k % 5) * fw, oy = Math.floor(k / 5) * fh;
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (fl.data[((oy + y) * fl.width + ox + x) * 4 + 3] > 20) { n++; sx += x; }
+    sum += sx / n; }
+  return { ring: (x0 + x1 + 1) / 2 / fire.width, flame: (sum / 25 + 0.5) / fw }; })()"""
+
 def eve9_2(browser, ok):
     # 2: the campfire's flame a little see-through, a pixel to the right and lower than at first, in the town and in the bar
     # (game doc 10 December: 87% opaque, and a tenth of the campfire lower where it was a fifth, so the flames are above the rocks)
@@ -834,12 +846,15 @@ def eve9_2(browser, ok):
         page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.items.push({{ id: w.nextId++, kind: 'campfire', col: {spot[0]}, row: {spot[1]} }}); window.__game.bus.emit('world-changed'); }})()""")
         page.wait_for_timeout(200)
         f = page.evaluate(FLAME_NOW)
-        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower
+        # at first: 0.02 of the width left of the middle, 0.36 of the height up; now 1/50 of the height right and 0.1 lower.
+        # Bayan, 13 December 15:13: the town's fire is fine as it is, only the shop's was off centre
         want_dx = -0.02 * f["w"] + 1 / 50
         ok(f"2 ({tag}): the campfire's flame has alpha 0.87, sits 1/50 of the campfire's height to the right and a tenth of its height lower than at first ({f})",
            abs(f["alpha"] - 0.87) < 0.01 and abs(f["dx"] - want_dx) < 0.003 and abs(f["dy"] - 0.26) < 0.003)
+        art = page.evaluate(FIRE_ART)
         # picked up and put back where it was, it is see-through again, not fully solid
-        page.evaluate(f"window.__game.bus.emit('item-picked', window.__game.state.world.items.find(i => i.kind === 'campfire').id)")
+        # things move only with the hand on (Bayan, 13 December 14:58)
+        page.evaluate(f"(() => {{ window.__game.state.edit = true; window.__game.bus.emit('item-picked', window.__game.state.world.items.find(i => i.kind === 'campfire').id); }})()")
         page.wait_for_timeout(100)
         held = page.evaluate(FLAME_NOW)["alpha"]
         page.keyboard.press("Escape")
@@ -850,11 +865,15 @@ def eve9_2(browser, ok):
             page.tap("[data-testid=tab-props]")
         else:
             page.click("[data-testid=tab-props]")
-        icon = page.evaluate("""(() => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
+        icon = page.evaluate("""(art) => { const b = document.querySelector('[data-testid=item-campfire]'), f = b.querySelector('.flame'), img = b.querySelector('img');
           const fb = f.getBoundingClientRect(), bb = b.getBoundingClientRect(), ib = img.getBoundingClientRect();
-          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, left: fb.left - (bb.left + bb.width / 2), imgH: ib.height }; })()""")
-        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, a pixel right and a tenth of the campfire picture lower than at first ({icon})",
-           abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["left"] - (-20 + icon["imgH"] / 50)) < 1.2 and abs(icon["top"] - (-6 + 0.1 * icon["imgH"]) - 2) < 1.6)
+          return { opacity: +getComputedStyle(f).opacity, top: fb.top - bb.top, imgH: ib.height,
+                   off: (fb.left + art.flame * fb.width) - (ib.left + art.ring * ib.width) }; }""", art)
+        # Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; its middle now on the middle of the
+        # ring of stones, both measured from the pictures themselves
+        # Bayan, 13 December 18:57 and 18:59 (a picture with her mark): the flame 5 px higher than that
+        ok(f"2 ({tag}): in the bar the flame is 0.87 opaque, 5 px higher than a tenth of the campfire picture lower than at first, its middle on the stones' middle within a pixel ({icon}, art {art})",
+           0.53 < art["ring"] < 0.545 and 0.5 < art["flame"] < 0.515 and abs(icon["opacity"] - 0.87) < 0.01 and abs(icon["off"]) <= 1 and abs(icon["top"] - (-11 + 0.1 * icon["imgH"]) - 2) < 1.6)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 1}, {spot[1] + 1})")
         page.evaluate("window.__game.camera().setZoom(window.__game.camera().zoom * 1.6)")
         page.wait_for_timeout(300)
@@ -1280,15 +1299,18 @@ def eve9_10(browser, ok):
 
 HUD_CHECK = """(() => { const box = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: b.width > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
   return { stars: box('#stars'), sound: box('#btn-sound'), help: box('#btn-help'), panel: box('#battle-panel'), bar: box('#bar'), tile: box('[data-testid=help-tile]'),
-           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight }; })()"""
+           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight,
+           fog: box('#battle-panel .meter .bar'), house: (() => { const s = window.__game.game.scene.getScene('battle'), h = s && s.sys.isActive() && s.house;
+             if (!h) return null; const b = h.getBounds(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: h.visible && h.alpha > 0 }; })() }; })()"""
 
 
 def eve9_11(browser, ok):
     # 11: the stars and a sound symbol. The five ?hud options gave way to Bayan's drawing (game doc, 10 December):
-    # in the town at the top right of the shop, in its tab row; in a battle at the top left of the screen. Phone and computer.
+    # in the town at the top right of the shop, in its tab row. In a battle, since Bayan 13 December 14:58 ("the money
+    # and sound is covering the house"), inside the panel at the upper right under the Fog bar on every screen.
     overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] - 0.5 and b["l"] < a["r"] - 0.5 and a["t"] < b["b"] - 0.5 and b["t"] < a["b"] - 0.5
     fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
-    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False)):
+    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False), ({"width": 1024, "height": 768}, False)):
         tag = f"{size['width']}x{size['height']}"
         ctx, page, errors = fresh_page(browser, size, phone=phone)
         page.evaluate("window.__game.city().calm = true")
@@ -1318,18 +1340,19 @@ def eve9_11(browser, ok):
         page.wait_for_timeout(500)
         fight = page.evaluate(HUD_CHECK)
         page.screenshot(path=SHOTS / f"hud_{tag}_battle.png")
-        if size["width"] <= 700:
-            # Bayan, 10 December: on a phone the money is in the way at the top left, so it sits in the battle panel at the right end of the line under the Darkness bar
-            ok(f"11 ({tag}): on a phone in a battle the stars and the sound symbol sit inside the panel at the right end of the line under the Darkness bar, 32 px or more ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
-               and all(x and x["shown"] and x["w"] >= 32 and x["h"] >= 32 for x in (fight["stars"], fight["sound"]))
-               and fight["stars"]["r"] <= fight["panel"]["r"] and fight["panel"]["r"] - fight["sound"]["r"] < 20
-               and fight["stars"]["t"] > fight["panel"]["t"] and fight["sound"]["b"] <= fight["panel"]["b"])
-        else:
-            ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
-               and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
-        if size["width"] <= 700:
+        # Bayan, 10 December (phone) and 13 December 14:58 (every screen): the stars and the sound sit inside the battle panel
+        # at its upper right, under the Fog bar, so they cover neither the house on the shore nor the Fog bar
+        least = 32 if phone else 40
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol sit inside the panel at the upper right, under the Fog bar, {least} px or more "
+           f"({fight['stars']}, {fight['sound']}, panel {fight['panel']}, fog {fight['fog']})",
+           page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
+           and all(x and x["shown"] and x["w"] >= least and x["h"] >= least for x in (fight["stars"], fight["sound"]))
+           and fight["stars"]["l"] >= fight["panel"]["l"] + fight["panel"]["w"] / 2 and fight["panel"]["r"] - fight["sound"]["r"] < 24
+           and fight["stars"]["t"] >= fight["fog"]["b"] - 0.5 and fight["sound"]["t"] >= fight["fog"]["b"] - 0.5
+           and fight["stars"]["t"] - fight["fog"]["b"] < 16 and fight["sound"]["b"] <= fight["panel"]["b"])
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol overlap neither the house on the shore nor the Fog bar (house {fight['house']})",
+           fight["house"] and fight["house"]["shown"] and not any(overlap(x, y) for x in (fight["stars"], fight["sound"]) for y in (fight["house"], fight["fog"])))
+        if True:
             # the text wraps round the box and never runs under it, short or long, and the list below starts under it
             for label, text in (("short", "Pick a surah"), ("long", "The darkness is weaker. One more surah finishes it! Pick any surah you know well and recite it from the start.")):
                 page.evaluate("document.getElementById('btn-other-surah').click()")
@@ -1646,6 +1669,8 @@ def late9_1(browser, ok):
     tent = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tent')")
     ok(f"1: buying a tent rings the coin ({placed})", placed == ["coin"] and tent is not None)
     page.evaluate("window.__fxLog = []")
+    # things move only with the hand on (Bayan, 13 December 14:58)
+    page.click("[data-testid=hand]")
     click_cell(page, tent["col"], tent["row"] + 1)
     page.wait_for_timeout(300)
     tool = page.evaluate("window.__game.state.tool")
@@ -2462,7 +2487,7 @@ def doc10_5(browser, ok):
        and all(b is not None and abs(b - t0) < 60000 for b in now["born"][4:]))
     ok(f"5: the new lanterns are half size, the first four full ({now['sizes']})", now["sizes"][:4] == [1.0] * 4 and all(abs(x - 0.5) < 0.01 for x in now["sizes"][4:]))
     toasts = page.evaluate("window.__toasts")
-    ok(f"5: a few words and a chime greet her ({toasts}, {page.evaluate('window.__fx')})", "A new lantern!" in toasts and "coin" in page.evaluate("window.__fx"))
+    ok(f"5: a few words and a chime greet her ({toasts}, {page.evaluate('window.__fx')})", any(t.startswith("A new lantern!") for t in toasts) and "coin" in page.evaluate("window.__fx"))
     near = page.evaluate("""(() => { const s = window.__game.city(), v = s.cameras.main.worldView; return s.newborn.every(l => v.contains(l.x, l.y)); })()""")
     ok("5: the view goes to where they are born", near)
     # three and a half days on they are three quarters of full size; after a week, full size; a reload keeps them
@@ -2771,7 +2796,7 @@ def worlds_tabs(browser, ok, size, phone, tag):
     page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
     page.wait_for_timeout(300)
     placed = page.evaluate(f"window.__game.state.world.items.filter(i => i.kind === 'm_house_small' && i.col === {spot[0]} && i.row === {spot[1]}).length")
-    ok(f"worlds ({tag}): a mushroom house goes on mushroom land for its price ({spot}, {stars0} -> {stars(page)})", placed == 1 and stars(page) == stars0 - 50)
+    ok(f"worlds ({tag}): a mushroom house goes on mushroom land for its price ({spot}, {stars0} -> {stars(page)})", placed == 1 and stars(page) == stars0 - 30)
     look_at(page, spot[0] + 1, spot[1] + 1)
     page.screenshot(path=SHOTS / f"w_{tag}_mushroom_item.png")
     # a mushroom thing on desert land is refused, like dark land
@@ -2784,7 +2809,7 @@ def worlds_tabs(browser, ok, size, phone, tag):
     page.wait_for_timeout(200)
     st = page.evaluate(WORLDS_STATE)
     ok(f"worlds ({tag}): a mushroom rock on the desert is refused and costs nothing ({st['toast']!r})",
-       len(page.evaluate("window.__game.state.world.items")) == before and st["stars"] == stars0 - 50 and st["toast"] == "This goes on Mushroom land.")
+       len(page.evaluate("window.__game.state.world.items")) == before and st["stars"] == stars0 - 30 and st["toast"] == "This goes on Mushroom land.")
     ghost = page.evaluate("(() => { const s = window.__game.city(); s.pointerCell = [20, 10]; s.updateGhost(); return s.ghost.tintTopLeft; })()")
     ok(f"worlds ({tag}): its placing square shows red there ({ghost})", ghost == 0xff8080)
     # and a desert tent on mushroom land too
@@ -2970,6 +2995,63 @@ def worlds_border(browser, ok):
     ok(f"worlds border: no page errors {errors}", not errors)
     ctx.close()
 
+
+
+# Where the mushroom ground meets the desert along the desert's top, column by column of the screen: the ground's own
+# colours alone (everything standing, the lanterns, the fog and the dark seam hidden), and the true line (worlds.js).
+EDGE_LINE = """([x0, x1, y0, y1]) => { const g = window.__game, s = g.city(), cam = s.cameras.main, k = cam.zoom / g.res;
+  return { worldView: [cam.worldView.x, cam.worldView.y], k,
+           line: Array.from({ length: x1 - x0 }, (_, i) => { const sx = x0 + i + 0.5, wx = cam.worldView.x + sx / k;
+             return (g.edges.top(wx / 64) * 64 - cam.worldView.y) * k; }) }; }"""
+GROUND_ONLY = """(() => { const s = window.__game.city();
+  for (const o of s.children.list) if (o !== s.groundLayer) o.setVisible(false);
+  for (const o of s.groundLayer.list) if (o.type === 'Graphics') o.setVisible(false); })()"""
+
+
+def worlds_smooth(browser, ok):
+    # Bayan, 13 December 14:58: "The edges are jagged, please smooth the edges to look more polished." The ground
+    # along an edge between two worlds was cut in steps (whole cells, then eighths of a cell); now it follows the
+    # true line. In pictures of the ground alone, the line between the mushroom's teal and the sand is found in each
+    # column of pixels and held against the line worlds.js draws, at normal size and enlarged, on a computer and a phone.
+    import io
+    import numpy as np
+    teal, sand = np.array([92, 147, 148]), np.array([239, 189, 104])
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone")):
+        ctx, page, errors = fresh_page(browser, size, phone=phone)
+        page.goto(URL + "?worlds=open")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1500)
+        if page.is_visible("[data-testid=welcome-start]"):
+            page.click("[data-testid=welcome-start]")
+        page.evaluate("window.__game.city().calm = true")
+        for zoom in (1, 2.5):
+            # the middle of the desert's top, where the line wanders most and no other world comes near
+            look_at(page, 19.5, 0, zoom=zoom)
+            page.evaluate(GROUND_ONLY)
+            page.wait_for_timeout(300)
+            w, h = size["width"], size["height"]
+            # columns across the middle of the screen, rows down to the bar
+            band = [int(w * 0.1), int(w * 0.9), 0, int(page.evaluate("document.getElementById('bar').getBoundingClientRect().top")) - 4]
+            px = np.asarray(Image.open(io.BytesIO(page.screenshot(clip={"x": 0, "y": 0, "width": w, "height": h}, scale="css"))).convert("RGB")).astype(int)
+            px = px[band[2]:band[3], band[0]:band[1]]
+            # each pixel is teal or sand, whichever it is nearer; the line lies where the teal above ends
+            is_teal = np.abs(px - teal).sum(2) < np.abs(px - sand).sum(2)
+            found = is_teal.sum(0) + band[2]
+            line = np.array(page.evaluate(EDGE_LINE, band)["line"])
+            # only where the line is on screen, a few pixels clear of the top and of the bar
+            seen = (line > band[2] + 4) & (line < band[3] - 4)
+            off = np.abs(found - line)[seen]
+            jumps = np.abs(np.diff(found))[seen[1:] & seen[:-1]]
+            ok(f"worlds smooth ({tag}, x{zoom}): the line is on screen in most of the columns looked at ({seen.sum()} of {len(seen)})", seen.sum() > 0.8 * len(seen))
+            # the edges are painted a pixel of paint for each world pixel, so zoomed in a pixel of paint is k screen pixels:
+            # within 2.5 screen pixels or one and a half of those. The old steps were an eighth of a cell, 8 world pixels.
+            near = max(2.5, 1.5 * zoom)
+            ok(f"worlds smooth ({tag}, x{zoom}): the edge between the mushroom ground and the sand follows the true line in every column, "
+               f"within {near} px (worst {off.max():.1f} px), with no step of 4 px or more from one column to the next (biggest {jumps.max()})",
+               off.max() <= near and jumps.max() < 4)
+            page.screenshot(path=SHOTS / f"w_smooth_{tag}_x{zoom}.png")
+        ok(f"worlds smooth ({tag}): no page errors {errors}", not errors)
+        ctx.close()
 
 
 # a column of cells that runs from `top` into `bottom` (worlds) with every cell free to take path, and the row where it changes
@@ -3223,6 +3305,8 @@ def worlds_bridge_own(browser, ok):
 def worlds_run(browser, ok):
     if os.environ.get("WORLDS_ONLY") == "border":
         return worlds_border(browser, ok)
+    if os.environ.get("WORLDS_ONLY") == "smooth":
+        return worlds_smooth(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "cross":
         return worlds_cross_path(browser, ok)
     if os.environ.get("WORLDS_ONLY") == "hop":
@@ -3237,11 +3321,161 @@ def worlds_run(browser, ok):
     worlds_bridge_own(browser, ok)
     worlds_win(browser, ok)
     worlds_border(browser, ok)
+    worlds_smooth(browser, ok)
     worlds_cross_path(browser, ok)
     for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
         worlds_desert(browser, ok, size, phone, tag)
         worlds_tabs(browser, ok, size, phone, tag)
         worlds_demo(browser, ok, size, phone, tag)
+
+
+# ---------- Karim and Bayan, 13 December 15:47: room for so many Nureens in a house, cheaper mushroom houses (E2E_ONLY=homes) ----------
+
+ROOM_WANT = {"desert": {"tent": 1, "castle_square": 2, "castle_round": 2, "house3": 3, "house2": 4, "house1": 6},
+             "mushroom": {"m_house_small": 1, "m_house": 2, "m_house_big": 4},
+             "shipwreck": {"s_hut": 1, "s_cabin": 2, "s_house_tall": 4, "s_house": 6}}
+# each building card in the shop: its price, the room shown in its corner, and where the corner badge sits
+SHOP_ROOMS = """(() => { const out = {};
+  for (const b of document.querySelectorAll('#inventory .item[data-testid^=item-]')) {
+    const k = b.dataset.testid.slice(5), r = b.querySelector('.room');
+    const card = b.getBoundingClientRect(), price = b.querySelector('.price').getBoundingClientRect();
+    if (!r) { out[k] = { room: null }; continue; }
+    const box = r.getBoundingClientRect(), icon = r.querySelector('.room-lantern').getBoundingClientRect();
+    const inside = box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5;
+    const clearOfPrice = box.bottom <= price.top + 0.5 || box.left >= price.right - 0.5;
+    out[k] = { room: +getComputedStyle(r, '::after').content.replace(/"/g, ''), price: +b.querySelector('.price').textContent, text: b.innerText.trim(),
+      label: b.getAttribute('aria-label'), title: b.title, inside, clearOfPrice, icon: icon.width > 4 && icon.height > 6, w: Math.round(box.width), h: Math.round(box.height) }; }
+  return out; })()"""
+# how many lanterns each house holds, and the homes as the town gives them
+HOMES_NOW = """(() => { const g = window.__game, s = g.city(), out = {};
+  for (const it of g.state.world.items) { const room = g.items[it.kind].room; if (!room) continue;
+    out[it.id] = { kind: it.kind, room, inside: s.lanterns.filter(l => l.inside && l.inside.id === it.id).length }; }
+  return { houses: out, homes: s.homes.slice(), n: s.lanterns.length, toast: document.getElementById('toast').textContent }; })()"""
+
+
+def homes_shop(browser, ok, size, phone, tag):
+    # the shop shows each house's room, in every world, and nothing spills out of its card
+    if phone:
+        ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport=size)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear(); localStorage.setItem('lantern-game-world', JSON.stringify({ version: 10, stars: 31, land: { rects: [[12, 8, 28, 20]] }, items: [], recited: {}, nextId: 1, tutorialDone: true }))")
+    page.goto(URL + "?worlds=open")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(2500)
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    page.wait_for_timeout(400)
+    for world, at in (("desert", (20, 14)), ("mushroom", (20, -12)), ("shipwreck", (20, 40))):
+        look_at(page, *at)
+        page.wait_for_timeout(300)
+        press(page, phone, f"[data-testid=world-{world}]")
+        page.wait_for_timeout(200)
+        press(page, phone, "[data-testid=tab-buildings]")
+        page.wait_for_timeout(200)
+        shop = page.evaluate(SHOP_ROOMS)
+        want = ROOM_WANT[world]
+        ok(f"homes shop ({tag}, {world}): each house shows the room from Karim's list ({ {k: v['room'] for k, v in shop.items()} })",
+           {k: shop.get(k, {}).get("room") for k in want} == want)
+        ok(f"homes shop ({tag}, {world}): the badge sits inside its card, clear of the price, with its little lantern ({ {k: (v.get('w'), v.get('h')) for k, v in shop.items()} })",
+           all(shop[k]["inside"] and shop[k]["clearOfPrice"] and shop[k]["icon"] for k in want))
+        ok(f"homes shop ({tag}, {world}): the card's text is still only its price, the room is in its name for a screen reader and on hover ({[shop[k]['label'] for k in want][:2]})",
+           all(shop[k]["text"] == str(shop[k]["price"]) and f"room for {want[k]} nureen" in shop[k]["label"].lower() and f"Room for {want[k]}" in shop[k]["title"] for k in want))
+        if world == "mushroom":
+            ok(f"homes shop ({tag}): the mushroom houses cost 30, 50 and 80 ({ {k: shop[k]['price'] for k in want} })",
+               {k: shop[k]["price"] for k in want} == {"m_house_small": 30, "m_house": 50, "m_house_big": 80})
+        if world != "desert":
+            page.screenshot(path=SHOTS / f"homes_{tag}_shop_{world}.png")
+        else:
+            page.screenshot(path=SHOTS / f"homes_{tag}_shop_desert.png")
+    ok(f"homes shop ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def homes_play(browser, ok):
+    # an old town with a tent and four lanterns, all saved as living in it; a square tower (room for 2) built after
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    spot = page.evaluate(FIND_SPOT, ["tent", "desert", 20, 15])
+    page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.tutorialDone = true;
+      w.items.push({{ id: w.nextId++, kind: 'tent', col: {spot[0]}, row: {spot[1]} }});
+      w.lanterns = Array.from({{ length: 6 }}, () => ({{ born: null, home: 1 }}));
+      localStorage.setItem('lantern-game-world', JSON.stringify(w)); }})()""")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    spot2 = page.evaluate(FIND_SPOT, ["castle_square", "desert", 24, 11])
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; w.items.push({{ id: w.nextId++, kind: 'castle_square', col: {spot2[0]}, row: {spot2[1]} }}); g.bus.emit('world-changed'); }})()""")
+    page.evaluate("window.__game.city().calm = true")
+    st = page.evaluate(HOMES_NOW)
+    homes = st["homes"]
+    counted = {}
+    for h in homes:
+        if h is not None:
+            counted[h] = counted.get(h, 0) + 1
+    rooms = {int(k): v["room"] for k, v in st["houses"].items()}
+    ok(f"homes: an old save with more lanterns than room loads, and no house is anyone's home past its room ({homes}, {rooms})",
+       len(homes) == st["n"] and all(counted[h] <= rooms[h] for h in counted) and sum(counted.values()) == min(st["n"], sum(rooms.values())))
+    ok(f"homes: the lanterns with no room have no home ({homes})", homes.count(None) == st["n"] - sum(rooms.values()))
+    # a watch on every frame: the lanterns inside each house, never more than its room
+    page.evaluate("""(() => { const g = window.__game, s = g.city(); window.__homes = { frames: 0, over: [], entered: {}, strangers: [] };
+      s.events.on('postupdate', () => { const w = window.__homes; w.frames++;
+        for (const it of g.state.world.items) { const room = g.items[it.kind].room; if (!room) continue;
+          const inn = s.lanterns.filter(l => l.inside && l.inside.id === it.id);
+          if (inn.length > room) w.over.push([it.id, inn.length]);
+          for (const l of inn) { w.entered[it.id] = (w.entered[it.id] || 0) + 1; if (s.homeOf(l) !== it.id) w.strangers.push([l.index, it.id]); } } }); })()""")
+    page.evaluate("window.__game.city().walkSpeed = 10")
+    page.wait_for_timeout(14000)
+    page.evaluate("window.__game.city().walkSpeed = 1")
+    w = page.evaluate("window.__homes")
+    ok(f"homes: walking fast for a long while, no house ever held more lanterns than its room ({w['frames']} frames, over {w['over'][:4]})", w["frames"] > 150 and not w["over"])
+    ok(f"homes: the lanterns went into their homes, and only into their own ({w['entered']}, strangers {w['strangers'][:4]})", w["entered"] and not w["strangers"])
+    # a full tent takes nobody else, even sent straight to its door
+    tent_id = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tent').id")
+    full = page.evaluate(f"""(() => {{ const g = window.__game, s = g.city(), it = g.state.world.items.find(i => i.id === {tent_id});
+      const owner = s.lanterns.find(l => s.homeOf(l) === it.id), other = s.lanterns.find(l => s.homeOf(l) !== it.id && !l.inside && !l.captured);
+      for (const l of s.lanterns) {{ s.stopWalk(l); if (l.inside) s.comeOut(l); }}
+      s.stopWalk(owner); owner.inside = {{ id: it.id, col: it.col, row: it.row, door: [0, 0], front: [0, 0] }}; owner.setVisible(false);
+      const sent = s.visit(other, it, undefined, 0);
+      return {{ sent, inside: s.lanterns.filter(l => l.inside && l.inside.id === it.id).length }}; }})()""")
+    ok(f"homes: a tent holding its one lantern turns away another sent to its door ({full})", full["sent"] is False and full["inside"] == 1)
+    # digging up the tower: its lanterns come out, and nobody is left with a home that is gone
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, s = g.city();
+      for (const l of s.lanterns) if (l.inside) s.comeOut(l);
+      w.items = w.items.filter(i => i.kind !== 'castle_square'); g.bus.emit('world-changed'); }})()""")
+    page.wait_for_timeout(300)
+    st = page.evaluate(HOMES_NOW)
+    ok(f"homes: with the tower dug up only the tent's one lantern has a home ({st['homes']})",
+       st["homes"].count(tent_id) == 1 and st["homes"].count(None) == st["n"] - 1)
+    ok(f"homes: no page errors {errors}", not errors)
+    ctx.close()
+    # back in a town with too little room: a few plain words say a house is needed
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    ctx.add_init_script("window.__noHints = false")
+    page.evaluate("(() => { const w = window.__game.state.world; w.tutorialDone = true; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    try:
+        page.wait_for_function("document.getElementById('toast').classList.contains('show') && /home/.test(document.getElementById('toast').textContent)", timeout=6000)
+    except Exception:
+        pass
+    toast = page.evaluate("document.getElementById('toast').textContent")
+    page.screenshot(path=SHOTS / "homes_need_a_house.png")
+    ok(f"homes: a town with four Nureens and no house says so in plain words on opening ({toast!r})", toast == "4 Nureens need a home. Build a house!")
+    ok(f"homes: no page errors after opening {errors}", not errors)
+    ctx.close()
+
+
+def homes_run(browser, ok):
+    homes_play(browser, ok)
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 1024, "height": 768}, False, "laptop"),
+                             ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
+        homes_shop(browser, ok, size, phone, tag)
 
 
 # ---------- Bayan's mails of 11 December, 10:52 to 11:05 (E2E_ONLY=dec11, DEC11_ONLY=1,2 runs some) ----------
@@ -4070,15 +4304,16 @@ def prayer_quiet(browser, ok):
     page.click("[data-testid=item-tent]", force=True)
     page.mouse.click(640, 300)
     page.click("[data-testid=shovel]", force=True)
+    page.click("[data-testid=hand]", force=True)
     page.click("[data-testid=start-battle]", force=True)
     page.wait_for_timeout(600)
     # a tap on something placed does not pick it up
     water = page.evaluate("(() => { const it = window.__game.state.world.items.find(i => i.kind.startsWith('water')); return window.__game.cellToScreen(it.col, it.row); })()")
     page.mouse.click(water["x"], water["y"])
     page.wait_for_timeout(300)
-    st = page.evaluate("({ tool: window.__game.state.tool, mode: window.__game.state.mode, on: window.__game.prayerScene().on })")
-    ok(f"prayer quiet: pressing them does nothing: no tool, no battle, nothing built ({st})",
-       st["tool"] is None and st["mode"] == "city" and st["on"] and len(page.evaluate("window.__game.state.world.items")) == n0 and stars(page) == s0)
+    st = page.evaluate("({ tool: window.__game.state.tool, edit: window.__game.state.edit, mode: window.__game.state.mode, on: window.__game.prayerScene().on })")
+    ok(f"prayer quiet: pressing them does nothing: no tool, no hand, no battle, nothing built ({st})",
+       st["tool"] is None and st["edit"] is False and st["mode"] == "city" and st["on"] and len(page.evaluate("window.__game.state.world.items")) == n0 and stars(page) == s0)
     page.wait_for_timeout(16000)
     pose = page.evaluate("({ tilt: window.__tilt, front: window.__game.city().lanterns.filter(l => l.praying).map(l => l.facing) })")
     ok(f"prayer quiet: in every pose her face stays upright and to the front (largest tilt {pose['tilt']} degrees, facing {set(pose['front'])})", pose["tilt"] == 0 and pose["front"] and set(pose["front"]) == {"down"})
@@ -5043,11 +5278,34 @@ def judge_town(browser, ok, phone, old_save, tag):
           return best && best.slice(0, 2); }})()""")
         a = page.evaluate(f"window.__game.cellToScreen({tent['col']} + 1, {tent['row']} + 1)")
         b = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
+        # the hand off (Bayan, 13 December 14:58): a drag that starts on the tent pans the world and leaves the tent where it is
+        s0 = scroll(page)
+        canvas_drag(page, phone, cdp, (a["x"], a["y"]), (b["x"], b["y"]), steps=12)
+        page.wait_for_timeout(400)
+        still = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
+        s1 = scroll(page)
+        ok(f"judge ({tag}): with the hand off, dragging the tent pans the world and the tent stays ({tent['col']},{tent['row']} -> {still['col']},{still['row']}; view {s0} -> {s1}; hand {page.evaluate('window.__game.state.tool')})",
+           [still["col"], still["row"]] == [tent["col"], tent["row"]] and s0 != s1 and page.evaluate("window.__game.state.tool") is None)
+        # the view back where it was, so the spot to drag it to is on screen again
+        page.evaluate(f"window.__game.camera().setScroll({s0[0]}, {s0[1]})")
+        page.wait_for_timeout(200)
+        # a tap on it with the hand off picks nothing up
+        a = page.evaluate(f"window.__game.cellToScreen({tent['col']} + 1, {tent['row']} + 1)")
+        canvas_tap(page, phone, cdp, a["x"], a["y"])
+        page.wait_for_timeout(200)
+        ok(f"judge ({tag}): with the hand off, a tap on the tent picks nothing up ({page.evaluate('window.__game.state.tool')})", page.evaluate("window.__game.state.tool") is None)
+        # the hand on: pressed, the same drag carries the tent
+        hit = real_press(page, phone, "[data-testid=hand]")
+        page.wait_for_timeout(150)
+        pressed = page.evaluate("[window.__game.state.edit, document.querySelector('[data-testid=hand]').getAttribute('aria-pressed'), document.querySelector('[data-testid=hand]').classList.contains('selected')]")
+        ok(f"judge ({tag}): a press on the hand turns it on and shows it pressed ({hit}, {pressed})", hit == "hand" and pressed == [True, "true", True])
+        a = page.evaluate(f"window.__game.cellToScreen({tent['col']} + 1, {tent['row']} + 1)")
+        b = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
         canvas_drag(page, phone, cdp, (a["x"], a["y"]), (b["x"], b["y"]), steps=12)
         page.wait_for_timeout(400)
         moved = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
-        ok(f"judge ({tag}): pressing on the tent and dragging it moves it, and letting go puts it down there ({tent['col']},{tent['row']} -> {moved['col']},{moved['row']}, wanted {to}; hand {page.evaluate('window.__game.state.tool')})",
-           [moved["col"], moved["row"]] == to and page.evaluate("window.__game.state.tool") is None)
+        ok(f"judge ({tag}): with the hand on, pressing on the tent and dragging it moves it, and letting go puts it down there; the hand stays on ({tent['col']},{tent['row']} -> {moved['col']},{moved['row']}, wanted {to}; hand {page.evaluate('window.__game.state.tool')})",
+           [moved["col"], moved["row"]] == to and page.evaluate("window.__game.state.tool") is None and page.evaluate("window.__game.state.edit"))
         # tap it, tap where it goes
         a = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
         canvas_tap(page, phone, cdp, a["x"], a["y"])
@@ -5068,10 +5326,12 @@ def judge_town(browser, ok, phone, old_save, tag):
         page.wait_for_timeout(250)
         undone = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
         ok(f"judge ({tag}): Undo takes the last move back ({undone['col']},{undone['row']})", [undone["col"], undone["row"]] == to)
-        # the shovel digs it up and gives half back
+        # the shovel digs it up and gives half back; taking it up turns the hand off
         s0 = stars(page)
         real_press(page, phone, "[data-testid=shovel]")
         page.wait_for_timeout(150)
+        ok(f"judge ({tag}): the shovel taken up turns the hand off ({page.evaluate('[window.__game.state.edit, window.__game.state.tool]')})",
+           not page.evaluate("window.__game.state.edit") and page.evaluate("document.querySelector('[data-testid=hand]').getAttribute('aria-pressed')") == "false")
         a = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
         canvas_tap(page, phone, cdp, a["x"], a["y"])
         page.wait_for_timeout(700)
@@ -5080,6 +5340,16 @@ def judge_town(browser, ok, phone, old_save, tag):
         real_press(page, phone, "[data-testid=shovel]")
         page.wait_for_timeout(150)
         ok(f"judge ({tag}): pressing the shovel again puts it away", page.evaluate("window.__game.state.tool") is None)
+        # the hand while the shovel is held puts the shovel away; pressed again, the hand goes off
+        real_press(page, phone, "[data-testid=shovel]")
+        page.wait_for_timeout(150)
+        real_press(page, phone, "[data-testid=hand]")
+        page.wait_for_timeout(150)
+        both = page.evaluate("[window.__game.state.edit, window.__game.state.tool, document.querySelector('[data-testid=shovel]').getAttribute('aria-pressed')]")
+        real_press(page, phone, "[data-testid=hand]")
+        page.wait_for_timeout(150)
+        ok(f"judge ({tag}): the hand pressed with the shovel held puts the shovel away, and pressed again goes off ({both}, then {page.evaluate('window.__game.state.edit')})",
+           both == [True, None, "false"] and page.evaluate("window.__game.state.edit") is False)
     # a flower lamp left standing in the mushroom world: every change of tool threw with one in the town, so Start battle stuck half way (Bayan's "Start battle is not working")
     look = page.evaluate(MINIMAP_POINT, list(WORLD_LOOK["mushroom"]))
     page.touchscreen.tap(look["x"], look["y"]) if phone else page.mouse.click(look["x"], look["y"])
@@ -5157,15 +5427,72 @@ def judge_normal(browser, ok):
     ok(f"judge (normal link): a tent goes down with a real click ({spot}, {tent and [tent['col'], tent['row']]})", tent and [tent["col"], tent["row"]] == spot)
     to = page.evaluate(f"""(() => {{ const g = window.__game, it = g.state.world.items.find(i => i.kind === 'tent'); for (const [dc, dr] of [[3, 0], [-3, 0], [0, 3], [3, 2], [-3, 2]]) {{
       const old = [it.col, it.row]; it.col = -999; const free = g.placeProblem('tent', old[0] + dc, old[1] + dr) === null; [it.col, it.row] = old; if (free) return [old[0] + dc, old[1] + dr]; }} return null; }})()""")
+    # things move only with the hand on (Bayan, 13 December 14:58)
+    real_press(page, False, "[data-testid=hand]")
+    page.wait_for_timeout(150)
     a = page.evaluate(f"window.__game.cellToScreen({spot[0]} + 1, {spot[1]} + 1)")
     b = page.evaluate(f"window.__game.cellToScreen({to[0]} + 1, {to[1]} + 1)")
     canvas_drag(page, False, cdp, (a["x"], a["y"]), (b["x"], b["y"]), steps=12)
     page.wait_for_timeout(300)
     moved = page.evaluate(f"window.__game.state.world.items.find(i => i.id === {tent['id']})")
-    ok(f"judge (normal link): pressing on the tent and dragging moves it ({moved['col']},{moved['row']}, wanted {to})", [moved["col"], moved["row"]] == to)
+    ok(f"judge (normal link): with the hand on, pressing on the tent and dragging moves it ({moved['col']},{moved['row']}, wanted {to})", [moved["col"], moved["row"]] == to)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    ok(f"judge (normal link): Esc turns the hand off ({page.evaluate('window.__game.state.edit')})", page.evaluate("window.__game.state.edit") is False)
     judge_battles(page, False, ok, "normal link")
     ok(f"judge (normal link): no page errors {errors}", not errors)
     ctx.close()
+
+
+# The hand under the shovel (Bayan, 13 December 14:58): at each size it sits right under the shovel, inside the
+# bar, overlapping nothing, at least 40 pixels each way; greyed and dead while the Nureens pray.
+HAND_LAYOUT = """() => {
+  const box = el => el.getBoundingClientRect();
+  const hand = document.querySelector('[data-testid=hand]'), shovel = document.querySelector('[data-testid=shovel]');
+  const h = box(hand), sh = box(shovel), bar = box(document.getElementById('bar'));
+  const seen = el => { const b = box(el); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const others = [...document.querySelectorAll('#bar button, #bar canvas, #bar #stars, #bar [role=progressbar]')]
+    .filter(el => el !== hand && !el.contains(hand) && !hand.contains(el) && seen(el));
+  // what shows of each: an item or tab scrolled out of its strip is clipped by the strip
+  const shown = el => { const b = box(el), strip = el.parentElement.closest('.items, .tabs, .world-tabs'); if (!strip) return b; const s = box(strip);
+    return { left: Math.max(b.left, s.left), right: Math.min(b.right, s.right), top: Math.max(b.top, s.top), bottom: Math.min(b.bottom, s.bottom) }; };
+  const hits = others.filter(el => { const b = shown(el); return Math.min(b.right, h.right) - Math.max(b.left, h.left) > 0.5 && Math.min(b.bottom, h.bottom) - Math.max(b.top, h.top) > 0.5; })
+    .map(el => el.dataset.testid || el.id || el.className);
+  return { under: h.top >= sh.bottom - 0.5 && h.top - sh.bottom < 12 && Math.abs((h.left + h.right) / 2 - (sh.left + sh.right) / 2) < 2,
+    inBar: h.top >= bar.top && h.bottom <= bar.bottom && h.left >= bar.left && h.right <= bar.right,
+    big: h.width >= 40 && h.height >= 40, hits, hand: [h.left, h.top, h.width, h.height].map(Math.round), shovel: [sh.left, sh.top, sh.width, sh.height].map(Math.round) }; }"""
+HAND_SHOTS = Path(os.environ.get("HAND_SHOTS", str(SHOTS)))
+
+
+def judge_hand(browser, ok):
+    sizes = [("desktop", {"width": 1280, "height": 800}, False), ("1024", {"width": 1024, "height": 768}, False),
+             ("phone", {"width": 390, "height": 844}, True), ("phone on its side", {"width": 844, "height": 390}, True)]
+    for tag, size, phone in sizes:
+        ctx, page, errors = fresh_page(browser, size, phone)
+        page.wait_for_timeout(400)
+        lay = page.evaluate(HAND_LAYOUT)
+        ok(f"hand ({tag}): the hand sits right under the shovel, inside the bar, at least 40 pixels each way, overlapping nothing ({lay})",
+           lay["under"] and lay["inBar"] and lay["big"] and not lay["hits"])
+        real_press(page, phone, "[data-testid=hand]")
+        page.wait_for_timeout(200)
+        bar = page.locator("#bar").bounding_box()
+        page.screenshot(path=str(HAND_SHOTS / f"hand_{tag.replace(' ', '_')}.png"))
+        page.screenshot(path=str(HAND_SHOTS / f"hand_{tag.replace(' ', '_')}_bar.png"), clip={"x": bar["x"] - 4, "y": bar["y"] - 4, "width": bar["width"] + 8, "height": bar["height"] + 8})
+        sel = page.evaluate("[window.__game.state.edit, document.querySelector('[data-testid=hand]').classList.contains('selected')]")
+        ok(f"hand ({tag}): pressed, it shows pressed like the shovel ({sel})", sel == [True, True])
+        if tag == "desktop":
+            # while the Nureens pray it is greyed like the shovel and does nothing
+            real_press(page, phone, "[data-testid=hand]")
+            page.evaluate("(() => { window.__game.city().praying = true; window.__game.bus.emit('prayer-start'); })()")
+            page.wait_for_timeout(150)
+            grey = page.evaluate("['shovel', 'hand'].map(t => { const cs = getComputedStyle(document.querySelector(`[data-testid=${t}]`)); return [cs.opacity, cs.filter]; })")
+            page.click("[data-testid=hand]", force=True)
+            page.wait_for_timeout(150)
+            ok(f"hand ({tag}): while they pray the hand is greyed like the shovel and a press does nothing ({grey}, {page.evaluate('window.__game.state.edit')})",
+               grey[0] == grey[1] and grey[1][0] == "0.4" and page.evaluate("window.__game.state.edit") is False)
+            page.evaluate("(() => { window.__game.city().praying = false; window.__game.bus.emit('prayer-end'); })()")
+        ok(f"hand ({tag}): no page errors {errors}", not errors)
+        ctx.close()
 
 
 def judge_run(browser, ok):
@@ -5176,7 +5503,8 @@ def judge_run(browser, ok):
              "phone": lambda: judge_town(gpu_browser, ok, True, False, "phone"),
              "phoneold": lambda: judge_town(gpu_browser, ok, True, True, "phone, old save"),
              "idle": lambda: judge_idle(gpu_browser, ok, False, "desktop idle"),
-             "normal": lambda: judge_normal(gpu_browser, ok)}
+             "normal": lambda: judge_normal(gpu_browser, ok),
+             "hand": lambda: judge_hand(browser, ok)}
     pick = os.environ.get("JUDGE_ONLY")
     try:
         for k, run in parts.items():
@@ -5192,7 +5520,7 @@ INTRO_OUT = Path(os.environ.get("INTRO_OUT", "")) if os.environ.get("INTRO_OUT")
 WELCOME_TEXT = ("Welcome to Nureen's world!", "Nureen Lanterns live in the desert. Help them build a town! Fog lies at the edge of the land. A lantern that wanders too close gets lost in it. Bring her home by reciting surahs. Each time she comes home, you earn stars and the fog lifts from more land.", "Start!")
 FULL_TEXT = "Something is in the way! Tap the shovel, then tap a tree or a rock to collect it."
 CLEARED_TEXT = "You just earned {n} stars and cleared space to build! You can also earn stars with a Quran challenge."
-MOVE_TEXT = "Trees and rocks can move! Hold one and drag it to a new spot."
+MOVE_TEXT = "Trees and rocks can move! Tap the hand, then drag one to a new spot."
 FIRST_BATTLE_TITLE = "Bring Nureen home!"
 FIRST_BATTLE_TEXT = "Nureen is waiting on a little island in the fog. Recite surahs to build her a bridge home! If you get stuck, ask for a hint. Every Quran challenge takes one to three surahs."
 PULSE = "['btn-shovel', 'btn-battle'].map(id => document.getElementById(id).classList.contains('hint-pulse'))"
@@ -5422,10 +5750,17 @@ def tutorial_run(browser, ok):
     panel = page.evaluate(TIP_NOW)
     ok(f"tutorial 4: the first tap on a rock with nothing in hand shows the panel that they move, and does not pick it up ({panel}, {page.evaluate('window.__game.state.tool')})",
        panel == ["move", "", MOVE_TEXT, "OK"] and page.evaluate("window.__game.state.tool") is None)
+    hand = page.evaluate("['hint-pulse', 'hint-lift'].map(c => document.getElementById('btn-hand').classList.contains(c))")
+    top = page.evaluate("(() => { const b = document.getElementById('btn-hand').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && (e.id === 'btn-hand' || e.parentElement.id === 'btn-hand'); })()")
+    ok(f"tutorial 4: the hand blinks above the panel's shade and can be pressed there ({hand}, {top})", hand == [True, True] and top)
     tut_shot(page, "panel_move.png")
-    page.click("[data-testid=tip-move]")
+    # the hand pressed through the panel closes it and turns the hand on (Bayan, 13 December 14:58)
+    page.click("#btn-hand")
     page.wait_for_timeout(300)
-    # dragging a rock and a tree moves them
+    ok(f"tutorial 4: pressing the hand closes the panel and turns the hand on; it stops blinking ({page.evaluate(TIP_NOW)}, {page.evaluate('window.__game.state.edit')})",
+       page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.edit") is True
+       and not page.evaluate("document.getElementById('btn-hand').classList.contains('hint-pulse')"))
+    # with the hand on, dragging a rock and a tree moves them
     for kinds, label in ((ROCKS, "rock"), (TREES, "tree")):
         it = page.evaluate(FIRST_OF, kinds)
         a = item_point(page, it["base"])
@@ -5444,8 +5779,24 @@ def tutorial_run(browser, ok):
             now = page.evaluate(f"(() => {{ const i = window.__game.state.world.items.find(i => i.id === {it['id']}); return [i.col, i.row]; }})()")
             moved = now != [it["col"], it["row"]]
             break
-        ok(f"tutorial 4: dragging a {label} moves it ({it['col']},{it['row']} to {now if moved else 'nowhere'}), with nothing left in hand",
+        ok(f"tutorial 4: with the hand on, dragging a {label} moves it ({it['col']},{it['row']} to {now if moved else 'nowhere'}), with nothing left in hand",
            moved and page.evaluate("window.__game.state.tool") is None and page.evaluate(TIP_NOW) is None)
+    # the hand off again: a drag from a rock pans the world and leaves the rock where it is
+    page.click("#btn-hand")
+    page.wait_for_timeout(200)
+    it = page.evaluate(FIRST_OF, ROCKS)
+    a = item_point(page, it["base"])
+    s0 = scroll(page)
+    page.mouse.move(a["x"], a["y"])
+    page.mouse.down()
+    for k in range(1, 11):
+        page.mouse.move(a["x"] + 12 * k, a["y"] + 6 * k)
+        page.wait_for_timeout(16)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    now = page.evaluate(f"(() => {{ const i = window.__game.state.world.items.find(i => i.id === {it['id']}); return [i.col, i.row]; }})()")
+    ok(f"tutorial 4: with the hand off, dragging a rock pans the world and the rock stays ({it['col']},{it['row']} -> {now}; {s0} -> {scroll(page)})",
+       now == [it["col"], it["row"]] and scroll(page) != s0 and page.evaluate("window.__game.state.tool") is None)
     # each panel only once
     page.evaluate("window.__game.city().calm = true")
     tree = page.evaluate(FIRST_OF, TREES)
@@ -5462,7 +5813,13 @@ def tutorial_run(browser, ok):
     pt = item_point(page, rock["base"])
     page.mouse.click(pt["x"], pt["y"])
     page.wait_for_timeout(300)
-    ok(f"tutorial: a second tap on a rock picks it up, no panel ({page.evaluate('window.__game.state.tool')})", page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool && window.__game.state.tool.type") == "move")
+    ok(f"tutorial: a second tap on a rock with the hand off shows no panel and picks nothing up, a line says to tap the hand ({page.evaluate('window.__game.state.tool')}, {page.inner_text('#toast')!r})",
+       page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool") is None and page.inner_text("#toast") == "Tap the hand to move things.")
+    page.click("#btn-hand")
+    pt = item_point(page, rock["base"])
+    page.mouse.click(pt["x"], pt["y"])
+    page.wait_for_timeout(300)
+    ok(f"tutorial: with the hand on a tap on a rock picks it up, no panel ({page.evaluate('window.__game.state.tool')})", page.evaluate(TIP_NOW) is None and page.evaluate("window.__game.state.tool && window.__game.state.tool.type") == "move")
     page.keyboard.press("Escape")
     page.reload()
     page.wait_for_load_state("networkidle")
@@ -5470,6 +5827,16 @@ def tutorial_run(browser, ok):
     page.evaluate("window.__noHints = false")
     saved = page.evaluate("JSON.parse(localStorage.getItem('lantern-game-world')).tips")
     ok(f"tutorial: the panels seen are kept in the save, none shows after a reload ({saved}, {page.evaluate(TIP_NOW)})", saved == {"full": True, "cleared": True, "move": True} and page.evaluate(TIP_NOW) is None)
+    # How to play's Building page, where it explains the shovel, says what the hand does (Bayan, 13 December 14:58)
+    page.click("[data-testid=help]")
+    page.wait_for_timeout(200)
+    page.click("[data-testid=tutorial-next]")
+    page.wait_for_timeout(200)
+    building = [page.inner_text("#tut-title"), page.inner_text("#tut-text")]
+    tut_shot(page, "how_to_play_hand.png")
+    ok(f"tutorial: How to play's Building page tells of the hand right after the shovel ({building})",
+       building[0] == "Building" and "The shovel takes an item away and gives you back half of what it cost. Use the hand to pick things up and move them." in building[1])
+    page.keyboard.press("Escape")
     ok(f"tutorial: no page errors {errors}", not errors)
     ctx.close()
 
@@ -5568,9 +5935,9 @@ def main() -> int:
             ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
-        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "rugs"):
+        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes", "rugs"):
             {"tutorial": tutorial_run, "judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "rugs": rugs_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run, "rugs": rugs_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
@@ -5791,12 +6158,15 @@ def main() -> int:
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
-          const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
-          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top,
+          const stars = box('[data-testid=stars]'), panel = box('#battle-panel'), fog = box('#battle-panel .meter .bar');
+          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top, panelMid: panel.left + panel.width / 2,
+                   panelRight: panel.right, fogBottom: fog.bottom,
                    build: getComputedStyle(document.getElementById('inventory')).display, minimap: getComputedStyle(document.getElementById('minimap')).display };
         }""")
-        ok(f"battle: the stars sit at the top left, above the battle panel (Bayan's drawing, 10 December) ({layout})",
-           page.is_visible("[data-testid=stars]") and layout["starsLeft"] < 40 and layout["starsTop"] < 40 and layout["starsBottom"] <= layout["panelTop"])
+        # Bayan, 13 December 14:58: at the top left they covered the house, so they sit in the panel under the Fog bar
+        ok(f"battle: the stars sit in the battle panel at its upper right, under the Fog bar ({layout})",
+           page.is_visible("[data-testid=stars]") and layout["starsLeft"] >= layout["panelMid"] and layout["starsLeft"] < layout["panelRight"]
+           and layout["starsTop"] >= layout["fogBottom"] - 0.5 and layout["starsTop"] - layout["fogBottom"] < 16)
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         # the side each won battle's lantern was taken from, kept at the win (the next capture sets a new one)
         page.evaluate("window.__game.bus.on('battle-won', () => (window.__sides ??= []).push(window.__game.state.world.captureSide))")
@@ -6009,8 +6379,9 @@ def main() -> int:
         ok("a new path tile joins up with the path next to it", joined)
         page.keyboard.press("Escape")
         # Bayan, 12 December 13:18: a path piece picked up shows red stripes on the spot it came from, until it is put
-        # down or the move is called off
+        # down or the move is called off; things move only with the hand on (Bayan, 13 December 14:58)
         page.wait_for_timeout(200)
+        page.click("[data-testid=hand]")
         click_cell(page, end[0], end[1])
         page.wait_for_timeout(300)
         mark = page.evaluate("window.__game.city().movedRect")
@@ -6019,7 +6390,9 @@ def main() -> int:
            tool.get("type") == "move" and mark == {"x": end[0] * 64, "y": end[1] * 64, "w": 64, "h": 64})
         page.keyboard.press("Escape")
         page.wait_for_timeout(200)
-        ok("Escape puts it back and the stripes go", page.evaluate("window.__game.city().movedRect") is None and page.evaluate("window.__game.state.tool") is None)
+        ok("Escape puts it back and the stripes go, and the hand goes off", page.evaluate("window.__game.city().movedRect") is None and page.evaluate("window.__game.state.tool") is None
+           and page.evaluate("window.__game.state.edit") is False)
+        page.click("[data-testid=hand]")
         click_cell(page, end[0], end[1])
         page.wait_for_timeout(300)
         free = page.evaluate(f"""(() => {{ for (let r = {end[1]} + 2; r < 24; r++) for (let c = 8; c < 32; c++) if (window.__game.placeProblem('path', c, r) === null) return [c, r]; }})()""")
@@ -6141,7 +6514,7 @@ def finger_tap(cdp, page, a):
 
 
 PHONE_BAR = """() => {
-  const ids = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=undo]',
+  const ids = ['#minimap', '[data-testid=tab-buildings]', '[data-testid=item-tent]', '[data-testid=shovel]', '[data-testid=hand]', '[data-testid=undo]',
     '[data-testid=stars]', '[data-testid=start-battle]', '[data-testid=sound]'];
   const out = ids.map(s => { const b = document.querySelector(s).getBoundingClientRect();
     return { s, w: Math.round(b.width), h: Math.round(b.height), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 }; });
@@ -6367,6 +6740,11 @@ def touch_run(browser, ok):
     # item 3: tap a placed tent to pick it up, drag it, tap to put it down; Esc leaves it be
     first = page.evaluate(f"window.__game.state.world.items.find(i => i.kind === 'tent' && i.col === {target[0]} && i.row === {target[1]})")
     stars_before = page.evaluate("window.__game.state.world.stars")
+    # with the hand off a tap picks nothing up; things move only with the hand on (Bayan, 13 December 14:58)
+    finger_tap(cdp, page, scr(target[0] + 0.5, target[1] + 0.5))
+    ok(f"touch: with the hand off a tap on a placed tent picks nothing up ({page.evaluate('window.__game.state.tool')})", page.evaluate("window.__game.state.tool") is None)
+    page.tap("[data-testid=hand]")
+    page.wait_for_timeout(150)
     finger_tap(cdp, page, scr(target[0] + 0.5, target[1] + 0.5))
     tool = page.evaluate("window.__game.state.tool")
     g = page.evaluate(GHOST)

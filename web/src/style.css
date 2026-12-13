@@ -104,7 +104,7 @@ button { font: inherit; cursor: pointer; }
 .bar-buttons button { min-height: 40px; background: #fffaf0; border: 2px solid var(--sand-deep); border-radius: 12px; padding: 4px 8px; font-weight: 700; color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
 #btn-battle { background: #3a2550; color: #fff3d6; border-color: #120b1c; }
 #btn-battle:hover { background: #4b3166; }
-/* In a battle the bar goes; the stars and the sound symbol move to the top left (#hud). */
+/* In a battle the bar goes; the stars and the sound symbol move into the battle panel (#hud). */
 body.battle-mode #bar { display: none !important; }
 body.battle-mode .town-only { display: none !important; }
 /* How to play: a button in the bar on a computer, a round ? beside the shovel on an upright phone */
@@ -115,8 +115,11 @@ body.battle-mode .town-only { display: none !important; }
 /* the campfire's flame in the bar: the 5 x 5 sheet stepped through a row at a time */
 .item { position: relative; }
 .item { --fire-h: 50px; } /* the campfire picture's height in the bar */
-/* a pixel to the right of where it first was (Bayan, 9 December evening); a tenth of the campfire's height lower and 87% opaque, so the flames sit above the rocks (game doc, 10 December) */
-.item .flame { position: absolute; left: calc(50% - 20px + var(--fire-h) / 50); top: calc(-6px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
+/* a tenth of the campfire's height lower than at first and 87% opaque, so the flames sit above the rocks (game doc, 10 December);
+   its middle (x 65 of the 128 pixel frame, 18.3 of these 36 px) over the middle of the stones, x 107.5 of the picture's 200,
+   the picture 1.25 times as wide as high (Bayan, 13 December 15:10 and 15:13: in the shop the fire was off centre; the town's is fine);
+   5 px higher, Bayan 13 December 18:57: "the fire needs to go up a bit" */
+.item .flame { position: absolute; left: calc(50% - 18.3px + 0.0469 * var(--fire-h)); top: calc(-11px + 0.1 * var(--fire-h)); width: 36px; height: 44px; pointer-events: none; opacity: 0.87;
   background: url(/assets/fx/campfire_flame.png) 0 0 / 500% 500% no-repeat; animation: flame-x 0.4167s steps(5) infinite, flame-y 2.0833s steps(5) infinite; }
 @keyframes flame-x { to { background-position-x: 125%; } }
 @keyframes flame-y { to { background-position-y: 125%; } }
@@ -124,12 +127,24 @@ body.battle-mode .town-only { display: none !important; }
 .item .price { display: flex; align-items: center; gap: 2px; font-weight: 800; font-size: 0.85rem; }
 .item .price img { width: 16px; height: 16px; }
 .item.dear { opacity: 0.55; }
-.item.selected, #btn-shovel.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
-#btn-shovel, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
+/* how many Nureens a house has room for: a small lantern and the number in the card's top right corner (Karim and Bayan, 13 December) */
+.item .room { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 1px; padding: 0 4px; border-radius: 8px;
+  background: inherit; border: 1px solid; border-color: inherit; color: var(--ink); font-weight: 800; font-size: 0.75rem; line-height: 1; pointer-events: none; }
+.item .room::after { content: attr(data-room); }
+.item .room-lantern { width: 8px; height: 12px; background: url(/assets/ui/lantern_icon.png) center / contain no-repeat; }
+.item.selected, #btn-shovel.selected, #btn-hand.selected { border-color: var(--ok); background: #e7f7df; box-shadow: 0 0 0 3px rgba(47, 138, 58, 0.3); }
+#btn-shovel, #btn-hand, #btn-undo { min-width: 44px; min-height: 44px; padding: 0; border: 2px solid #ead2a2; background: #fffaf0; border-radius: 12px; display: grid; place-items: center; }
 #btn-undo { align-content: center; gap: 1px; font-size: 0.75rem; font-weight: 800; color: var(--ink); }
 #btn-undo svg { width: 22px; height: 22px; }
 #btn-undo:disabled { opacity: 0.45; cursor: default; }
-.shovel-icon { width: 40px; height: 40px; }
+.shovel-icon, .hand-icon { width: 40px; height: 40px; }
+/* the hand sits under the shovel, Undo beside the two (Bayan, 13 December 14:58) */
+#btn-shovel { grid-column: 1; grid-row: 1; }
+#btn-hand { grid-column: 1; grid-row: 2; }
+#btn-undo { grid-column: 2; grid-row: 1 / span 2; }
+/* with the hand on the pointer over the world is an open hand, closed while it carries something */
+body.hand-mode #game, body.hand-mode #game canvas { cursor: grab; }
+body.hand-holding #game, body.hand-holding #game canvas { cursor: grabbing; }
 /* While the shovel is in use the pointer over the world is a shovel; its hotspot is the blade tip. */
 body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/shovel.svg") 3 29, crosshair; }
 
@@ -144,6 +159,15 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #dark-bar { height: 100%; background: linear-gradient(90deg, #7f95a6, #b4c4cf); transition: width 0.8s; }
 #surah-pick h2 { margin: 10px 0 8px; font-size: 1.15rem; }
 #surah-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+/* in a battle the stars and the sound symbol sit in the panel, at the right end of the line under the Fog bar,
+   on every screen (Bayan, 13 December 14:58: at the top left they covered the house); the text wraps round
+   them, and whatever comes after clears them */
+#battle-panel #hud { position: static; float: right; margin: 6px 0 2px 8px; padding: 0 2px; gap: 0; z-index: auto; box-shadow: 0 2px 0 var(--bar-shadow); }
+#battle-panel #hud #stars { min-height: 40px; font-size: 1.1rem; padding: 0 6px 0 4px; }
+#battle-panel #hud #stars img { width: 22px; height: 22px; }
+#battle-panel #hud #btn-sound { min-width: 40px; min-height: 40px; }
+#battle-panel #hud #btn-sound svg { width: 24px; height: 24px; }
+#surah-list, #ayah-words, .recite-row { clear: both; }
 .surah { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; text-align: left; background: #fff; border: 2px solid #e2d3b8; border-radius: 12px; padding: 6px 10px; }
 .surah:hover { border-color: #4b3166; }
 /* a new surah (double power) has a gold rim round its name */
@@ -247,7 +271,7 @@ body.shovel-mode #game, body.shovel-mode #game canvas { cursor: url("/cursors/sh
 #prayer-pray { min-height: 40px; margin-left: 6px; padding: 2px 10px; background: var(--button-bg); border: 2px solid var(--sand-deep); border-radius: 999px; font-size: 0.85rem; font-weight: 800; color: var(--ink); white-space: nowrap; box-shadow: 0 3px 0 var(--bar-shadow); }
 #prayer-pray.on { background: var(--tick); border-color: var(--tick); color: var(--button-bg); }
 /* while the Nureens pray: building, the shovel, Undo and Start battle greyed out (Bayan, 11 December evening) */
-body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #btn-hand, body.praying #btn-undo, body.praying #btn-battle { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
 /* on a middle-sized screen (up to 1100 pixels: with 50 stars to start, the shop row had no room at 1024) the countdown tops the column of buttons at the right of the bar */
 @media (min-width: 701px) and (max-width: 1100px) {
   .bar-buttons #prayer-slot { display: flex; }
@@ -295,23 +319,23 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   .item > img { max-width: 52px; max-height: 42px; }
   .item { --fire-h: 41.6px; }
   #minimap { order: 2; width: 92px !important; height: 64px !important; border-width: 2px; }
-  .bar-tools { order: 3; display: flex; width: auto; flex: 1 1 auto; align-items: stretch; }
-  .bar-tools { justify-content: flex-end; }
-  #btn-shovel, #btn-undo { flex: 0 0 52px; }
+  /* How to play, the shovel with the hand under it, and Undo, at the right of the minimap */
+  .bar-tools { order: 3; display: grid; width: auto; flex: 1 1 auto; grid-template-columns: repeat(3, 52px); grid-template-rows: 44px 44px; gap: 4px; justify-content: end; }
+  #btn-help-tile { grid-column: 1; grid-row: 1 / span 2; }
+  #btn-shovel { grid-column: 2; }
+  #btn-hand { grid-column: 2; }
+  #btn-undo { grid-column: 3; }
   .bar-buttons { order: 4; flex: 1 1 100%; width: auto; grid-template-columns: 1fr; grid-auto-rows: 44px; }
   .bar-buttons button { min-height: 44px; font-size: 0.85rem; padding: 2px 4px; }
   #battle-panel { left: 6px; right: 6px !important; bottom: calc(6px + env(safe-area-inset-bottom)); height: min(56vh, 470px); padding: 8px 10px; touch-action: pan-y; }
   #surah-list { grid-template-columns: 1fr; }
   .surah { min-height: 48px; }
   .recite-head { flex-wrap: wrap; gap: 4px 12px; }
-  /* in a battle the stars and the sound symbol sit in the panel, at the right end of the line under the Darkness bar;
-     the text wraps round them, and whatever comes after clears them */
-  #battle-panel #hud { position: static; float: right; margin: 6px 0 2px 8px; padding: 0 2px; gap: 0; z-index: auto; box-shadow: 0 2px 0 var(--bar-shadow); }
+  /* in a battle the box in the panel is smaller on a phone */
   #battle-panel #hud #stars { min-height: 32px; font-size: 0.95rem; padding: 0 4px 0 2px; }
   #battle-panel #hud #stars img { width: 18px; height: 18px; }
   #battle-panel #hud #btn-sound { min-width: 32px; min-height: 32px; }
   #battle-panel #hud #btn-sound svg { width: 20px; height: 20px; }
-  #surah-list, #ayah-words, .recite-row { clear: both; }
   #recite .recite-head { display: block; }
   #recite .recite-head > * { margin-right: 12px; }
   #ayah-words { font-size: 1.55rem; }
@@ -349,11 +373,9 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   #tut-img { height: 60px; }
 }
 
-/* In a battle the stars and the sound symbol sit in one small box at the top left of the screen (Bayan's drawing, game doc 10 December). */
+/* In a battle the stars and the sound symbol sit in one small box (#hud), placed in the battle panel above. */
 #hud { position: fixed; z-index: 5; display: flex; gap: 4px; align-items: center; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); padding: 4px; background: var(--panel); border: 2px solid var(--sand-deep); border-radius: 999px; box-shadow: 0 3px 0 var(--bar-shadow); }
 #hud #btn-sound, #hud #stars { border: 0; box-shadow: none; background: transparent; }
-/* a message in a battle shows below that box */
-body.battle-mode #toast { top: calc(68px + env(safe-area-inset-top)); }
 .help-tile .q { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--sand); font-size: 1.5rem; font-weight: 800; }
 
 /* Texts that read themselves out when tapped (game doc, 10 December): a small speaker after them */
