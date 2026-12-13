@@ -2462,7 +2462,7 @@ def doc10_5(browser, ok):
        and all(b is not None and abs(b - t0) < 60000 for b in now["born"][4:]))
     ok(f"5: the new lanterns are half size, the first four full ({now['sizes']})", now["sizes"][:4] == [1.0] * 4 and all(abs(x - 0.5) < 0.01 for x in now["sizes"][4:]))
     toasts = page.evaluate("window.__toasts")
-    ok(f"5: a few words and a chime greet her ({toasts}, {page.evaluate('window.__fx')})", "A new lantern!" in toasts and "coin" in page.evaluate("window.__fx"))
+    ok(f"5: a few words and a chime greet her ({toasts}, {page.evaluate('window.__fx')})", any(t.startswith("A new lantern!") for t in toasts) and "coin" in page.evaluate("window.__fx"))
     near = page.evaluate("""(() => { const s = window.__game.city(), v = s.cameras.main.worldView; return s.newborn.every(l => v.contains(l.x, l.y)); })()""")
     ok("5: the view goes to where they are born", near)
     # three and a half days on they are three quarters of full size; after a week, full size; a reload keeps them
@@ -2771,7 +2771,7 @@ def worlds_tabs(browser, ok, size, phone, tag):
     page.evaluate(f"window.__game.bus.emit('cell-clicked', {spot[0]}, {spot[1]})")
     page.wait_for_timeout(300)
     placed = page.evaluate(f"window.__game.state.world.items.filter(i => i.kind === 'm_house_small' && i.col === {spot[0]} && i.row === {spot[1]}).length")
-    ok(f"worlds ({tag}): a mushroom house goes on mushroom land for its price ({spot}, {stars0} -> {stars(page)})", placed == 1 and stars(page) == stars0 - 50)
+    ok(f"worlds ({tag}): a mushroom house goes on mushroom land for its price ({spot}, {stars0} -> {stars(page)})", placed == 1 and stars(page) == stars0 - 30)
     look_at(page, spot[0] + 1, spot[1] + 1)
     page.screenshot(path=SHOTS / f"w_{tag}_mushroom_item.png")
     # a mushroom thing on desert land is refused, like dark land
@@ -2784,7 +2784,7 @@ def worlds_tabs(browser, ok, size, phone, tag):
     page.wait_for_timeout(200)
     st = page.evaluate(WORLDS_STATE)
     ok(f"worlds ({tag}): a mushroom rock on the desert is refused and costs nothing ({st['toast']!r})",
-       len(page.evaluate("window.__game.state.world.items")) == before and st["stars"] == stars0 - 50 and st["toast"] == "This goes on Mushroom land.")
+       len(page.evaluate("window.__game.state.world.items")) == before and st["stars"] == stars0 - 30 and st["toast"] == "This goes on Mushroom land.")
     ghost = page.evaluate("(() => { const s = window.__game.city(); s.pointerCell = [20, 10]; s.updateGhost(); return s.ghost.tintTopLeft; })()")
     ok(f"worlds ({tag}): its placing square shows red there ({ghost})", ghost == 0xff8080)
     # and a desert tent on mushroom land too
@@ -3242,6 +3242,155 @@ def worlds_run(browser, ok):
         worlds_desert(browser, ok, size, phone, tag)
         worlds_tabs(browser, ok, size, phone, tag)
         worlds_demo(browser, ok, size, phone, tag)
+
+
+# ---------- Karim and Bayan, 13 December 15:47: room for so many Nureens in a house, cheaper mushroom houses (E2E_ONLY=homes) ----------
+
+ROOM_WANT = {"desert": {"tent": 1, "castle_square": 2, "castle_round": 2, "house3": 3, "house2": 4, "house1": 6},
+             "mushroom": {"m_house_small": 1, "m_house": 2, "m_house_big": 4},
+             "shipwreck": {"s_hut": 1, "s_cabin": 2, "s_house_tall": 4, "s_house": 6}}
+# each building card in the shop: its price, the room shown in its corner, and where the corner badge sits
+SHOP_ROOMS = """(() => { const out = {};
+  for (const b of document.querySelectorAll('#inventory .item[data-testid^=item-]')) {
+    const k = b.dataset.testid.slice(5), r = b.querySelector('.room');
+    const card = b.getBoundingClientRect(), price = b.querySelector('.price').getBoundingClientRect();
+    if (!r) { out[k] = { room: null }; continue; }
+    const box = r.getBoundingClientRect(), icon = r.querySelector('.room-lantern').getBoundingClientRect();
+    const inside = box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5;
+    const clearOfPrice = box.bottom <= price.top + 0.5 || box.left >= price.right - 0.5;
+    out[k] = { room: +getComputedStyle(r, '::after').content.replace(/"/g, ''), price: +b.querySelector('.price').textContent, text: b.innerText.trim(),
+      label: b.getAttribute('aria-label'), title: b.title, inside, clearOfPrice, icon: icon.width > 4 && icon.height > 6, w: Math.round(box.width), h: Math.round(box.height) }; }
+  return out; })()"""
+# how many lanterns each house holds, and the homes as the town gives them
+HOMES_NOW = """(() => { const g = window.__game, s = g.city(), out = {};
+  for (const it of g.state.world.items) { const room = g.items[it.kind].room; if (!room) continue;
+    out[it.id] = { kind: it.kind, room, inside: s.lanterns.filter(l => l.inside && l.inside.id === it.id).length }; }
+  return { houses: out, homes: s.homes.slice(), n: s.lanterns.length, toast: document.getElementById('toast').textContent }; })()"""
+
+
+def homes_shop(browser, ok, size, phone, tag):
+    # the shop shows each house's room, in every world, and nothing spills out of its card
+    if phone:
+        ctx = browser.new_context(viewport=size, has_touch=True, is_mobile=True, device_scale_factor=2)
+    else:
+        ctx = browser.new_context(viewport=size)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear(); localStorage.setItem('lantern-game-world', JSON.stringify({ version: 10, stars: 31, land: { rects: [[12, 8, 28, 20]] }, items: [], recited: {}, nextId: 1, tutorialDone: true }))")
+    page.goto(URL + "?worlds=open")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(2500)
+    page.click("[data-testid=welcome-start]")
+    page.evaluate("window.__game.city().calm = true")
+    page.wait_for_timeout(400)
+    for world, at in (("desert", (20, 14)), ("mushroom", (20, -12)), ("shipwreck", (20, 40))):
+        look_at(page, *at)
+        page.wait_for_timeout(300)
+        press(page, phone, f"[data-testid=world-{world}]")
+        page.wait_for_timeout(200)
+        press(page, phone, "[data-testid=tab-buildings]")
+        page.wait_for_timeout(200)
+        shop = page.evaluate(SHOP_ROOMS)
+        want = ROOM_WANT[world]
+        ok(f"homes shop ({tag}, {world}): each house shows the room from Karim's list ({ {k: v['room'] for k, v in shop.items()} })",
+           {k: shop.get(k, {}).get("room") for k in want} == want)
+        ok(f"homes shop ({tag}, {world}): the badge sits inside its card, clear of the price, with its little lantern ({ {k: (v.get('w'), v.get('h')) for k, v in shop.items()} })",
+           all(shop[k]["inside"] and shop[k]["clearOfPrice"] and shop[k]["icon"] for k in want))
+        ok(f"homes shop ({tag}, {world}): the card's text is still only its price, the room is in its name for a screen reader and on hover ({[shop[k]['label'] for k in want][:2]})",
+           all(shop[k]["text"] == str(shop[k]["price"]) and f"room for {want[k]} nureen" in shop[k]["label"].lower() and f"Room for {want[k]}" in shop[k]["title"] for k in want))
+        if world == "mushroom":
+            ok(f"homes shop ({tag}): the mushroom houses cost 30, 50 and 80 ({ {k: shop[k]['price'] for k in want} })",
+               {k: shop[k]["price"] for k in want} == {"m_house_small": 30, "m_house": 50, "m_house_big": 80})
+        if world != "desert":
+            page.screenshot(path=SHOTS / f"homes_{tag}_shop_{world}.png")
+        else:
+            page.screenshot(path=SHOTS / f"homes_{tag}_shop_desert.png")
+    ok(f"homes shop ({tag}): no page errors {errors}", not errors)
+    ctx.close()
+
+
+def homes_play(browser, ok):
+    # an old town with a tent and four lanterns, all saved as living in it; a square tower (room for 2) built after
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    spot = page.evaluate(FIND_SPOT, ["tent", "desert", 20, 15])
+    page.evaluate(f"""(() => {{ const w = window.__game.state.world; w.tutorialDone = true;
+      w.items.push({{ id: w.nextId++, kind: 'tent', col: {spot[0]}, row: {spot[1]} }});
+      w.lanterns = Array.from({{ length: 6 }}, () => ({{ born: null, home: 1 }}));
+      localStorage.setItem('lantern-game-world', JSON.stringify(w)); }})()""")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1500)
+    spot2 = page.evaluate(FIND_SPOT, ["castle_square", "desert", 24, 11])
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; w.items.push({{ id: w.nextId++, kind: 'castle_square', col: {spot2[0]}, row: {spot2[1]} }}); g.bus.emit('world-changed'); }})()""")
+    page.evaluate("window.__game.city().calm = true")
+    st = page.evaluate(HOMES_NOW)
+    homes = st["homes"]
+    counted = {}
+    for h in homes:
+        if h is not None:
+            counted[h] = counted.get(h, 0) + 1
+    rooms = {int(k): v["room"] for k, v in st["houses"].items()}
+    ok(f"homes: an old save with more lanterns than room loads, and no house is anyone's home past its room ({homes}, {rooms})",
+       len(homes) == st["n"] and all(counted[h] <= rooms[h] for h in counted) and sum(counted.values()) == min(st["n"], sum(rooms.values())))
+    ok(f"homes: the lanterns with no room have no home ({homes})", homes.count(None) == st["n"] - sum(rooms.values()))
+    # a watch on every frame: the lanterns inside each house, never more than its room
+    page.evaluate("""(() => { const g = window.__game, s = g.city(); window.__homes = { frames: 0, over: [], entered: {}, strangers: [] };
+      s.events.on('postupdate', () => { const w = window.__homes; w.frames++;
+        for (const it of g.state.world.items) { const room = g.items[it.kind].room; if (!room) continue;
+          const inn = s.lanterns.filter(l => l.inside && l.inside.id === it.id);
+          if (inn.length > room) w.over.push([it.id, inn.length]);
+          for (const l of inn) { w.entered[it.id] = (w.entered[it.id] || 0) + 1; if (s.homeOf(l) !== it.id) w.strangers.push([l.index, it.id]); } } }); })()""")
+    page.evaluate("window.__game.city().walkSpeed = 10")
+    page.wait_for_timeout(14000)
+    page.evaluate("window.__game.city().walkSpeed = 1")
+    w = page.evaluate("window.__homes")
+    ok(f"homes: walking fast for a long while, no house ever held more lanterns than its room ({w['frames']} frames, over {w['over'][:4]})", w["frames"] > 150 and not w["over"])
+    ok(f"homes: the lanterns went into their homes, and only into their own ({w['entered']}, strangers {w['strangers'][:4]})", w["entered"] and not w["strangers"])
+    # a full tent takes nobody else, even sent straight to its door
+    tent_id = page.evaluate("window.__game.state.world.items.find(i => i.kind === 'tent').id")
+    full = page.evaluate(f"""(() => {{ const g = window.__game, s = g.city(), it = g.state.world.items.find(i => i.id === {tent_id});
+      const owner = s.lanterns.find(l => s.homeOf(l) === it.id), other = s.lanterns.find(l => s.homeOf(l) !== it.id && !l.inside && !l.captured);
+      for (const l of s.lanterns) {{ s.stopWalk(l); if (l.inside) s.comeOut(l); }}
+      s.stopWalk(owner); owner.inside = {{ id: it.id, col: it.col, row: it.row, door: [0, 0], front: [0, 0] }}; owner.setVisible(false);
+      const sent = s.visit(other, it, undefined, 0);
+      return {{ sent, inside: s.lanterns.filter(l => l.inside && l.inside.id === it.id).length }}; }})()""")
+    ok(f"homes: a tent holding its one lantern turns away another sent to its door ({full})", full["sent"] is False and full["inside"] == 1)
+    # digging up the tower: its lanterns come out, and nobody is left with a home that is gone
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world, s = g.city();
+      for (const l of s.lanterns) if (l.inside) s.comeOut(l);
+      w.items = w.items.filter(i => i.kind !== 'castle_square'); g.bus.emit('world-changed'); }})()""")
+    page.wait_for_timeout(300)
+    st = page.evaluate(HOMES_NOW)
+    ok(f"homes: with the tower dug up only the tent's one lantern has a home ({st['homes']})",
+       st["homes"].count(tent_id) == 1 and st["homes"].count(None) == st["n"] - 1)
+    ok(f"homes: no page errors {errors}", not errors)
+    ctx.close()
+    # back in a town with too little room: a few plain words say a house is needed
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    ctx.add_init_script("window.__noHints = false")
+    page.evaluate("(() => { const w = window.__game.state.world; w.tutorialDone = true; localStorage.setItem('lantern-game-world', JSON.stringify(w)); })()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    try:
+        page.wait_for_function("document.getElementById('toast').classList.contains('show') && /home/.test(document.getElementById('toast').textContent)", timeout=6000)
+    except Exception:
+        pass
+    toast = page.evaluate("document.getElementById('toast').textContent")
+    page.screenshot(path=SHOTS / "homes_need_a_house.png")
+    ok(f"homes: a town with four Nureens and no house says so in plain words on opening ({toast!r})", toast == "4 Nureens need a home. Build a house!")
+    ok(f"homes: no page errors after opening {errors}", not errors)
+    ctx.close()
+
+
+def homes_run(browser, ok):
+    homes_play(browser, ok)
+    for size, phone, tag in (({"width": 1280, "height": 800}, False, "desktop"), ({"width": 1024, "height": 768}, False, "laptop"),
+                             ({"width": 390, "height": 844}, True, "phone"), ({"width": 844, "height": 390}, True, "phone_side")):
+        homes_shop(browser, ok, size, phone, tag)
 
 
 # ---------- Bayan's mails of 11 December, 10:52 to 11:05 (E2E_ONLY=dec11, DEC11_ONLY=1,2 runs some) ----------
@@ -5264,9 +5413,9 @@ def main() -> int:
             ctx.add_init_script("window.__noHints = true")
             return ctx
         browser.new_context = seeded
-        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge"):
+        if only in ("tutorial", "touch", "phone", "dec9", "eve9", "power", "late9", "today", "leave", "doc10", "grow", "worlds", "dec11", "prayer", "judge", "homes"):
             {"tutorial": tutorial_run, "judge": judge_run, "touch": touch_run, "phone": phone_run, "dec9": dec9_run, "eve9": eve9_run, "power": power_run, "late9": late9_run,
-             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run}[only](browser, ok)
+             "today": today_run, "leave": leave_run, "doc10": doc10_run, "grow": grow_run, "worlds": worlds_run, "dec11": dec11_run, "prayer": prayer_run, "homes": homes_run}[only](browser, ok)
             browser.close()
             failed = [n for n, c in checks if not c]
             print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")

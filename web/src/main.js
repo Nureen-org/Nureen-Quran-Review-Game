@@ -21,6 +21,7 @@ import { GROUPS, checkerFields, chosen, entryAyahs, entryLabel, entryOf, setChos
 import { scatterNewLand } from "./logic/scatter.js";
 import { DARKNESS } from "./logic/darkness.js";
 import { bornLanterns, lanternProgress } from "./logic/lanterns.js";
+import { homelessCount } from "./logic/homes.js";
 import { speakable, pickVoice } from "./logic/speech.js";
 import { LEAVE, battleLeft, battleWon, leaveLocked } from "./logic/leave.js";
 import { Minimap } from "./minimap.js";
@@ -130,9 +131,14 @@ for (const [id, words] of [["tut-title", tutorialWords], ["tut-text", tutorialWo
     }
   });
 }
-// a new lantern is born when the land grows: a happy chime and a few words
+// a new lantern is born when the land grows: a happy chime and a few words;
+// with no room left in the houses, the words say a house is needed (Karim and
+// Bayan, 13 December 15:47: a house has room for so many Nureens, logic/homes.js)
+const homeless = () => homelessCount(state.world.items, state.world.lanterns.length);
 bus.on("lanterns-born", (n) => {
-  toast(MSG.newLantern(n));
+  const out = homeless();
+  if (out) toast(`${MSG.newLantern(n)} ${MSG.needHouse(out)}`, 5000);
+  else toast(MSG.newLantern(n));
   sound.effect("coin", 0.7);
 });
 
@@ -380,8 +386,11 @@ function renderInventory() {
     b.classList.toggle("dear", state.world.stars < it.price);
     // just the picture and the price, the name only for a screen reader and on hover (game doc, 10 December: the less text the better)
     b.innerHTML = `<img alt="" src="${itemImage(it)}"><span class="price"><img alt="" src="/assets/ui/star.png">${it.price}</span>`;
-    b.setAttribute("aria-label", `${it.name}, ${it.price} stars`);
-    b.title = it.name;
+    // a house shows how many Nureens can live in it: a small lantern and the number in its top corner
+    // (logic/homes.js); the number is drawn by the style sheet, so the card's text is still only its price
+    if (it.room) b.insertAdjacentHTML("beforeend", `<span class="room" data-testid="room-${it.kind}" data-room="${it.room}" aria-hidden="true"><span class="room-lantern"></span></span>`);
+    b.setAttribute("aria-label", `${it.name}, ${it.price} stars${it.room ? `, ${MSG.roomFor(it.room).toLowerCase()}` : ""}`);
+    b.title = it.room ? `${it.name}: ${MSG.roomFor(it.room)}` : it.name;
     // drawn smaller in the bar too, as in the town (the young palm); shopScale
     // when a picture already fills its square and would cover its price
     const shopScale = it.shopScale ?? it.scale;
@@ -1555,6 +1564,11 @@ placeHud();
 renderInventory();
 showStars();
 if (!state.world.tutorialDone) openTutorial(true);
+// back in a town with more Nureens than room in its houses: a few words say a house is needed
+setTimeout(() => {
+  const out = homeless();
+  if (out && tipsOn() && canShowTip()) toast(MSG.needHouse(out), 4000);
+}, 2500);
 
 // Prayer times: the countdown in the bar, the call to prayer and the Nureens' rows (prayerUi.js)
 const prayerUi = initPrayer({ bus, state, sound, city: () => game.scene.getScene("city"), toast, judge: DEMO });

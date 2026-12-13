@@ -10,6 +10,10 @@
 // picture): the placing square shows only that (Bayan, 9 December evening).
 // door is where a building's door is, as a share of its picture's width from
 // the left; a lantern goes in and out there, on the building's front row of cells.
+// room is how many lanterns can live in a building (Karim and Bayan, 13
+// December 15:47): it grows with the price, and a lantern only goes into her
+// own home (logic/homes.js). The mushroom houses cost less from then on: the
+// one that cost 50 is 30, 80 is 50 and 100 is 80, each keeping the room it had.
 
 export const TABS = ["buildings", "nature", "props"];
 
@@ -24,17 +28,17 @@ export const ITEMS = {
   // front row, as a share of the picture's width (for the house with stairs,
   // the foot of the stairs). doorStyle: how the door is drawn opening (an
   // arched door, a tent's flap; else a square door on its left hinge).
-  tent: { tab: "buildings", name: "Tent", price: 30, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921], base: [0.15, 0.84] },
-  castle_square: { tab: "buildings", name: "Square tower", price: 50, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943], base: [0.17, 0.83] },
-  castle_round: { tab: "buildings", name: "Round tower", price: 60, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823], base: [0.13, 0.86] },
-  house3: { tab: "buildings", name: "Low house", price: 80, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
+  tent: { tab: "buildings", room: 1, name: "Tent", price: 30, w: 2, h: 2, sprite: "tent", door: 0.5, doorStyle: "flap", doorBox: [0.442, 0.607, 0.558, 0.921], base: [0.15, 0.84] },
+  castle_square: { tab: "buildings", room: 2, name: "Square tower", price: 50, w: 3, h: 3, sprite: "castle_square", scale: 1.1, door: 0.501, doorBox: [0.428, 0.755, 0.575, 0.943], base: [0.17, 0.83] },
+  castle_round: { tab: "buildings", room: 2, name: "Round tower", price: 60, w: 3, h: 4, sprite: "castle_round", door: 0.498, doorStyle: "arch", doorBox: [0.403, 0.66, 0.594, 0.823], base: [0.13, 0.86] },
+  house3: { tab: "buildings", room: 3, name: "Low house", price: 80, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
   // stairs: the way up from their foot to the door, as shares of the picture;
   // sill: how far down the picture the stairs meet the ground, where a path laid up to them ends
   // landing: a path meets the foot of the stairs on a landing (tiles/path_landing_*.png, made by
   // scripts/make_stair_landing.py for this picture), from below or from the side the stairs come down to
-  house2: { tab: "buildings", name: "House with stairs", price: 90, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
+  house2: { tab: "buildings", room: 4, name: "House with stairs", price: 90, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
     stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]], sill: 0.92, landing: true, base: [0.15, 0.82] },
-  house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907], base: [0.11, 0.87] },
+  house1: { tab: "buildings", room: 6, name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907], base: [0.11, 0.87] },
 
   // Nature
   rock4: { tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "rock4", base: [0.34, 0.81] },
@@ -69,9 +73,9 @@ export const ITEMS = {
   // that world's ground only (grid.js); an item with no world is the desert's.
   // Prices in the desert's range, buildings dearest. Every building has a door
   // a lantern can go in by; the towers have none, so they are props.
-  m_house_small: { world: "mushroom", tab: "buildings", name: "Small mushroom house", price: 50, w: 3, h: 3, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
-  m_house: { world: "mushroom", tab: "buildings", name: "Mushroom house", price: 80, w: 4, h: 4, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
-  m_house_big: { world: "mushroom", tab: "buildings", name: "Big mushroom house", price: 100, w: 5, h: 4, sprite: "mushroom/house1", door: 0.497, doorStyle: "arch", doorBox: [0.43, 0.79, 0.565, 0.95], base: [0.17, 0.84] },
+  m_house_small: { world: "mushroom", tab: "buildings", room: 1, name: "Small mushroom house", price: 30, w: 3, h: 3, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
+  m_house: { world: "mushroom", tab: "buildings", room: 2, name: "Mushroom house", price: 50, w: 4, h: 4, sprite: "mushroom/house2", door: 0.53, doorStyle: "arch", doorBox: [0.45, 0.79, 0.61, 0.94], base: [0.27, 0.8] },
+  m_house_big: { world: "mushroom", tab: "buildings", room: 4, name: "Big mushroom house", price: 80, w: 5, h: 4, sprite: "mushroom/house1", door: 0.497, doorStyle: "arch", doorBox: [0.43, 0.79, 0.565, 0.95], base: [0.17, 0.84] },
   m_rock6: { world: "mushroom", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "mushroom/rock6", scale: 0.8, base: [0.2, 0.85] },
   m_rock4: { world: "mushroom", tab: "nature", name: "Flat rock", price: 4, w: 1, h: 1, sprite: "mushroom/rock4", base: [0.12, 0.9] },
   m_rock2: { world: "mushroom", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "mushroom/rock2", base: [0.12, 0.88] },
@@ -108,10 +112,10 @@ export const ITEMS = {
   // called "shipwreck" and its items keep the s_ names, so a saved town keeps
   // its land and its things, which now wear the autumn pictures. The old items
   // with nothing like them in the autumn pack are in RETIRED below.
-  s_hut: { world: "shipwreck", tab: "buildings", name: "Mushroom cottage", price: 30, w: 2, h: 3, sprite: "autumn/mush_house", scale: 1.3, shopScale: 1, door: 0.516, doorStyle: "arch", doorBox: [0.405, 0.82, 0.628, 0.976], base: [0.2, 0.85] },
-  s_cabin: { world: "shipwreck", tab: "buildings", name: "Cottage", price: 50, w: 3, h: 3, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
-  s_house_tall: { world: "shipwreck", tab: "buildings", name: "Big cottage", price: 80, w: 4, h: 5, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
-  s_house: { world: "shipwreck", tab: "buildings", name: "Barn", price: 100, w: 5, h: 4, sprite: "autumn/barn", door: 0.646, doorBox: [0.545, 0.831, 0.748, 0.996], base: [0.22, 0.97] },
+  s_hut: { world: "shipwreck", tab: "buildings", room: 1, name: "Mushroom cottage", price: 30, w: 2, h: 3, sprite: "autumn/mush_house", scale: 1.3, shopScale: 1, door: 0.516, doorStyle: "arch", doorBox: [0.405, 0.82, 0.628, 0.976], base: [0.2, 0.85] },
+  s_cabin: { world: "shipwreck", tab: "buildings", room: 2, name: "Cottage", price: 50, w: 3, h: 3, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
+  s_house_tall: { world: "shipwreck", tab: "buildings", room: 4, name: "Big cottage", price: 80, w: 4, h: 5, sprite: "autumn/house", door: 0.545, doorStyle: "arch", doorBox: [0.448, 0.82, 0.641, 0.99], base: [0.22, 0.92] },
+  s_house: { world: "shipwreck", tab: "buildings", room: 6, name: "Barn", price: 100, w: 5, h: 4, sprite: "autumn/barn", door: 0.646, doorBox: [0.545, 0.831, 0.748, 0.996], base: [0.22, 0.97] },
   s_rock5: { world: "shipwreck", tab: "nature", name: "Pebble", price: 2, w: 1, h: 1, sprite: "autumn/rock5", base: [0.2, 0.9] },
   s_rock4: { world: "shipwreck", tab: "nature", name: "Small rock", price: 4, w: 1, h: 1, sprite: "autumn/rock4", base: [0.25, 0.95] },
   s_rock3: { world: "shipwreck", tab: "nature", name: "Rock", price: 4, w: 1, h: 1, sprite: "autumn/rock3", base: [0.2, 0.93] },
