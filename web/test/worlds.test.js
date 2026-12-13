@@ -185,10 +185,10 @@ test("an item goes only on its own world's land; elsewhere it is refused like da
   for (const [kind, def] of Object.entries(ITEMS)) assert.equal(worldOf(kind), def.world ?? "desert");
 });
 
-test("each world's shop has its own buildings, nature and props; the desert's shop is as it was", () => {
+test("each world's shop has its own buildings, nature and props; the desert's shop is as it was, with a chest since 13 December", () => {
   assert.deepEqual(itemsInTab("buildings").map((i) => i.kind), ["tent", "castle_square", "castle_round", "house3", "house2", "house1"]);
   assert.equal(itemsInTab("nature").length, 16);
-  assert.deepEqual(itemsInTab("props").map((i) => i.kind), ["path", "jar2", "jar1", "campfire", "well"]);
+  assert.deepEqual(itemsInTab("props").map((i) => i.kind), ["path", "jar2", "jar1", "campfire", "chest", "well"]);
   for (const w of ["mushroom", "shipwreck"]) {
     let n = 0;
     for (const t of TABS) {
