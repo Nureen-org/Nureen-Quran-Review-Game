@@ -370,3 +370,21 @@ export function doorOf(item) {
   const r = item.row + def.h - 1;
   return { door: [c, r], front: [c, r + 1], spot: [x, item.row + def.h] };
 }
+
+/**
+ * The landing at the foot of a building's outside stairs (Bayan, 13 December
+ * 09:14: "A bit of a bulge at the stairs itself would be a nice touch. Also it
+ * needs to be able to go directly toward the stairs"). A path meets it from
+ * below, on the cell in front of the stairs, or from the side the stairs come
+ * down to, on the cell beside the house in its front row. `joins` is "", "s",
+ * "e" or "se": which of the two have a path. Null for a building without one.
+ */
+export function stairLanding(item, paths) {
+  const def = ITEMS[item.kind];
+  if (!def?.landing) return null;
+  const d = doorOf(item);
+  const side = [item.col + def.w, d.door[1]];
+  const south = paths.has(key(...d.front));
+  const east = paths.has(key(...side));
+  return { door: d.door, front: d.front, side, joins: (south ? "s" : "") + (east ? "e" : "") };
+}

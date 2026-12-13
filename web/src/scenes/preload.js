@@ -18,6 +18,8 @@ export function preloadAll(scene) {
     scene.load.image(`tile_${p}`, `/assets/tiles/${p}.png`);
     for (const sides of PATH_SIDES) scene.load.image(`${p}_${sides}`, `/assets/tiles/${p}_${sides}.png`);
   }
+  // the desert path's landing at the foot of the outside stairs: from below, from the side, or both
+  for (const joins of ["s", "e", "se"]) scene.load.image(`path_landing_${joins}`, `/assets/tiles/path_landing_${joins}.png`);
   const sprites = new Set(Object.values(ITEMS).filter((it) => !it.flat).map((it) => it.sprite));
   for (const sprite of sprites) scene.load.image(sprite, `/assets/props/${sprite}.png`);
   for (const [s, n] of Object.entries(FLAMES)) for (let i = 1; i <= n; i++) scene.load.image(`flame${s}_${i}`, `/assets/fx/flame${s}_${i}.png`);
