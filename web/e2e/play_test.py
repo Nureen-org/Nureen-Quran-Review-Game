@@ -5198,6 +5198,13 @@ def judge_town(browser, ok, phone, old_save, tag):
     ok(f"judge ({tag}): Pray now starts the prayer ({hit}, {now!r}) and Finished praying ends it ({page.evaluate('window.__game.prayer.button()')!r})",
        hit == "prayer-pray" and now == "Finished praying" and pray_now_ok(page))
     page.wait_for_timeout(1500)
+    # the first prayer with no prayer space shows the box once (Bayan, 13 December 14:58); a judge closes it with OK
+    if page.is_visible("[data-testid=space-tip]"):
+        box = page.evaluate("(() => { const b = document.getElementById('space-tip').getBoundingClientRect(), p = document.querySelector('#space-tip p').getBoundingClientRect(); return { w: b.width, pw: p.width, vw: innerWidth }; })()")
+        ok(f"judge ({tag}): the prayer space box is wide enough to read, its words not squeezed into a column ({box})", box["pw"] >= 0.5 * box["w"] and box["w"] >= min(560, 0.92 * box["vw"]) - 2)
+        hit = real_press(page, phone, "[data-testid=space-tip-ok]")
+        page.wait_for_timeout(400)
+        ok(f"judge ({tag}): OK closes the prayer space box ({hit})", not page.is_visible("[data-testid=space-tip]"))
     # pan by dragging the ground, and zoom
     s0 = scroll(page)
     w, h = (390, 844) if phone else (1280, 800)
