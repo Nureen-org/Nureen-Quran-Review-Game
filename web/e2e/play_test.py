@@ -1882,6 +1882,25 @@ PICS = Path(os.environ.get("TODAY_PICS") or SHOTS)
 LIST_ORDER = """[...document.querySelectorAll('#surah-list > *')].map(e => e.matches('.surah') ? 'surah-' + e.dataset.testid.slice(6) : e.className)"""
 # the Pray now button names the prayer it starts (Bayan, 12 December 20:38)
 PRAY_NOW = re.compile(r"^Pray (Fajr|Dhuhr|Asr|Maghrib|Isha) now$")
+# Bayan, 13 December 09:10, after Karim: between Shuruq and Dhuhr no prayer is due, so the button says just
+# Pray now and a prayer it starts is voluntary. These checks run at the real time of day, so they ask the page
+# whether its clock is between Shuruq and Dhuhr (its own logic, unit tested in test/prayer.test.js).
+TITLE_NAMED = re.compile(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$")
+
+
+def pray_now_ok(page):
+    """The Pray now button's label is right for the page's time of day."""
+    label = page.evaluate("window.__game.prayer.button()")
+    if page.evaluate("window.__game.prayer.freeTime()"):
+        return label == "Pray now"
+    return bool(PRAY_NOW.match(label))
+
+
+def title_ok(page, title):
+    """The notice's title after Pray now: the prayer named, or between Shuruq and Dhuhr just Time to pray."""
+    if page.evaluate("window.__game.prayer.freeTime()"):
+        return title == "Time to pray"
+    return bool(TITLE_NAMED.match(title))
 
 TOP = """(() => { const b = document.querySelector('#surah-list .surah.today'); if (!b) return null;
   const h = document.querySelector('#surah-list .today-head');
@@ -3513,7 +3532,8 @@ def dec11_run(browser, ok):
 
 # ---------- Karim's idea, Bayan 11 December: prayer times, the athan, the lanterns in rows (E2E_ONLY=prayer, PRAYER_ONLY=1,2 runs some; PRAYER_OUT names a folder for its pictures) ----------
 
-CLOCK_RE = re.compile(r"^(Fajr|Dhuhr|Asr|Maghrib|Isha) \d+:\d\d(:\d\d)?$")
+# after Fajr the countdown is to Shuruq (Bayan, 13 December 09:10, after Karim)
+CLOCK_RE = re.compile(r"^(Fajr|Shuruq|Dhuhr|Asr|Maghrib|Isha) \d+:\d\d(:\d\d)?$")
 ROW_STATE = """(() => { const pr = window.__game.prayerScene(), a = pr.active; if (!a) return null;
   return { neat: a.neat, praying: a.praying, arrivedAll: a.arrivedAll, name: a.name, pose: pr.pose,
     cells: a.mine.filter(m => m.arrived).map(m => [Math.floor(m.l.x / 64), Math.floor(m.l.y / 64)]), all: a.mine.length,
@@ -3651,7 +3671,7 @@ def prayer_demo(browser, ok, size, phone, tag):
     after = page.evaluate(GLOW_STATE)
     ok(f"prayer {tag}: after Finished praying each lantern has her own glow again and the group glow is gone ({after})",
        after["group"] is None and after["own"] == after["all"] > 0)
-    ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})", bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))))
+    ok(f"prayer {tag}: Finished praying ends it, and on the normal link the button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})", pray_now_ok(page))
     ok(f"prayer {tag}: after the prayer the panel is gone and the lanterns are free to walk",
        not page.is_visible("[data-testid=prayer-panel]") and page.evaluate("window.__game.city().lanterns.every(l => !l.praying && l.angle === 0 && Math.abs(l.scaleY - l.scaleX) < 1e-6)"))
     ok(f"prayer {tag}: no page errors {errors}", not errors)
@@ -3678,7 +3698,7 @@ def prayer_buttons(browser, ok):
     ok("prayer buttons: they do not stop by themselves", page.evaluate("window.__game.prayerScene().on") and page.is_visible("[data-testid=prayer-pray]"))
     page.click("[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
-    ok("prayer buttons: Finished praying ends it and the button reads Pray now again", not page.is_visible("[data-testid=prayer-panel]") and bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))))
+    ok("prayer buttons: Finished praying ends it and the button reads Pray now again", not page.is_visible("[data-testid=prayer-panel]") and pray_now_ok(page))
     # during a battle the prayer waits for it
     page.evaluate("window.__game.state.mode = 'battle'; window.__game.prayer.trigger('maghrib')")
     page.wait_for_timeout(2500)
@@ -3804,7 +3824,7 @@ def prayer_worlds(browser, ok):
     page.screenshot(path=prayer_out() / "prayer_worlds_open.png")
     page.click("[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
-    ok(f"prayer worlds: Finished praying ends it and the judge link's button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})", bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))))
+    ok(f"prayer worlds: Finished praying ends it and the judge link's button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})", pray_now_ok(page))
     ok(f"prayer worlds: no page errors {errors}", not errors)
     ctx.close()
 
@@ -3829,12 +3849,12 @@ def prayer_now(browser, ok, size, phone, tag):
     if page.is_visible("[data-testid=prayer-ask-no]"):
         press(page, phone, "[data-testid=prayer-ask-no]")
     page.evaluate("window.__game.city().calm = true")
-    ok(f"prayer now {tag}: the judge link has a Pray now button ({page.evaluate('window.__game.prayer.button()')!r})", bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))) and page.is_visible("[data-testid=prayer-pray]"))
+    ok(f"prayer now {tag}: the judge link has a Pray now button ({page.evaluate('window.__game.prayer.button()')!r})", pray_now_ok(page) and page.is_visible("[data-testid=prayer-pray]"))
     press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
     title, text = page.inner_text("#prayer-title").strip(), page.inner_text("#prayer-text")
     ok(f"prayer now {tag}: pressing it starts the prayer at once: the panel ({title!r}, {text!r}) and the button reads Finished praying",
-       page.evaluate("window.__game.prayerScene().on") and re.match(r"^Time for (Fajr|Dhuhr|Asr|Maghrib|Isha)\s*\S+$", title) and text == "It is time to pray. Pray along with Nureen."
+       page.evaluate("window.__game.prayerScene().on") and title_ok(page, title) and text == "It is time to pray. Pray along with Nureen."
        and page.evaluate("window.__game.prayer.button()") == "Finished praying")
     page.wait_for_function("window.__game.prayerScene().active && window.__game.prayerScene().active.praying", timeout=90000)
     page.wait_for_timeout(1500)
@@ -3846,7 +3866,7 @@ def prayer_now(browser, ok, size, phone, tag):
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
     page.wait_for_timeout(500)
     ok(f"prayer now {tag}: Finished praying ends it, the panel goes and the button says Pray now again ({page.evaluate('window.__game.prayer.button()')!r})",
-       not page.is_visible("[data-testid=prayer-panel]") and bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()")))
+       not page.is_visible("[data-testid=prayer-panel]") and pray_now_ok(page)
        and page.evaluate("window.__game.city().lanterns.every(l => !l.praying)"))
     ok(f"prayer now {tag}: no page errors {errors}", not errors)
     ctx.close()
@@ -3866,7 +3886,7 @@ def prayer_now_main(browser, ok, size, phone, tag):
         press(page, phone, "[data-testid=prayer-ask-no]")
     page.evaluate("window.__game.city().calm = true")
     ok(f"prayer main {tag}: on the main link with no place known there is a Pray now button ({page.evaluate('window.__game.prayer.button()')!r}, place {page.evaluate('window.__game.prayer.loc()')})",
-       bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))) and page.is_visible("[data-testid=prayer-pray]") and page.evaluate("window.__game.prayer.loc()") is None)
+       pray_now_ok(page) and page.is_visible("[data-testid=prayer-pray]") and page.evaluate("window.__game.prayer.loc()") is None)
     box = page.evaluate("""(() => { const b = document.getElementById('bar').getBoundingClientRect(), r = document.getElementById('prayer-pray').getBoundingClientRect();
       const hit = [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent && e.id !== 'prayer-pray' && !e.contains(document.getElementById('prayer-pray'))).some(e => { const q = e.getBoundingClientRect();
         return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
@@ -3882,7 +3902,7 @@ def prayer_now_main(browser, ok, size, phone, tag):
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
     page.wait_for_timeout(500)
     ok(f"prayer main {tag}: Finished praying ends it and the button reads Pray now again ({page.evaluate('window.__game.prayer.button()')!r})",
-       not page.is_visible("[data-testid=prayer-panel]") and bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()")))
+       not page.is_visible("[data-testid=prayer-panel]") and pray_now_ok(page)
        and page.evaluate("window.__game.city().lanterns.every(l => !l.praying)"))
     ok(f"prayer main {tag}: no page errors {errors}", not errors)
     ctx.close()
@@ -3946,7 +3966,7 @@ def prayer_one_held(browser, ok):
     # a lantern held by the fog from a challenge she left: back in the town, the lantern still taken
     n = page.evaluate("""(() => { const c = window.__game.city(), l = c.lanterns[0]; c.calm = true; c.stopWalk(l);
       l.captured = true; l.setVisible(false); c.captive = l; window.__game.state.mode = 'city'; return c.lanterns.length; })()""")
-    ok(f"prayer held: with a lantern in the fog Pray now still shows ({page.evaluate('window.__game.prayer.button()')!r})", bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))))
+    ok(f"prayer held: with a lantern in the fog Pray now still shows ({page.evaluate('window.__game.prayer.button()')!r})", pray_now_ok(page))
     page.click("[data-testid=prayer-pray]")
     page.wait_for_timeout(300)
     on = page.evaluate("window.__game.prayerScene().on")
@@ -4191,6 +4211,73 @@ def prayer_all(browser, ok):
         ctx.close()
 
 
+def shuruq_page(browser, when):
+    """Makkah saved as the place, the town past the tutorial, and the page's clock held at `when` (UTC) so the check does not depend on the hour it runs."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, timezone_id="Asia/Riyadh")
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(CHECKER_ROUTE, fake_check)
+    page.clock.set_fixed_time(when)
+    page.goto(URL)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(1200)
+    page.click("[data-testid=welcome-start]")
+    page.wait_for_timeout(300)
+    prayer_town(page)
+    page.evaluate("localStorage.setItem('lantern-game-location', JSON.stringify({ lat: 21.42, lon: 39.83 }))")
+    page.goto(URL, wait_until="commit")
+    page.wait_for_function("window.__game && window.__game.city() && window.__game.city().prayer && window.__game.prayer")
+    page.wait_for_timeout(2000)
+    page.evaluate("window.__game.city().calm = true")
+    return ctx, page, errors
+
+
+def bar_crop(page, name):
+    """A close picture of the prayer slot in the bar (the countdown and the Pray now button)."""
+    box = page.locator("[data-testid=prayer-slot]").bounding_box()
+    pad = 12
+    page.screenshot(path=prayer_out() / name, clip={"x": max(0, box["x"] - pad), "y": max(0, box["y"] - pad), "width": box["width"] + 2 * pad, "height": box["height"] + 2 * pad})
+
+
+def prayer_shuruq(browser, ok):
+    # Bayan, 13 December 09:10, after Karim: "between shuruq and dhuhr there is no official prayer. After fajr can you
+    # give a countdown till shuruq. Then when shuruq is over and it is not yet dhuhr, say 'pray now' without a specific
+    # prayer." Makkah on 13 December 2026: Fajr 02:30, Shuruq 03:49, Dhuhr 09:16 (UTC).
+    from datetime import datetime, timezone
+    # between Fajr and Shuruq: the countdown is to Shuruq (39 minutes left at 03:10), the button still names Fajr
+    ctx, page, errors = shuruq_page(browser, datetime(2026, 12, 13, 3, 10, tzinfo=timezone.utc))
+    clock, label = page.evaluate("window.__game.prayer.clock()"), page.evaluate("window.__game.prayer.button()")
+    ok(f"prayer shuruq: between Fajr and Shuruq the countdown counts to Shuruq ({clock!r}) and the button names Fajr ({label!r})",
+       clock == "Shuruq 39:00" and label == "Pray Fajr now" and CLOCK_RE.match(clock))
+    ok("prayer shuruq: nothing starts by itself and no notice shows", page.evaluate("window.__game.prayer.pending()") is None and not page.is_visible("[data-testid=prayer-panel]"))
+    bar_crop(page, "shuruq_countdown.png")
+    ok(f"prayer shuruq: no page errors {errors}", not errors)
+    ctx.close()
+    # between Shuruq and Dhuhr: the countdown is to Dhuhr and the button says just Pray now; pressing it starts a
+    # voluntary prayer whose notice names no prayer, with no call to prayer
+    ctx, page, errors = shuruq_page(browser, datetime(2026, 12, 13, 6, 0, tzinfo=timezone.utc))
+    clock, label = page.evaluate("window.__game.prayer.clock()"), page.evaluate("window.__game.prayer.button()")
+    ok(f"prayer shuruq: between Shuruq and Dhuhr the countdown is to Dhuhr ({clock!r}) and the button says just Pray now ({label!r})",
+       clock == "Dhuhr 3:16:00" and label == "Pray now" and page.evaluate("window.__game.prayer.freeTime()") and pray_now_ok(page))
+    bar_crop(page, "pray_now_plain.png")
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
+    title = page.inner_text("#prayer-title").strip()
+    ok(f"prayer shuruq: Pray now starts the prayer, its notice names no prayer ({title!r}), no call to prayer plays, the button reads Finished praying",
+       title == "Time to pray" and title_ok(page, title) and page.locator("#prayer-title .ar").count() == 0 and page.evaluate("window.__game.prayerScene().active.name") == "voluntary"
+       and not page.evaluate("window.__game.sound.adhanOn") and page.evaluate("window.__game.prayer.button()") == "Finished praying")
+    page.click("[data-testid=prayer-pray]")
+    page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
+    ok(f"prayer shuruq: Finished praying ends it and the button says Pray now again ({page.evaluate('window.__game.prayer.button()')!r})",
+       page.evaluate("window.__game.prayer.button()") == "Pray now" and not page.is_visible("[data-testid=prayer-panel]"))
+    ok(f"prayer shuruq: no page errors {errors}", not errors)
+    ctx.close()
+
+
 PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, False, "desktop"),
           "2": lambda b, ok: prayer_demo(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "3": prayer_buttons, "4": prayer_place, "5": prayer_layout, "6": prayer_worlds,
@@ -4201,7 +4288,7 @@ PRAYER = {"1": lambda b, ok: prayer_demo(b, ok, {"width": 1280, "height": 800}, 
           "15": lambda b, ok: prayer_now_main(b, ok, {"width": 390, "height": 844}, True, "phone"),
           "16": lambda b, ok: prayer_now_main(b, ok, {"width": 844, "height": 390}, True, "side"),
           "17": lambda b, ok: prayer_now_main(b, ok, {"width": 1024, "height": 768}, False, "1024"),
-          "18": prayer_clock_holds, "19": prayer_one_held}
+          "18": prayer_clock_holds, "19": prayer_one_held, "20": prayer_shuruq}
 
 
 def prayer_run(browser, ok):
@@ -4519,7 +4606,7 @@ def judge_town(browser, ok, phone, old_save, tag):
     real_press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
     ok(f"judge ({tag}): Pray now starts the prayer ({hit}, {now!r}) and Finished praying ends it ({page.evaluate('window.__game.prayer.button()')!r})",
-       hit == "prayer-pray" and now == "Finished praying" and bool(PRAY_NOW.match(page.evaluate("window.__game.prayer.button()"))))
+       hit == "prayer-pray" and now == "Finished praying" and pray_now_ok(page))
     page.wait_for_timeout(1500)
     # pan by dragging the ground, and zoom
     s0 = scroll(page)
