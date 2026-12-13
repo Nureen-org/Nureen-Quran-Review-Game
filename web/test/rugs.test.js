@@ -1,5 +1,5 @@
-// The prayer space (Bayan, 13 December, Karim's idea): one item in Props for 32
-// stars on 5 x 5 cells of free ground (12:16), with a rug for every lantern of
+// The prayer space (Bayan, 13 December, Karim's idea): one item in Buildings for 20
+// stars (15:47) on 5 x 5 cells of free ground (12:16), with a rug for every lantern of
 // the town centred on it (12:14), one alone in front for the imam and the rest
 // in rows behind (12:02), growing as lanterns are born. Never a path; the shovel
 // takes it all up; past 21 lanterns it is full; the Nureens pray on its rugs, a
@@ -25,14 +25,14 @@ const C = o.c0 + 9, R = o.r0 + 6;
 const rugsOf = (w, id) => spaceRugs(w).get(id);
 const xOf = (g) => g.col + g.dx;
 
-test("each world has a Prayer space at the end of its Buildings tab, 5 x 5, for 32 stars; the shovel gives back 16", () => {
+test("each world has a Prayer space at the end of its Buildings tab, 5 x 5, for 20 stars; the shovel gives back 10", () => {
   for (const [world, kind, tile] of [["desert", "rug_desert", "rug_desert"], ["mushroom", "rug_mushroom", "rug_mushroom"], ["shipwreck", "rug_autumn", "rug_autumn"]]) {
     const it = itemsInTab("buildings", world).at(-1);
     assert.equal(it.kind, kind);
     assert.ok(!itemsInTab("props", world).some((i) => i.rug));
     assert.equal(it.name, "Prayer space");
-    assert.deepEqual([it.price, it.w, it.h, it.rugTile], [32, 5, 5, tile]);
-    assert.equal(refund(kind), 16);
+    assert.deepEqual([it.price, it.w, it.h, it.rugTile], [20, 5, 5, tile]);
+    assert.equal(refund(kind), 10);
     assert.ok(it.flat && !it.path, "ground cover, never a path");
     assert.ok(existsSync(new URL(`../public/assets/tiles/${tile}.png`, import.meta.url)), tile);
   }
@@ -91,13 +91,13 @@ test("the rugs sit in the middle of the 5 x 5 ground, across and from front to b
   assert.deepEqual(rugsAt(C, R, 4).map((g) => [xOf(g), g.row]), [[C + 2, R + 3], [C + 1, R + 2], [C + 2, R + 2], [C + 3, R + 2]]);
 });
 
-test("placing a space takes 32 stars and lays a rug for each lantern; Undo gives the 32 back", () => {
+test("placing a space takes 20 stars and lays a rug for each lantern; Undo gives the 20 back", () => {
   const w = town(4, 100);
   const h = newHistory();
   const res = place(w, "rug_desert", C, R);
   assert.ok(res.ok);
   remember(h, { type: "place", id: res.item.id });
-  assert.equal(w.stars, 68);
+  assert.equal(w.stars, 80);
   assert.equal(rugsOf(w, res.item.id).length, 4);
   assert.ok(undo(h, w).ok);
   assert.equal(w.stars, 100);
@@ -158,15 +158,15 @@ test("on a space every lantern stands on her own rug, the imam on the front one"
   }
 });
 
-test("the shovel anywhere on a space takes the whole space up and gives back 16", () => {
+test("the shovel anywhere on a space takes the whole space up and gives back 10", () => {
   const w = town(7, 100);
   const { item } = place(w, "rug_desert", C, R);
   assert.equal(itemAt(w, C + 4, R)?.id, item.id);
   const dug = removeAt(w, C + 1, R + 1);
   assert.ok(dug.ok);
   assert.equal(dug.item.id, item.id);
-  assert.equal(dug.refund, 16);
-  assert.equal(w.stars, 84);
+  assert.equal(dug.refund, 10);
+  assert.equal(w.stars, 90);
   assert.equal(spaceRugs(w).size, 0);
 });
 

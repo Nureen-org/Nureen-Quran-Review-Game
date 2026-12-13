@@ -4330,7 +4330,7 @@ def prayer_shuruq(browser, ok):
 
 
 # ---------- The prayer space (Bayan, 13 December 10:46, Karim's idea, and 12:02) (E2E_ONLY=rugs, RUGS_ONLY=desert,worlds runs some; RUGS_OUT names a folder for its pictures) ----------
-# One Prayer space from the Props tab for 32 stars: a rug for every lantern, one in front for the imam and rows
+# One Prayer space from the Buildings tab for 20 stars: a rug for every lantern, one in front for the imam and rows
 # behind, growing as lanterns are born; the shovel takes it all up; the Nureens pray on its rugs, a different
 # space each prayer.
 
@@ -4452,7 +4452,7 @@ def rugs_desert(browser, ok):
     still = page.evaluate("document.querySelector('[data-testid=item-rug_desert]').classList.contains('hint-pulse')")
     label = page.get_attribute("[data-testid=item-rug_desert]", "aria-label")
     price = page.inner_text("[data-testid=item-rug_desert] .price").strip()
-    ok(f"rugs: the Buildings tab ends with a Prayer space at 32 stars, still flashing until bought ({label!r}, shows {price!r}, flashing {still})", label == "Prayer space, 32 stars" and price == "32" and still)
+    ok(f"rugs: the Buildings tab ends with a Prayer space at 20 stars, still flashing until bought ({label!r}, shows {price!r}, flashing {still})", label == "Prayer space, 20 stars" and price == "20" and still)
     page.click("[data-testid=item-rug_desert]")
     page.wait_for_timeout(300)
     bar = page.locator("#inventory").bounding_box()
@@ -4462,8 +4462,8 @@ def rugs_desert(browser, ok):
     c, r = spot
     put_space(page, c, r)
     st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS}, front: window.__game.spaces()[0] && window.__game.spaces()[0][1][0] }})")
-    ok(f"rugs: a Prayer space takes 32 stars and has a rug for each of the {n} lanterns, its front rug where it was put ({st})",
-       st["stars"] == 18 and st["rugs"] == n and st["front"]["col"] == c + 2 and st["front"]["imam"] and r <= st["front"]["row"] <= r + 4)
+    ok(f"rugs: a Prayer space takes 20 stars and has a rug for each of the {n} lanterns, its front rug where it was put ({st})",
+       st["stars"] == 30 and st["rugs"] == n and st["front"]["col"] == c + 2 and st["front"]["imam"] and r <= st["front"]["row"] <= r + 4)
     ok("rugs: bought, it stops flashing", not page.evaluate("document.querySelector('[data-testid=item-rug_desert]').classList.contains('hint-pulse')"))
     page.mouse.move(5, 5)
     page.evaluate(f"window.__game.centreOnCell({c + 2}, {r + 2})")
@@ -4487,12 +4487,12 @@ def rugs_desert(browser, ok):
     click_cell(page, c + 1, r + 1)
     page.wait_for_timeout(300)
     st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS} }})")
-    ok(f"rugs: the shovel on it takes up the whole space and gives back 16 stars ({st})", st == {"stars": 34, "rugs": 0})
+    ok(f"rugs: the shovel on it takes up the whole space and gives back 10 stars ({st})", st == {"stars": 40, "rugs": 0})
     page.keyboard.press("Escape")
     page.click("#btn-undo")
     page.wait_for_timeout(300)
     st = page.evaluate(f"({{ stars: window.__game.state.world.stars, rugs: {SPACE_RUGS} }})")
-    ok(f"rugs: Undo puts it back for its 16 stars ({st})", st == {"stars": 18, "rugs": 12})
+    ok(f"rugs: Undo puts it back for its 10 stars ({st})", st == {"stars": 30, "rugs": 12})
     # nothing goes on its ground, even a corner with no rug
     problem = page.evaluate(f"[window.__game.placeProblem('rock1', {c}, {r}), window.__game.placeProblem('path', {c + 4}, {r})]")
     ok(f"rugs: a rock or a path cannot go anywhere on its 5 x 5 ground ({problem})", problem == ["taken", "taken"])
@@ -4549,7 +4549,7 @@ def rugs_worlds(browser, ok):
         got = page.evaluate(f"window.__game.state.world.items.filter(i => i.kind === '{kind}').length")
         rugs = page.evaluate(SPACE_RUGS)
         spent = before - page.evaluate("window.__game.state.world.stars")
-        ok(f"rugs {world}: a Prayer space from the {world} shop for 32 stars, a rug for each of the {n} lanterns ({got}, {spent}, {rugs})", got == 1 and spent == 32 and rugs == min(n, 21))
+        ok(f"rugs {world}: a Prayer space from the {world} shop for 20 stars, a rug for each of the {n} lanterns ({got}, {spent}, {rugs})", got == 1 and spent == 20 and rugs == min(n, 21))
         page.mouse.move(5, 5)
         page.evaluate(f"window.__game.centreOnCell({spot[0] + 2}, {spot[1] + 2})")
         page.wait_for_timeout(400)

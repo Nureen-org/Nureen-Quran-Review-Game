@@ -71,7 +71,7 @@ export const ITEMS = {
   // on them. sprite is a clear tile for the ground; each world's rug is drawn
   // from tiles/<rugTile>.png, the mihrab pointing down the screen. In the
   // Buildings tab, at the end of the row (Bayan, 14:58: "it is more of a masjid").
-  rug_desert: { tab: "buildings", name: "Prayer space", price: 32, w: 5, h: 5, sprite: "space", rugTile: "rug_desert", flat: true, rug: true },
+  rug_desert: { tab: "buildings", name: "Prayer space", price: 20, w: 5, h: 5, sprite: "space", rugTile: "rug_desert", flat: true, rug: true },
 
   // The mushroom world and the shipwreck (Bayan, 10 December 22:53: "Each
   // world has exclusive build items"). world says where an item may stand: on
@@ -110,7 +110,7 @@ export const ITEMS = {
   m_chest: { world: "mushroom", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 2, sprite: "mushroom/chest", base: [0.08, 0.92] },
   m_tower_short: { world: "mushroom", tab: "props", name: "Lookout", price: 20, w: 2, h: 3, sprite: "mushroom/tower_short", base: [0.1, 0.9] },
   m_tower_tall: { world: "mushroom", tab: "props", name: "Tall lookout", price: 26, w: 2, h: 3, sprite: "mushroom/tower_tall", base: [0.1, 0.9] },
-  rug_mushroom: { world: "mushroom", tab: "buildings", name: "Prayer space", price: 32, w: 5, h: 5, sprite: "space", rugTile: "rug_mushroom", flat: true, rug: true },
+  rug_mushroom: { world: "mushroom", tab: "buildings", name: "Prayer space", price: 20, w: 5, h: 5, sprite: "space", rugTile: "rug_mushroom", flat: true, rug: true },
 
   // The third world is the autumn world (Bayan, game doc 12 December 09:39:
   // "Switch the shipwreck to simple autumn: remove the graves and the target
@@ -147,7 +147,7 @@ export const ITEMS = {
   s_pot: { world: "shipwreck", tab: "props", name: "Cooking pot", price: 12, w: 2, h: 2, sprite: "autumn/pot", base: [0.05, 0.95] },
   s_chest: { world: "shipwreck", tab: "props", name: "Treasure chest", price: 14, w: 2, h: 1, sprite: "autumn/chest", scale: 0.8, base: [0.12, 0.92] },
   s_wagon: { world: "shipwreck", tab: "props", name: "Wagon", price: 20, w: 3, h: 2, sprite: "autumn/wagon", base: [0.1, 0.92] },
-  rug_autumn: { world: "shipwreck", tab: "buildings", name: "Prayer space", price: 32, w: 5, h: 5, sprite: "space", rugTile: "rug_autumn", flat: true, rug: true },
+  rug_autumn: { world: "shipwreck", tab: "buildings", name: "Prayer space", price: 20, w: 5, h: 5, sprite: "space", rugTile: "rug_autumn", flat: true, rug: true },
 };
 
 // Items a saved town may hold that are no longer sold: the shipwreck's things
