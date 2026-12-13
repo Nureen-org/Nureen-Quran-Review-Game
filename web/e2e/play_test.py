@@ -5568,12 +5568,15 @@ def main() -> int:
         page.screenshot(path=SHOTS / "i_new_surah_rim.png")
         layout = page.evaluate("""() => {
           const box = s => document.querySelector(s).getBoundingClientRect();
-          const stars = box('[data-testid=stars]'), panel = box('#battle-panel');
-          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top,
+          const stars = box('[data-testid=stars]'), panel = box('#battle-panel'), fog = box('#battle-panel .meter .bar');
+          return { starsLeft: stars.left, starsTop: stars.top, starsBottom: stars.bottom, panelTop: panel.top, panelMid: panel.left + panel.width / 2,
+                   panelRight: panel.right, fogBottom: fog.bottom,
                    build: getComputedStyle(document.getElementById('inventory')).display, minimap: getComputedStyle(document.getElementById('minimap')).display };
         }""")
-        ok(f"battle: the stars sit at the top left, above the battle panel (Bayan's drawing, 10 December) ({layout})",
-           page.is_visible("[data-testid=stars]") and layout["starsLeft"] < 40 and layout["starsTop"] < 40 and layout["starsBottom"] <= layout["panelTop"])
+        # Bayan, 13 December 14:58: at the top left they covered the house, so they sit in the panel under the Fog bar
+        ok(f"battle: the stars sit in the battle panel at its upper right, under the Fog bar ({layout})",
+           page.is_visible("[data-testid=stars]") and layout["starsLeft"] >= layout["panelMid"] and layout["starsLeft"] < layout["panelRight"]
+           and layout["starsTop"] >= layout["fogBottom"] - 0.5 and layout["starsTop"] - layout["fogBottom"] < 16)
         ok("battle: no build bar or minimap", layout["build"] == "none" and layout["minimap"] == "none")
         # the side each won battle's lantern was taken from, kept at the win (the next capture sets a new one)
         page.evaluate("window.__game.bus.on('battle-won', () => (window.__sides ??= []).push(window.__game.state.world.captureSide))")
