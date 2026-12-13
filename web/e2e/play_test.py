@@ -1280,15 +1280,18 @@ def eve9_10(browser, ok):
 
 HUD_CHECK = """(() => { const box = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: b.width > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
   return { stars: box('#stars'), sound: box('#btn-sound'), help: box('#btn-help'), panel: box('#battle-panel'), bar: box('#bar'), tile: box('[data-testid=help-tile]'),
-           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight }; })()"""
+           icon: !!document.querySelector('#btn-sound svg'), label: document.getElementById('btn-sound').getAttribute('aria-label'), w: innerWidth, h: innerHeight,
+           fog: box('#battle-panel .meter .bar'), house: (() => { const s = window.__game.game.scene.getScene('battle'), h = s && s.sys.isActive() && s.house;
+             if (!h) return null; const b = h.getBounds(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height, shown: h.visible && h.alpha > 0 }; })() }; })()"""
 
 
 def eve9_11(browser, ok):
     # 11: the stars and a sound symbol. The five ?hud options gave way to Bayan's drawing (game doc, 10 December):
-    # in the town at the top right of the shop, in its tab row; in a battle at the top left of the screen. Phone and computer.
+    # in the town at the top right of the shop, in its tab row. In a battle, since Bayan 13 December 14:58 ("the money
+    # and sound is covering the house"), inside the panel at the upper right under the Fog bar on every screen.
     overlap = lambda a, b: a and b and a["shown"] and b["shown"] and a["l"] < b["r"] - 0.5 and b["l"] < a["r"] - 0.5 and a["t"] < b["b"] - 0.5 and b["t"] < a["b"] - 0.5
     fits = lambda r, x: x and x["shown"] and x["l"] >= -0.5 and x["t"] >= -0.5 and x["r"] <= r["w"] + 0.5 and x["b"] <= r["h"] + 0.5 and x["w"] >= 40 and x["h"] >= 40
-    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False)):
+    for size, phone in (({"width": 390, "height": 844}, True), ({"width": 844, "height": 390}, True), ({"width": 1280, "height": 800}, False), ({"width": 1024, "height": 768}, False)):
         tag = f"{size['width']}x{size['height']}"
         ctx, page, errors = fresh_page(browser, size, phone=phone)
         page.evaluate("window.__game.city().calm = true")
@@ -1318,18 +1321,19 @@ def eve9_11(browser, ok):
         page.wait_for_timeout(500)
         fight = page.evaluate(HUD_CHECK)
         page.screenshot(path=SHOTS / f"hud_{tag}_battle.png")
-        if size["width"] <= 700:
-            # Bayan, 10 December: on a phone the money is in the way at the top left, so it sits in the battle panel at the right end of the line under the Darkness bar
-            ok(f"11 ({tag}): on a phone in a battle the stars and the sound symbol sit inside the panel at the right end of the line under the Darkness bar, 32 px or more ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
-               and all(x and x["shown"] and x["w"] >= 32 and x["h"] >= 32 for x in (fight["stars"], fight["sound"]))
-               and fight["stars"]["r"] <= fight["panel"]["r"] and fight["panel"]["r"] - fight["sound"]["r"] < 20
-               and fight["stars"]["t"] > fight["panel"]["t"] and fight["sound"]["b"] <= fight["panel"]["b"])
-        else:
-            ok(f"11 ({tag}): in a battle the stars and the sound symbol sit at the top left, clear of the battle panel ({fight['stars']}, {fight['sound']}, panel {fight['panel']})",
-               fits(fight, fight["stars"]) and fits(fight, fight["sound"]) and fight["stars"]["l"] < 40 and fight["stars"]["t"] < 40
-               and fight["sound"]["t"] < 40 and not overlap(fight["stars"], fight["panel"]) and not overlap(fight["sound"], fight["panel"]))
-        if size["width"] <= 700:
+        # Bayan, 10 December (phone) and 13 December 14:58 (every screen): the stars and the sound sit inside the battle panel
+        # at its upper right, under the Fog bar, so they cover neither the house on the shore nor the Fog bar
+        least = 32 if phone else 40
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol sit inside the panel at the upper right, under the Fog bar, {least} px or more "
+           f"({fight['stars']}, {fight['sound']}, panel {fight['panel']}, fog {fight['fog']})",
+           page.evaluate("!!document.querySelector('#battle-panel #hud #stars') && !!document.querySelector('#battle-panel #hud #btn-sound')")
+           and all(x and x["shown"] and x["w"] >= least and x["h"] >= least for x in (fight["stars"], fight["sound"]))
+           and fight["stars"]["l"] >= fight["panel"]["l"] + fight["panel"]["w"] / 2 and fight["panel"]["r"] - fight["sound"]["r"] < 24
+           and fight["stars"]["t"] >= fight["fog"]["b"] - 0.5 and fight["sound"]["t"] >= fight["fog"]["b"] - 0.5
+           and fight["stars"]["t"] - fight["fog"]["b"] < 16 and fight["sound"]["b"] <= fight["panel"]["b"])
+        ok(f"11 ({tag}): in a battle the stars and the sound symbol overlap neither the house on the shore nor the Fog bar (house {fight['house']})",
+           fight["house"] and fight["house"]["shown"] and not any(overlap(x, y) for x in (fight["stars"], fight["sound"]) for y in (fight["house"], fight["fog"])))
+        if True:
             # the text wraps round the box and never runs under it, short or long, and the list below starts under it
             for label, text in (("short", "Pick a surah"), ("long", "The darkness is weaker. One more surah finishes it! Pick any surah you know well and recite it from the start.")):
                 page.evaluate("document.getElementById('btn-other-surah').click()")
