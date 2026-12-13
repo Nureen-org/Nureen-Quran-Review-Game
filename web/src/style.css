@@ -340,6 +340,8 @@ body.praying #inventory .items .item, body.praying #btn-shovel, body.praying #bt
   .bar-buttons #prayer-slot:has(#prayer-pray.on) #prayer-pray { flex: 1 1 auto; }
   .bar-buttons #prayer-clock, .bar-buttons #prayer-find { flex: 1 1 auto; min-height: 40px; padding: 2px 6px; font-size: 0.8rem; }
   .bar-buttons #prayer-pray { flex: 0 0 auto; margin-left: 0; min-height: 40px; padding: 2px 8px; font-size: 0.8rem; }
+  /* the button names the prayer (Pray Maghrib now), which is too wide beside the countdown here: it takes two short lines */
+  .bar-buttons #prayer-slot:has(#prayer-pray:not(.on)) #prayer-pray { flex: 0 1 auto; max-width: 102px; padding: 2px 6px; font-size: 0.74rem; white-space: normal; line-height: 1.05; }
   .bar-buttons button { font-size: 0.8rem; padding: 2px 4px; }
   #battle-panel { left: 44%; right: 6px !important; top: 6px; bottom: 6px; height: auto; touch-action: pan-y; }
   #ayah-words { font-size: 1.45rem; }

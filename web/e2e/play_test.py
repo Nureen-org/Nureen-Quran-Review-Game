@@ -1048,6 +1048,9 @@ def eve9_6(browser, ok):
         doors = page.evaluate("window.__game.doors()")
         dc, dr = map(int, doors[0].split(","))
         lane = [[dc, dr + 1 + k] for k in range(5)]
+        if kind == "house2":
+            bare = page.evaluate("window.__game.city().stairPaths.length")
+            ok(f"6 (house2): with no path the stairs have no landing ({bare})", bare == 0)
         page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; for (const [c, r] of {json.dumps(lane)}) w.items.push({{ id: w.nextId++, kind: 'path', col: c, row: r }}); g.bus.emit('world-changed'); }})()""")
         leaf = res["leaf"]
         # Bayan, 12 December 13:18 ("for the stairs can you have a better coverage for the path"): the path runs up to where
@@ -1056,24 +1059,20 @@ def eve9_6(browser, ok):
           const sill = spr.y - spr.displayHeight + (d.sill ?? d.doorBox[3]) * spr.displayHeight;
           const top = Math.min(...s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => i.y));
           return {{ sill: sill / 64, top: top / 64 }}; }})()""")
-        ok(f"6 ({kind}): the path runs up to the foot of the door or stairs, no sand between ({reach})", reach["top"] <= reach["sill"])
+        if kind != "house2":
+            ok(f"6 ({kind}): the path runs up to the foot of the door, no sand between ({reach})", reach["top"] <= reach["sill"])
         if kind == "house2":
-            # 19:30 ("make the path reach to the far edge of the stairs") and 22:41 ("Don't cover the house, just the floor"):
-            # the path runs on up beside the bottom step to its top, drawn under the house, so it shows only on the sand to the
-            # right of the step and never over the wall strip under the stairs; the pieces of path in the column join with no gap
-            up = page.evaluate(f"""(() => {{ const s = window.__game.city(), d = window.__game.items['house2'], it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
-              const left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
-              const stepTop = top + d.stepTop * spr.displayHeight, stepRight = left + 0.791 * spr.displayWidth;
-              const col = s.pathLayer.list.filter(i => Math.abs(i.x - {dc} * 64) < 1).map(i => [i.y, i.y + i.displayHeight]).sort((a, b) => a[0] - b[0]);
-              const gaps = col.slice(1).filter((t, k) => t[0] > col[k][1] + 0.01).length;
-              return {{ pieces: (s.stairPaths || []).map(p => ({{ x0: p.x, x1: p.x + p.displayWidth, top: p.y, under: s.pathLayer.depth < spr.depth && !s.children.list.includes(p) }})),
-                        stepTop, stepRight, colTop: col[0][0], gaps, cellTop: {dr + 1} * 64 }}; }})()""")
+            # Bayan, 13 December 09:14 ("It now goes too far and does not show a rim of the path. A bit of a bulge at the stairs
+            # itself would be a nice touch"): the path from below ends on a landing beside the bottom step, drawn under the house,
+            # reaching down to the cell in front of the stairs with no gap
+            up = page.evaluate(f"""(() => {{ const s = window.__game.city(), it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
+              return {{ pieces: s.stairPaths.map(p => ({{ joins: p.joins, top: p.img.y, bottom: p.img.y + p.img.displayHeight, x0: p.img.x, x1: p.img.x + p.img.displayWidth,
+                under: s.pathLayer.depth < spr.depth && s.pathLayer.list.includes(p.img) }})), cellTop: {dr + 1} * 64 }}; }})()""")
             pc = up["pieces"][0] if up["pieces"] else {}
-            ok(f"6 (house2): one piece of path runs up beside the bottom step, drawn under the house ({up})",
-               len(up["pieces"]) == 1 and pc["under"] and pc["x0"] < up["stepRight"] < pc["x1"] - 8)
-            ok(f"6 (house2): its top is level with the top of the bottom step, within 1 px ({pc.get('top')} vs {up['stepTop']:.1f})",
-               abs(pc["top"] - up["stepTop"]) <= 1 and abs(up["colTop"] - up["stepTop"]) <= 1)
-            ok(f"6 (house2): it joins the path below with no gap, down to the cell in front of the stairs ({up['gaps']} gaps)", up["gaps"] == 0)
+            ok(f"6 (house2): one landing joins the path from below, drawn in the path layer under the house ({up})",
+               len(up["pieces"]) == 1 and pc["joins"] == "s" and pc["under"])
+            ok(f"6 (house2): the landing reaches down to the cell in front of the stairs with no gap ({pc})",
+               pc["top"] < up["cellTop"] - 32 and pc["bottom"] >= up["cellTop"] and pc["x0"] < dc * 64 + 16 and pc["x1"] > (dc + 1) * 64)
         if kind != "house2":
             ok(f"6 ({kind}): the door's middle lines up with the middle of the path cell in front of it (door at {leaf:.3f}, path cell {dc} + 0.5)", abs(leaf - (dc + 0.5)) < 0.06)
         walk = page.evaluate(f"""new Promise(done => {{ const s = window.__game.city(), l = s.lanterns[0], it = window.__game.state.world.items[0];
@@ -1092,20 +1091,64 @@ def eve9_6(browser, ok):
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / f"eve9_06_path_to_door_{kind}.png")
             if kind == "house2":
-                # on screen: right of the bottom step the ground shows path, the wall strip under the steps shows wall
-                pts = page.evaluate(f"""(() => {{ const s = window.__game.city(), cam = s.cameras.main, v = cam.worldView, k = cam.zoom / window.__game.res;
-                  const it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id), left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
-                  const at = (fx, fy) => [(left + fx * spr.displayWidth - v.x) * k, (top + fy * spr.displayHeight - v.y) * k];
-                  const wx = (x, y) => [(x - v.x) * k, (y - v.y) * k];
-                  return {{ beside: at(0.805, 0.80), wall: at(0.76, 0.893), path: wx(({dc} + 0.5) * 64, spr.y + 32), sand: wx(({dc} + 2.5) * 64, spr.y + 32) }}; }})()""")
-                with Image.open(SHOTS / f"eve9_06_path_to_door_{kind}.png") as im:
-                    rgb = im.convert("RGB")
-                    px = {n: rgb.getpixel((round(x), round(y))) for n, (x, y) in pts.items()}
-                dist = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
-                ok(f"6 (house2): on screen the sand right of the bottom step is path and the wall strip under the steps is wall ({px})",
-                   dist(px["beside"], px["path"]) < 40 and dist(px["beside"], px["sand"]) > 40 and dist(px["wall"], px["path"]) > 40)
+                # on screen: right of the bottom step the ground is path, and so is the bulge right of the path's own width; above
+                # the landing the sand shows, with the path's dark rim between; the wall strip under the steps is still wall
+                ok(*stairs_on_screen(page, SHOTS / f"eve9_06_path_to_door_{kind}.png", dc, dr, "below"))
         ok(f"6 ({kind}): no page errors {errors}", not errors)
         ctx.close()
+
+
+def stairs_on_screen(page, shot, dc, dr, how):
+    """Read the screen round the landing at the foot of the stairs of the first house: (message, passed)."""
+    pts = page.evaluate(f"""(() => {{ const s = window.__game.city(), cam = s.cameras.main, v = cam.worldView, k = cam.zoom / window.__game.res;
+      const it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id), left = spr.x - spr.displayWidth / 2, top = spr.y - spr.displayHeight;
+      const at = (fx, fy) => [(left + fx * spr.displayWidth - v.x) * k, (top + fy * spr.displayHeight - v.y) * k];
+      const wx = (x, y) => [(x - v.x) * k, (y - v.y) * k];
+      const rim = []; for (let fy = 0.79; fy <= 0.82; fy += 0.002) rim.push(at(0.85, fy));
+      return {{ beside: at(0.80, 0.85), bulge: wx(({dc} + 0.95) * 64, ({dr} + 0.35) * 64), above: at(0.87, 0.785), wall: at(0.76, 0.893),
+        side: wx(({dc} + 1.5) * 64, ({dr} + 0.5) * 64), path: wx(({dc} + 0.5) * 64, ({dr} + 1.5) * 64), sand: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => wx(({dc} - 1.8 + (n % 3) * 0.3) * 64, ({dr} + 1.3 + Math.floor(n / 3) * 0.3) * 64)), rim }}; }})()""")
+    with Image.open(shot) as im:
+        rgb = im.convert("RGB")
+        get = lambda p: rgb.getpixel((round(p[0]), round(p[1])))
+        px = {n: get(p) for n, p in pts.items() if n not in ("rim", "sand")}
+        # the sand's own colour: the middle of a few points, so a bright speck does not count
+        px["sand"] = tuple(sorted(c)[4] for c in zip(*[get(p) for p in pts["sand"]]))
+        darkest = min(sum(get(p)) for p in pts["rim"])
+    dist = lambda a, b: sum(abs(p - q) for p, q in zip(a, b))
+    path = px["path"] if how == "below" else px["side"]
+    good = (dist(px["beside"], path) < 40 and dist(px["bulge"], path) < 40 and dist(px["above"], px["sand"]) < 40
+            and dist(path, px["sand"]) > 40 and dist(px["wall"], path) > 40 and darkest < 330)
+    if how == "side":
+        good = good and dist(px["side"], px["sand"]) > 40
+    return (f"6 (house2, path from {how}): on screen the ground right of the bottom step and the bulge are path, the sand above the "
+            f"landing is sand with the dark rim between (darkest {darkest}), the wall strip is wall ({px})", good)
+
+
+def eve9_6_side(browser, ok):
+    # Bayan, 13 December 09:14 ("it needs to be able to go directly toward the stairs (path 90 degrees to what it is now)"):
+    # a path laid along the house's front row from the side the stairs come down to meets the same landing
+    ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
+    page.evaluate("window.__game.city().calm = true")
+    page.evaluate("""(() => { const g = window.__game, w = g.state.world, d = g.items['house2'];
+      w.items = []; w.items.push({ id: w.nextId++, kind: 'house2', col: 16, row: 8 }); g.bus.emit('world-changed'); })()""")
+    dc, dr = map(int, page.evaluate("window.__game.doors()")[0].split(","))
+    lane = [[dc + 2 + k, dr] for k in range(5)]
+    page.evaluate(f"""(() => {{ const g = window.__game, w = g.state.world; for (const [c, r] of {json.dumps(lane)}) w.items.push({{ id: w.nextId++, kind: 'path', col: c, row: r }}); g.bus.emit('world-changed'); }})()""")
+    got = page.evaluate(f"""(() => {{ const s = window.__game.city(), it = window.__game.state.world.items[0], spr = s.itemSprites.get(it.id);
+      const p = s.stairPaths[0];
+      return {{ n: s.stairPaths.length, joins: p && p.joins, under: !!p && s.pathLayer.list.includes(p.img) && s.pathLayer.depth < spr.depth,
+        right: p && p.img.x + p.img.displayWidth, sideLeft: {dc + 2} * 64,
+        sideTile: s.pathLayer.list.filter(i => Math.abs(i.x - {dc + 2} * 64) < 1 && Math.abs(i.y - {dr} * 64) < 1).map(i => i.texture.key) }}; }})()""")
+    ok(f"6 side: one landing joins the path from the side, under the house ({got})", got["n"] == 1 and got["joins"] == "e" and got["under"])
+    ok(f"6 side: it reaches the cell beside the house, whose tile opens towards it ({got})",
+       got["right"] >= got["sideLeft"] and got["sideTile"] and got["sideTile"][0].endswith("1") and got["sideTile"][0][-3:-2] == "1")
+    page.evaluate(f"(() => {{ const s = window.__game.city(); for (const l of s.lanterns) {{ s.stopWalk(l); l.setVisible(false); }} s.centreOnCell({dc}, {dr}); s.cameras.main.setZoom(s.cameras.main.zoom * 1.2); }})()")
+    page.wait_for_timeout(300)
+    shot = SHOTS / "eve9_06_path_from_the_side_house2.png"
+    page.screenshot(path=shot)
+    ok(*stairs_on_screen(page, shot, dc, dr, "side"))
+    ok(f"6 side: no page errors {errors}", not errors)
+    ctx.close()
 
 
 
@@ -1360,7 +1403,7 @@ def eve9_13(browser, ok):
     ctx.close()
 
 
-EVE9 = {"1": eve9_1, "13": eve9_13, "11": eve9_11, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
+EVE9 = {"1": eve9_1, "13": eve9_13, "11": eve9_11, "10": eve9_10, "5": eve9_5, "4": eve9_4, "6": eve9_6, "6s": eve9_6_side, "3": eve9_3, "2": eve9_2, "7": eve9_7, "8": eve9_8, "9": eve9_9}
 
 
 def eve9_run(browser, ok):
@@ -3892,6 +3935,14 @@ def prayer_now_main(browser, ok, size, phone, tag):
         return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
       return { inside: r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom && r.right <= innerWidth, hit, h: r.height }; })()""")
     ok(f"prayer main {tag}: the button sits inside the bar and overlaps nothing ({box})", box["inside"] and not box["hit"] and box["h"] >= 36)
+    # every prayer's name fits, whatever the time of day the test runs (13 December: Pray Dhuhr now stuck out on a phone on its side)
+    fits = page.evaluate("""(() => { const btn = document.getElementById('prayer-pray'), keep = btn.textContent, out = {};
+      for (const n of ['Pray now', 'Pray Fajr now', 'Pray Dhuhr now', 'Pray Asr now', 'Pray Maghrib now', 'Pray Isha now']) { btn.textContent = n;
+        const b = document.getElementById('bar').getBoundingClientRect(), r = btn.getBoundingClientRect();
+        const hit = [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent && e !== btn).some(e => { const q = e.getBoundingClientRect(); return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
+        out[n] = r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom && r.right <= innerWidth && !hit && r.height >= 36; }
+      btn.textContent = keep; return out; })()""")
+    ok(f"prayer main {tag}: every prayer's name fits the button inside the bar ({[n for n, f in fits.items() if not f]})", all(fits.values()))
     page.screenshot(path=prayer_out() / f"praynow_main_{tag}.png")
     press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)

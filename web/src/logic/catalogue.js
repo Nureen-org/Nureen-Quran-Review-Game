@@ -30,9 +30,10 @@ export const ITEMS = {
   house3: { tab: "buildings", name: "Low house", price: 80, w: 6, h: 3, sprite: "house3", scale: 0.92, door: 0.427, doorBox: [0.383, 0.763, 0.472, 0.958], base: [0.16, 0.93] },
   // stairs: the way up from their foot to the door, as shares of the picture;
   // sill: how far down the picture the stairs meet the ground, where a path laid up to them ends
-  // stepTop: how far down the picture the top of the bottom step is; the path beside the stairs runs up to it
+  // landing: a path meets the foot of the stairs on a landing (tiles/path_landing_*.png, made by
+  // scripts/make_stair_landing.py for this picture), from below or from the side the stairs come down to
   house2: { tab: "buildings", name: "House with stairs", price: 90, w: 5, h: 5, sprite: "house2", door: 0.77, doorBox: [0.263, 0.5, 0.37, 0.639],
-    stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]], sill: 0.92, stepTop: 0.77, base: [0.15, 0.82] },
+    stairs: [[0.77, 0.885], [0.578, 0.672], [0.316, 0.655]], sill: 0.92, landing: true, base: [0.15, 0.82] },
   house1: { tab: "buildings", name: "Big house", price: 100, w: 6, h: 5, sprite: "house1", door: 0.646, doorBox: [0.602, 0.782, 0.691, 0.907], base: [0.11, 0.87] },
 
   // Nature

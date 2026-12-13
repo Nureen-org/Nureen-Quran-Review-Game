@@ -17,7 +17,7 @@ import { pathCells, pathLook } from "../logic/paths.js";
 import { Prayer } from "./prayer.js";
 import { catchAfterS } from "../logic/leave.js";
 import { DARKNESS, battleDue, battleHappened, nearestDarkPoint, nearestToDark, newBattleClock, tickClock } from "../logic/darkness.js";
-import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, smoothRoute, stopSpot, pathToDark, pebbleCells, PEBBLE_SLOW, PEBBLE_GLIDE } from "../logic/wander.js";
+import { walkable, reachable, findPath, nearestWalkable, edgeCells, routePoints, distanceToDark, unsafeCells, blockedCells, doorOf, stairLanding, smoothRoute, stopSpot, pathToDark, pebbleCells, PEBBLE_SLOW, PEBBLE_GLIDE } from "../logic/wander.js";
 
 // The part of the map in play, in cells: the desert's map, or once the land
 // has grown past the desert, the whole map with the mushroom and shipwreck worlds.
@@ -52,6 +52,8 @@ const GROUND = { desert: ["tile_sand", "tile_sand2"], mushroom: ["tile_mushroom"
 // the plain colour of each world's ground tiles, for the small squares along an
 // edge, and how many such squares a cell is cut into each way
 const EDGE_SPLIT = 8;
+// the landing pictures at the foot of outside stairs start this many tile pixels up and left of the door's cell
+const LANDING_FRAME = 32;
 const GROUND_COLOUR = { desert: 0xefbd68, mushroom: 0x5c9394, shipwreck: 0x98a83a };
 
 // The cells from one cell to the next, joined side to side (never corner to
@@ -897,15 +899,22 @@ export class CityScene extends Phaser.Scene {
     // door, or the foot of the stairs (Bayan, 12 December 13:18: "for the stairs can you have a better
     // coverage for the path"); the picture is drawn over the part that runs on under it
     const fronts = new Map();
-    const stairFronts = new Set();
+    // the landing at the foot of outside stairs, where a path meets them from below or from the side
+    // (Bayan, 13 December 09:14); the cells that join it take its side as open, and draw no lift
+    const landings = [];
+    const sideOpen = new Set();
     for (const it of state.world.items) {
       const d = doorOf(it);
       if (!d) continue;
+      const land = stairLanding(it, paths);
+      if (land && this.itemSprites.get(it.id) && this.textures.exists(`path_landing_se`)) {
+        if (land.joins) landings.push(land);
+        fronts.set(`${d.front[0]},${d.front[1]}`, 0);
+        sideOpen.add(`${land.side[0]},${land.side[1]}`);
+        continue;
+      }
       fronts.set(`${d.front[0]},${d.front[1]}`, this.doorLift(it, d));
-      if (ITEMS[it.kind].stairs) stairFronts.add(`${d.front[0]},${d.front[1]}`);
     }
-    // the top piece of each path that runs up beside a flight of stairs, for the browser test
-    this.stairPaths = [];
     for (const it of state.world.items) {
       const def = ITEMS[it.kind];
       if (!def.flat) continue;
@@ -917,21 +926,24 @@ export class CityScene extends Phaser.Scene {
       const look = pathLook(paths, it.col, it.row);
       // a path laid up to a door runs on under it, so it meets the door instead of ending short of it
       const lift = fronts.get(`${it.col},${it.row}`);
-      const sides = lift !== undefined ? `1${look.sides.slice(1)}` : look.sides;
+      let sides = lift !== undefined ? `1${look.sides.slice(1)}` : look.sides;
+      if (sideOpen.has(`${it.col},${it.row}`)) sides = `${sides.slice(0, 3)}1`;
       const corners = look.corners;
-      // and up to the wall or the foot of the stairs, a cell's worth of straight path at a time
-      if (lift !== undefined) {
-        for (let up = lift; up > 0; up -= 0.8) {
-          const piece = this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale);
-          this.pathLayer.add(piece);
-          if (up === lift && stairFronts.has(`${it.col},${it.row}`)) this.stairPaths.push(piece);
-        }
-      }
+      // and up to the wall or the foot of the door, a cell's worth of straight path at a time
+      for (let up = lift ?? 0; up > 0; up -= 0.8) this.pathLayer.add(this.add.image(x, y - up * CELL, `${def.sprite}_1010`).setOrigin(0).setScale(scale));
       this.pathLayer.add(this.add.image(x, y, `${def.sprite}_${sides}`).setOrigin(0).setScale(scale));
       for (const k of corners) {
         const [qx, qy] = quarter[k];
         this.pathLayer.add(this.add.image(x, y, `tile_${def.sprite}`).setOrigin(0).setScale(scale).setCrop(qx, qy, px / 2, px / 2));
       }
+    }
+    // each landing over the ends of the paths that meet it, still under the house: the picture
+    // starts LANDING_FRAME tile pixels up and left of the door's cell (scripts/make_stair_landing.py)
+    this.stairPaths = []; // read by the browser test
+    for (const land of landings) {
+      const img = this.add.image(land.door[0] * CELL - LANDING_FRAME * scale, land.door[1] * CELL - LANDING_FRAME * scale, `path_landing_${land.joins}`);
+      this.pathLayer.add(img.setOrigin(0).setScale(scale));
+      this.stairPaths.push({ img, joins: land.joins });
     }
   }
 
@@ -940,17 +952,9 @@ export class CityScene extends Phaser.Scene {
    * cells, to meet the building where its door (or its stairs) stands on the
    * ground in the picture, a little under the wall's outline. At least 0.4 (the
    * wall stands a little above the bottom of its cell).
-   *
-   * Beside outside stairs it runs on up to the top of the bottom step (Bayan,
-   * 12 December 19:30: "make the path reach to the far edge of the stairs").
-   * The path is drawn under the house, so the house hides it wherever the
-   * picture is wall or step, and it shows only on the sand to the right of the
-   * bottom step (Bayan, 12 December 22:41: "Don't cover the house, just the
-   * floor").
    */
   doorLift(item, d) {
     const def = ITEMS[item.kind];
-    if (def.stepTop !== undefined && this.itemSprites.get(item.id)) return d.front[1] - this.picturePoint(item, [def.door, def.stepTop])[1];
     const sill = def.sill ?? def.doorBox?.[3];
     if (!this.itemSprites.get(item.id) || sill === undefined) return 0.4;
     const y = this.picturePoint(item, [def.door, sill])[1];

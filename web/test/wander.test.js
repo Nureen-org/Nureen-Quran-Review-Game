@@ -350,3 +350,21 @@ test("walking over a pebble is slower than walking on sand", async () => {
   const { PEBBLE_SLOW } = await import("../src/logic/wander.js");
   assert.ok(PEBBLE_SLOW >= 2);
 });
+
+test("the house with stairs has a landing a path meets from below or from the side the stairs come down to (Bayan, 13 December 09:14)", async () => {
+  const { stairLanding, doorOf } = await import("../src/logic/wander.js");
+  const house = { id: 1, kind: "house2", col: 10, row: 20 };
+  const d = doorOf(house);
+  const land = (cells) => stairLanding(house, new Set(cells.map(([c, r]) => key(c, r))));
+  // the side cell is beside the house in its front row, the row of the bottom step
+  assert.deepEqual(land([]).side, [house.col + ITEMS.house2.w, d.door[1]]);
+  assert.deepEqual(land([]).front, d.front);
+  assert.equal(land([]).joins, "");
+  assert.equal(land([d.front]).joins, "s");
+  assert.equal(land([[15, 24]]).joins, "e");
+  assert.equal(land([d.front, [15, 24]]).joins, "se");
+  // a path elsewhere along the house does not join it
+  assert.equal(land([[15, 25], [16, 24], [d.front[0] + 1, d.front[1]]]).joins, "");
+  // other buildings have no landing
+  for (const kind of Object.keys(ITEMS)) if (kind !== "house2") assert.equal(stairLanding({ kind, col: 0, row: 0 }, new Set()), null, kind);
+});
