@@ -241,6 +241,8 @@ export function baseBox(def) {
 export function itemsInTab(tab, world = "desert") {
   return Object.entries(ITEMS)
     .filter(([, it]) => it.tab === tab && !it.hidden && (it.world ?? "desert") === world)
+    // the prayer space comes first in its tab, before the tent (Bayan, 13 December 22:20)
+    .sort(([, a], [, b]) => (b.rug ? 1 : 0) - (a.rug ? 1 : 0))
     .map(([kind, it]) => ({ kind, ...it }));
 }
 

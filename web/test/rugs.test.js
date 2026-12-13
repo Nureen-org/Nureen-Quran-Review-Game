@@ -25,9 +25,9 @@ const C = o.c0 + 9, R = o.r0 + 6;
 const rugsOf = (w, id) => spaceRugs(w).get(id);
 const xOf = (g) => g.col + g.dx;
 
-test("each world has a Prayer space at the end of its Buildings tab, 5 x 5, for 20 stars; the shovel gives back 10", () => {
+test("each world has a Prayer space first in its Buildings tab, before the tent (Bayan 13 December 22:20), 5 x 5, for 20 stars; the shovel gives back 10", () => {
   for (const [world, kind, tile] of [["desert", "rug_desert", "rug_desert"], ["mushroom", "rug_mushroom", "rug_mushroom"], ["shipwreck", "rug_autumn", "rug_autumn"]]) {
-    const it = itemsInTab("buildings", world).at(-1);
+    const it = itemsInTab("buildings", world)[0];
     assert.equal(it.kind, kind);
     assert.ok(!itemsInTab("props", world).some((i) => i.rug));
     assert.equal(it.name, "Prayer space");
