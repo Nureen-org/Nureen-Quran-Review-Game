@@ -3935,6 +3935,14 @@ def prayer_now_main(browser, ok, size, phone, tag):
         return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
       return { inside: r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom && r.right <= innerWidth, hit, h: r.height }; })()""")
     ok(f"prayer main {tag}: the button sits inside the bar and overlaps nothing ({box})", box["inside"] and not box["hit"] and box["h"] >= 36)
+    # every prayer's name fits, whatever the time of day the test runs (13 December: Pray Dhuhr now stuck out on a phone on its side)
+    fits = page.evaluate("""(() => { const btn = document.getElementById('prayer-pray'), keep = btn.textContent, out = {};
+      for (const n of ['Pray now', 'Pray Fajr now', 'Pray Dhuhr now', 'Pray Asr now', 'Pray Maghrib now', 'Pray Isha now']) { btn.textContent = n;
+        const b = document.getElementById('bar').getBoundingClientRect(), r = btn.getBoundingClientRect();
+        const hit = [...document.querySelectorAll('#bar button, #stars, #minimap')].filter(e => e.offsetParent && e !== btn).some(e => { const q = e.getBoundingClientRect(); return q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1; });
+        out[n] = r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom && r.right <= innerWidth && !hit && r.height >= 36; }
+      btn.textContent = keep; return out; })()""")
+    ok(f"prayer main {tag}: every prayer's name fits the button inside the bar ({[n for n, f in fits.items() if not f]})", all(fits.values()))
     page.screenshot(path=prayer_out() / f"praynow_main_{tag}.png")
     press(page, phone, "[data-testid=prayer-pray]")
     page.wait_for_selector("[data-testid=prayer-panel]", state="visible", timeout=5000)
