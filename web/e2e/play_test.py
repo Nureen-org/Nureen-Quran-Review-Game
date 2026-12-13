@@ -2337,6 +2337,17 @@ LANTERNS_NOW = """(() => { const s = window.__game.city(), w = window.__game.sta
     sizes: s.lanterns.map(l => +(l.scaleY * l.bodyH / 78).toFixed(3)), version: w.version }; })()"""
 
 
+BIRTH_END = """(() => { const s = window.__game.city(), babies = s.newborn;
+  const box = (l) => { const b = l.body.getBounds(); return { x0: b.x, x1: b.right, y0: b.y, y1: b.bottom }; };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  return babies.map(b => { const bb = box(b);
+    const others = s.lanterns.filter(o => o !== b && o.active && o.visible && !o.captured && !o.inside);
+    const grown = others.filter(o => !babies.includes(o) && o.scaleY * o.bodyH / 78 > 0.99);
+    const beside = grown.filter(o => Math.abs(o.y - b.y) < 6 && Math.abs(o.x - b.x) < 1.3 * 64 && !hit(box(o), bb));
+    return { at: [Math.round(b.x), Math.round(b.y)], beside: beside.length > 0, parent: beside.map(o => [Math.round(o.x), Math.round(o.y)])[0] || null,
+      overlaps: others.filter(o => hit(box(o), bb)).map(o => [Math.round(o.x), Math.round(o.y)]) }; }); })()"""
+
+
 def doc10_5(browser, ok):
     # 5: as the land grows new lanterns are born, so lanterns to land stay as at the start; a new one starts small and grows over a week
     ctx, page, errors = fresh_page(browser, {"width": 1280, "height": 800})
@@ -2354,7 +2365,12 @@ def doc10_5(browser, ok):
     page.evaluate("window.__fx = window.__fx.slice(-3)")
     page.wait_for_timeout(500)
     page.screenshot(path=SHOTS / "doc10_5_born.png")
-    page.wait_for_timeout(1200)
+    # Bayan, 12 December 23:05: the baby comes out sideways from a grown Nureen, beside her on the same row, and nobody stands on her
+    page.wait_for_function("window.__game.city().newborn && window.__game.city().newborn.every(l => l.bornDone)", timeout=5000)
+    birth = page.evaluate(BIRTH_END)
+    ok(f"5: at the end of the birth each baby stands beside a grown lantern on the same row, their bodies apart, and no lantern overlaps her ({birth})",
+       len(birth) >= 1 and all(b["beside"] and not b["overlaps"] for b in birth))
+    page.wait_for_timeout(700)
     page.screenshot(path=SHOTS / "doc10_5_born_after.png")
     now = page.evaluate(LANTERNS_NOW)
     ok(f"5: the win pushed the land past 43 new cells and one lantern was born, 5 in all ({now})",
@@ -3420,6 +3436,11 @@ def split_imam(fr):
     return abs(fr[0][0] - middle) < 0.05, rows
 
 
+def back_not_alone(fr):
+    """Bayan, 12 December 23:03: "The back row should never be with just one": with more than one row, the back one has more than one."""
+    return len(fr) == 1 or len(fr[-1]) > 1
+
+
 def prayer_out():
     out = Path(os.environ.get("PRAYER_OUT") or SHOTS)
     out.mkdir(parents=True, exist_ok=True)
@@ -3479,8 +3500,8 @@ def prayer_demo(browser, ok, size, phone, tag):
     imam_ok, fr = split_imam(rows_front_first(rows["stood"]))
     ok(f"prayer {tag}: one Nureen leads as imam, alone in front and centred on the rows ({rows_front_first(rows['stood'])[:2]})", imam_ok)
     mid = lambda xs: (min(xs) + max(xs)) / 2
-    ok(f"prayer {tag}: the rows fill from the front, every row full but the back one, centred behind the front ({[len(x) for x in fr]}, front middle {mid(fr[0]):.2f}, back middle {mid(fr[-1]):.2f})",
-       all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05)
+    ok(f"prayer {tag}: the rows fill from the front, every row full but the back one, centred behind the front, never one alone at the back ({[len(x) for x in fr]}, front middle {mid(fr[0]):.2f}, back middle {mid(fr[-1]):.2f})",
+       all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and abs(mid(fr[-1]) - mid(fr[0])) < 0.05 and back_not_alone(fr))
     # the pose loop: standing, bowing and prostrating on the shared tween
     seen = []
     glows = []
@@ -4035,8 +4056,8 @@ def prayer_all(browser, ok):
         imam_ok, fr = split_imam(rows_front_first(rows["stood"]))
         ok(f"prayer all {n}: one Nureen leads as imam, alone in front and centred", imam_ok)
         mid = lambda xs: (min(xs) + max(xs)) / 2
-        ok(f"prayer all {n}: full rows at the front, the shortest row at the back, every row centred ({[len(x) for x in fr]}, middles {[round(mid(x), 2) for x in fr]})",
-           rows["neat"] and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+        ok(f"prayer all {n}: full rows at the front, the shortest row at the back, every row centred, never one alone at the back ({[len(x) for x in fr]}, middles {[round(mid(x), 2) for x in fr]})",
+           rows["neat"] and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr) and back_not_alone(fr))
         # the longest stay indoors has passed: still nobody walking about
         page.wait_for_timeout(int(9000 / 6) + 1500)
         st = page.evaluate(ALL_PRAYING)
@@ -4053,7 +4074,8 @@ def prayer_all(browser, ok):
             st = page.evaluate(ALL_PRAYING)
             imam_ok, fr = split_imam(rows_front_first(page.evaluate(ROW_STATE)["stood"]))
             ok(f"prayer all {n}: a lantern born during the prayer joins and the rows are laid out again, still with one imam ({st}, {[len(x) for x in fr]})",
-               imam_ok and st["praying"] == 15 and st["arrived"] == 15 and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr))
+               imam_ok and st["praying"] == 15 and st["arrived"] == 15 and all(len(x) == len(fr[0]) for x in fr[:-1]) and len(fr[-1]) <= len(fr[0]) and all(abs(mid(x) - mid(fr[0])) < 0.05 for x in fr)
+               and back_not_alone(fr))
         page.click("[data-testid=prayer-pray]")
         page.wait_for_function("!window.__game.prayerScene().on", timeout=10000)
         ok(f"prayer all {n}: after Finished praying they are all free again and none is lost",

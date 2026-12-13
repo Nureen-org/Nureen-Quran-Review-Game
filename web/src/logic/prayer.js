@@ -133,6 +133,27 @@ export function saveLocation(storage, loc) {
 }
 
 /**
+ * The row lengths to try, best first, for `m` Nureens in rows of at most
+ * `perRow`. The longest row comes first, as before, unless it would leave one
+ * Nureen alone in the back row: "The back row should never be with just one,
+ * better to have 5 in the back" (Bayan, 12 December 23:03). Then the length
+ * whose back row is the fullest share of a row comes first (the longer one on
+ * a tie). Any length that leaves one alone at the back comes last of all, so
+ * on narrow ground a shorter row that avoids it is tried before it.
+ */
+export function rowLengths(m, perRow = 6) {
+  if (m <= 1) return [1];
+  const back = (len) => m - (Math.ceil(m / len) - 1) * len;
+  const lone = (len) => back(len) === 1 && len < m;
+  const lens = [];
+  for (let len = Math.min(m, perRow); len >= 2; len--) lens.push(len);
+  const ok = lens.filter((len) => !lone(len));
+  const bad = lens.filter(lone);
+  if (lone(lens[0])) ok.sort((a, b) => back(b) / b - back(a) / a || b - a);
+  return [...ok, ...bad];
+}
+
+/**
  * Where the lanterns stand to pray: `n` spots in neat rows, the rows facing the
  * same way, on open ground as near `centre` as there is. `free(c, r)` says whether
  * a cell can be stood on. A block of rows of up to `perRow` cells is looked for
@@ -159,7 +180,7 @@ export function prayerSpots(centre, n, free, { perRow = 6, reach = 14, imam = tr
   const cells = [];
   for (let dc = -reach; dc <= reach; dc++) for (let dr = -reach; dr <= reach; dr++) if (free(cc + dc, cr + dr)) cells.push([cc + dc, cr + dr]);
   const freeSet = new Set(cells.map(([c, r]) => `${c},${r}`));
-  for (let len = Math.min(m, perRow); len >= (m === 1 ? 1 : 2); len--) {
+  for (const len of rowLengths(m, perRow)) {
     // full rows of `len`, and what is left over in a shorter row at the back
     const rows = Math.ceil(m / len);
     const back = m - (rows - 1) * len;
@@ -195,7 +216,20 @@ export function prayerSpots(centre, n, free, { perRow = 6, reach = 14, imam = tr
     }
   }
   // crowded ground: the nearest free cells, then rows of them by row number and left to right
-  const near = cells.sort((a, b) => (a[0] - cc) ** 2 + (a[1] - cr) ** 2 - ((b[0] - cc) ** 2 + (b[1] - cr) ** 2)).slice(0, n);
+  const byNear = cells.sort((a, b) => (a[0] - cc) ** 2 + (a[1] - cr) ** 2 - ((b[0] - cc) ** 2 + (b[1] - cr) ** 2));
+  const near = byNear.slice(0, n);
+  // never one alone at the back (Bayan, 12 December 23:03): if the top row has a single
+  // Nureen, she takes the next nearest free cell in a row that already has others
+  const spare = byNear.slice(n);
+  for (let tries = 0; tries < n; tries++) {
+    const top = Math.min(...near.map(([, r]) => r));
+    const alone = near.filter(([, r]) => r === top);
+    if (alone.length !== 1 || near.every(([, r]) => r === top)) break;
+    const rowsUsed = new Set(near.filter(([, r]) => r !== top).map(([, r]) => r));
+    const k = spare.findIndex(([, r]) => rowsUsed.has(r));
+    if (k < 0) break;
+    near[near.indexOf(alone[0])] = spare.splice(k, 1)[0];
+  }
   const scattered = near.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   scattered.neat = false;
   return scattered;

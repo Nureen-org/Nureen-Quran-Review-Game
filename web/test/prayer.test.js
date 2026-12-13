@@ -99,12 +99,12 @@ test("the place is kept to 2 decimals, in the browser's storage only", () => {
 test("the lanterns stand in neat rows on open ground near the centre", () => {
   const spots = prayerSpots([10, 10], 9, () => true, { perRow: 4, imam: false });
   assert.equal(spots.length, 9);
-  // rows of 4, 4 and 1, one cell apart: the rows are whole lines, in step
+  // rows of 3, 3 and 3 (4, 4 and 1 would leave one alone at the back), one cell apart: the rows are whole lines, in step
   const rows = new Map();
   for (const [c, r] of spots) rows.set(r, [...(rows.get(r) ?? []), c]);
   const rs = [...rows.keys()].sort((a, b) => a - b);
   assert.deepEqual(rs, [rs[0], rs[0] + 1, rs[0] + 2]);
-  assert.deepEqual(rs.map((r) => rows.get(r).length), [1, 4, 4]);
+  assert.deepEqual(rs.map((r) => rows.get(r).length), [3, 3, 3]);
   for (const cs of rows.values()) assert.deepEqual([...cs].sort((a, b) => a - b), cs.map((_, i) => Math.min(...cs) + i));
   assert.equal(new Set(spots.map((s) => s.join())).size, 9);
 });
@@ -120,8 +120,12 @@ const mid = (xs) => (Math.min(...xs) + Math.max(...xs)) / 2;
 test("the rows fill from the front: every row full but the back one (Bayan, 12 December 09:28)", () => {
   const count = (n) => rowsFrontFirst(prayerSpots([10, 10], n, () => true, { imam: false })).map(([, xs]) => xs.length);
   assert.deepEqual(count(11), [6, 5]);
-  assert.deepEqual(count(7), [6, 1]);
-  assert.deepEqual(count(19), [6, 6, 6, 1]);
+  // never one alone at the back (Bayan, 12 December 23:03): 7 is 4 and 3, 13 is 5, 5 and 3, 19 is 5, 5, 5 and 4
+  assert.deepEqual(count(7), [4, 3]);
+  assert.deepEqual(count(13), [5, 5, 3]);
+  assert.deepEqual(count(19), [5, 5, 5, 4]);
+  assert.deepEqual(count(25), [5, 5, 5, 5, 5]);
+  assert.deepEqual(count(14), [6, 6, 2]);
   assert.deepEqual(count(12), [6, 6]);
   assert.deepEqual(count(4), [4]);
   assert.deepEqual(count(2), [2]);
@@ -161,12 +165,51 @@ test("every lantern has a place, for 1 to 30 lanterns: full rows in front, the s
   for (let n = 1; n <= 30; n++) checkRows(prayerSpots([10, 10], n, () => true, { imam: false }), n, `n = ${n}`);
 });
 
-test("on a strip of ground four cells wide the rows are four long, still full in front and centred", () => {
+test("on a strip of ground four cells wide the rows fit the strip, still full in front and centred", () => {
   const strip = (c) => c >= 8 && c <= 11;
   for (const n of [5, 9, 11, 14]) {
     const spots = prayerSpots([10, 10], n, strip, { imam: false });
     checkRows(spots, n, `strip, n = ${n}`);
-    assert.equal(rowsFrontFirst(spots)[0][1].length, 4);
+    assert.ok(spots.every(([c]) => strip(c)), `strip, n = ${n}: every spot on the strip`);
+    // four long where that leaves more than one at the back; 5 and 9 stand in rows of 3 (3 and 2; 3, 3 and 3)
+    assert.equal(rowsFrontFirst(spots)[0][1].length, n === 5 || n === 9 ? 3 : 4, `strip, n = ${n}`);
+  }
+});
+
+test("never one alone at the back (Bayan, 12 December 23:03), with and without the imam, for 2 to 30", () => {
+  for (const imam of [false, true]) {
+    for (let n = 2; n <= 30; n++) {
+      const spots = prayerSpots([10, 10], n, () => true, { imam });
+      const rest = imam ? spots.slice(1) : spots;
+      if (rest.length < 2) continue;
+      const rows = rowsFrontFirst(rest).map(([, xs]) => xs.length);
+      assert.ok(rows.length === 1 || rows.at(-1) > 1, `imam ${imam}, n = ${n}: rows ${rows}`);
+      checkRows(rest, rest.length, `imam ${imam}, n = ${n}`);
+    }
+  }
+  // on a strip four wide too, and with rows of at most 4, wherever a row of 2 to 4 avoids it
+  // (13 cannot: 4, 4, 4 and 1; 3, 3, 3, 3 and 1; or six 2s and 1)
+  const strip = (c) => c >= 8 && c <= 11;
+  const avoidable = (m) => [2, 3, 4].some((len) => len >= m || m - (Math.ceil(m / len) - 1) * len > 1);
+  for (let n = 2; n <= 30; n++) {
+    if (!avoidable(n)) continue;
+    for (const [free, opts] of [[strip, {}], [() => true, { perRow: 4 }]]) {
+      const rows = rowsFrontFirst(prayerSpots([10, 10], n, free, { imam: false, ...opts })).map(([, xs]) => xs.length);
+      assert.ok(rows.length === 1 || rows.at(-1) > 1, `n = ${n}: rows ${rows}`);
+    }
+  }
+});
+
+test("on crowded ground the nearest free cells leave nobody alone in the top row when another free cell avoids it", () => {
+  const checker = (c, r) => (c + r) % 2 === 0;
+  for (let n = 2; n <= 20; n++) {
+    const crowd = prayerSpots([10, 10], n, checker, { imam: false });
+    assert.equal(crowd.neat, false);
+    assert.equal(crowd.length, n);
+    assert.ok(crowd.every(([c, r]) => checker(c, r)));
+    const top = Math.min(...crowd.map(([, r]) => r));
+    const rows = new Set(crowd.map(([, r]) => r)).size;
+    assert.ok(rows === 1 || crowd.filter(([, r]) => r === top).length > 1, `n = ${n}`);
   }
 });
 

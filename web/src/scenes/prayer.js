@@ -24,6 +24,13 @@ const PANEL_PX = 130; // the pray-along panel at the top of the screen, in CSS p
 // It follows the same shared pose that moves them, so it keeps time with the prayer.
 const GROUP_GLOW = { lo: 0.35, hi: 0.9, small: 0.86 };
 
+/** Whether the rows (the imam left out) have more than one row and only one Nureen in the back row (the top one on the screen). */
+function loneAtBack(slots) {
+  const rows = slots.filter((s) => !s.imam).map((s) => s[1]);
+  const top = Math.min(...rows);
+  return new Set(rows).size > 1 && rows.filter((r) => r === top).length === 1;
+}
+
 export class Prayer {
   /** `scene` is the town; `cell` its cell size, `yDepth` the depth lanterns sort from, `walkSpeed` a walking lantern's pace. */
   constructor(scene, { cell, yDepth, walkSpeed, lanternH }) {
@@ -53,14 +60,21 @@ export class Prayer {
     // a palm's crown or a roof is wider than the cells it stands on, so a cell beside one counts as under it
     const covered = (c, rr) => [-1, 0, 1].some((dc) => itemAt(world, c + dc, rr, { flat: false }));
     let slots = [];
+    // neat rows that leave one Nureen alone at the back are kept only if no looser ground
+    // gives rows without that (Bayan, 12 December 23:03: "The back row should never be with just one")
+    let lonely = null;
     for (const clear of [true, false]) {
       for (const gap of KEEP_OFF_DARK) {
         const unsafe = unsafeCells(world.land, gap);
         const got = prayerSpots(start, n, (c, rr) => reach.has(`${c},${rr}`) && !unsafe.has(`${c},${rr}`) && !(clear && covered(c, rr)));
-        if (got.neat && got.length >= n) return { slots: got, blocked };
+        if (got.neat && got.length >= n) {
+          if (!loneAtBack(got)) return { slots: got, blocked };
+          lonely ??= got;
+        }
         if (got.length > slots.length) slots = got;
       }
     }
+    if (lonely) return { slots: lonely, blocked };
     // a crowded town: further out, as near the darkness as an ordinary walk goes, so there is a place for every lantern
     if (slots.length < n) {
       const unsafe = unsafeCells(world.land, 1);
