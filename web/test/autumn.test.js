@@ -41,7 +41,8 @@ test("the autumn shop has no graves, targets, weapons, lamp posts or ship things
   }
   for (const tab of ["buildings", "nature", "props"]) assert.ok(autumn.some(([, d]) => d.tab === tab), tab);
   // every building has a door a lantern can go in by
-  for (const [kind, def] of autumn) if (def.tab === "buildings") assert.ok(def.door > 0 && def.door < 1 && def.doorBox.length === 4, kind);
+  // (the prayer space is in Buildings too, Bayan 13 December 14:58, but has no door: no one goes inside it)
+  for (const [kind, def] of autumn) if (def.tab === "buildings" && !def.rug) assert.ok(def.door > 0 && def.door < 1 && def.doorBox.length === 4, kind);
 });
 
 test("every picture and tile the catalogue names is on disk", () => {

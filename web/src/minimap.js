@@ -2,6 +2,7 @@
 // land, things built, the darkness and its edge, the lanterns) with the part of
 // the world on screen above the bar marked. Clicking or dragging on it moves the
 // view there.
+import { spaceFull } from "./logic/space.js";
 import { ITEMS } from "./logic/catalogue.js";
 import { CELL, COLS, ROWS, MAP, isOpen, hasOuter, boundRect } from "./logic/land.js";
 import { worldAt } from "./logic/worlds.js";
@@ -21,6 +22,10 @@ const COLOURS = {
   path: "#cf9550",
   m_path: "#386568",
   s_path: "#e9ad5f",
+  // the prayer rugs, each in its world's rug colour
+  rug_desert: "#b0413e",
+  rug_mushroom: "#7a4f9a",
+  rug_autumn: "#a8542a",
   water: "#62c1b4",
   tree: "#4f9a35",
   cactus: "#3f7f2c",
@@ -136,11 +141,28 @@ export class Minimap {
     }
   }
 
+  /** A soft red over each prayer space, coming and going about once every two seconds. Returns how many. */
+  flashSpaces(ctx) {
+    const f = this.frame();
+    const a = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(performance.now() / 320));
+    let n = 0;
+    for (const it of state.world.items) {
+      const def = ITEMS[it.kind];
+      if (!def?.rug) continue;
+      ctx.fillStyle = `rgba(214, 48, 49, ${a.toFixed(3)})`;
+      ctx.fillRect(f.ox + (it.col - f.c0) * f.px, f.oy + (it.row - f.r0) * f.px, def.w * f.px, def.h * f.px);
+      n += 1;
+    }
+    return n;
+  }
+
   // The base, then the lanterns and the view box.
   draw() {
     if (!this.canvas.offsetParent) return; // hidden during a battle
     const ctx = this.ctx;
     ctx.drawImage(this.base, 0, 0);
+    // more lanterns than the prayer space holds: it flashes red, gently, till room is made (Bayan, 13 December 12:14)
+    this.spaceFlash = spaceFull(state.world) ? this.flashSpaces(ctx) : 0; // read by the browser test
     const city = this.game.scene.getScene("city");
     if (!city || !city.cameras) return;
     // A dot for every lantern, moving with her (Bayan, 9 December evening); one

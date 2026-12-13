@@ -36,6 +36,11 @@ export function persist() {
   bus.emit("world-changed");
 }
 
+/** Save the world when nothing in the town changed that needs drawing again (which rug area the last prayer used). */
+export function saveOnly() {
+  save(window.localStorage, state.world, KEY);
+}
+
 // Where the bottom bar starts, in screen pixels from the top. Everything above
 // it is the part of the world the child can see. Kept from the last time the
 // town bar was shown, so a battle (which shrinks the bar) does not change it.

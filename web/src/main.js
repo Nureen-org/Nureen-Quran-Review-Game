@@ -4,9 +4,10 @@ import "./style.css";
 import quran from "../../data/quran_text.json";
 import { CityScene } from "./scenes/CityScene.js";
 import { BattleScene } from "./scenes/BattleScene.js";
-import { bus, state, persist, layout, RES, DEMO } from "./state.js";
+import { bus, state, persist, saveOnly, layout, RES, DEMO } from "./state.js";
 import { ITEMS, TABS as TAB_ORDER, itemsInTab, worldOf } from "./logic/catalogue.js";
 import { place, placeProblem, removeAt, moveItem, itemAt } from "./logic/grid.js";
+import { spaceRugs, spaceFull, spaceTipFor, markSpaceTip } from "./logic/space.js";
 import { openRect, isOpen, isFull, outerFull, growAny } from "./logic/land.js";
 import { WORLDS, worldAt, newWorldsOpen } from "./logic/worlds.js";
 import { battleWorld, ownShore } from "./logic/bridge.js";
@@ -167,6 +168,7 @@ function showGrowth() {
 
 // ---------- build bar ----------
 let tab = "buildings";
+let spaceFlash = null; // the kind of prayer space flashing in the shop after the box about it (spaceTip)
 // The worlds' tabs (Bayan, 10 December 22:53): a row of Desert, Mushroom and
 // Autumn (the third world, "shipwreck" inside the game) above Buildings,
 // Nature and Props, shown only once a new world has open land; before that the shop is as it always was. A world's tab is open
@@ -346,7 +348,8 @@ function setTool(tool, { quiet = false } = {}) {
 }
 
 function itemImage(it) {
-  return it.flat ? `/assets/tiles/${it.sprite}.png` : `/assets/props/${it.sprite}.png`;
+  // a prayer space shows its world's rug in the bar
+  return it.flat ? `/assets/tiles/${it.rugTile ?? it.sprite}.png` : `/assets/props/${it.sprite}.png`;
 }
 
 function renderInventory() {
@@ -361,6 +364,7 @@ function renderInventory() {
     b.dataset.testid = `tab-${t}`;
     b.setAttribute("aria-selected", String(t === tab));
     b.onclick = () => {
+      if (t !== tab) spaceFlash = null;
       tab = t;
       renderInventory();
     };
@@ -386,6 +390,8 @@ function renderInventory() {
     // when a picture already fills its square and would cover its price
     const shopScale = it.shopScale ?? it.scale;
     if (shopScale && shopScale !== 1) b.querySelector("img").style.transform = `scale(${shopScale})`;
+    // the prayer space flashes gently after the box about it, until it is bought or the tab is left
+    if (spaceFlash === it.kind) b.classList.add("hint-pulse");
     // the campfire in the bar has its flame too
     if (it.kind === "campfire") b.insertAdjacentHTML("beforeend", '<span class="flame" aria-hidden="true"></span>');
     b.onclick = () => {
@@ -547,6 +553,12 @@ bus.on("item-picked", (id, dragged = false) => {
 });
 
 bus.on("world-changed", () => {
+  // the first time the lanterns outgrow the prayer space, a short word (the minimap flashes it red too)
+  if (spaceFull(state.world) && spaceRugs(state.world).size && !state.world.spaceFullTold) {
+    state.world.spaceFullTold = true;
+    saveOnly();
+    toast("spaceFull", 4000);
+  }
   if (state.world.stars < STARS_LOW && lastStars >= STARS_LOW) starsHint();
   lastStars = state.world.stars;
   showStars();
@@ -650,8 +662,43 @@ keepAwake();
 function prayingNow() {
   return Boolean(game.scene.getScene("city")?.praying);
 }
+// The first prayer in a world with no prayer space (Bayan, 13 December 14:58): a
+// box says the Nureens would love one, the Buildings tab opens and the Prayer
+// space in it flashes gently until it is bought or the tab is left. Once a
+// world, kept in the save (world.spaceTips). The older browser checks turn it
+// off with their hints; ?worlds=open shows it.
+const spaceBox = document.createElement("div");
+spaceBox.id = "space-tip";
+spaceBox.dataset.testid = "space-tip";
+spaceBox.setAttribute("role", "status");
+spaceBox.hidden = true;
+spaceBox.innerHTML = `<img alt="" src=""><p></p><button type="button" data-testid="space-tip-ok"></button>`;
+document.body.append(spaceBox);
+spaceBox.querySelector("button").onclick = () => (spaceBox.hidden = true);
+function spaceTip() {
+  if (window.__noHints && !window.__spaceTip) return;
+  const w = spaceTipFor(state.world, shopWorld);
+  if (!w) return;
+  markSpaceTip(state.world, w);
+  persist();
+  const kind = Object.keys(ITEMS).find((k) => ITEMS[k].rug && worldOf(k) === w);
+  spaceBox.querySelector("img").src = `/assets/tiles/${ITEMS[kind].rugTile}.png`;
+  spaceBox.querySelector("p").textContent = MSG.spaceTip;
+  spaceBox.querySelector("button").textContent = MSG.spaceTipOk;
+  spaceBox.hidden = false;
+  tab = "buildings";
+  spaceFlash = kind;
+  renderInventory();
+}
+bus.on("world-changed", () => {
+  if (spaceFlash && state.world.items.some((it) => ITEMS[it.kind]?.rug)) {
+    spaceFlash = null;
+    spaceBox.hidden = true;
+  }
+});
 bus.on("prayer-start", () => {
   if (state.tool) setTool(null);
+  spaceTip();
   document.body.classList.add("praying");
   for (const id of ["btn-shovel", "btn-undo", "btn-battle"]) $(id).setAttribute("aria-disabled", "true");
   sound.pray(true);
@@ -1591,6 +1638,8 @@ window.__game = {
   doors: () => state.world.items.map((it) => doorOf(it)).filter(Boolean).map((d) => d.door.join(",")),
   doorOf: (it) => doorOf(it),
   placeProblem: (kind, c, r) => placeProblem(state.world, kind, c, r),
+  // each prayer space's rugs, [[id, [{ col, row, dx, imam }]], ...], for the browser test
+  spaces: () => [...spaceRugs(state.world)].map(([id, rugs]) => [id, rugs.map(({ col, row, dx, imam }) => ({ col, row, dx, imam }))]),
   // whatever covers a cell, base or picture (null when the cell is bare)
   itemAt: (c, r) => itemAt(state.world, c, r),
   // centre of a grid cell on screen, for clicking on the map
